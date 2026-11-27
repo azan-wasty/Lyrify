@@ -1,0 +1,13 @@
+# Runtime dependencies
+pywebview==6.2.1
+pythonnet==3.2.1
+winrt-runtime>=3.0.0
+winrt-Windows.Media.Control>=3.0.0
+winrt-Windows.Storage.Streams>=3.0.0
+winrt-Windows.Foundation>=3.0.0
+winrt-Windows.Foundation.Collections>=3.0.0
+syncedlyrics==1.0.1
+pillow>=12.2.0
+pystray==0.19.5
+numpy>=2.4.6
+PyAudioWPatch==0.2.12.9
