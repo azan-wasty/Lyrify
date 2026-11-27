@@ -11,7 +11,7 @@ Each word lights up the moment it's sung. Works with Spotify, Apple Music, YouTu
 [![Tests](https://github.com/azan-wasty/Lyrify/actions/workflows/ci.yml/badge.svg)](https://github.com/azan-wasty/Lyrify/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-<img src="docs/media/hero.gif" alt="Lyrify lighting up lyrics word by word" width="720">
+
 
 <sub>Shown with the built-in demo songs.</sub>
 
@@ -31,16 +31,7 @@ Each word lights up the moment it's sung. Works with Spotify, Apple Music, YouTu
 - **Light enough to leave on.** About 3% of one CPU core when music is paused. It steps aside during games and fullscreen video, and has a frame-rate setting for laptops.
 - **Works offline** for songs you've played before, because lyrics are saved as you listen.
 
-<table>
-<tr>
-<td><img src="docs/media/player.png" alt="Fullscreen player view"><br><sub><b>Player</b>: now-playing card with controls</sub></td>
-<td><img src="docs/media/album-art.png" alt="Album art view"><br><sub><b>Album art</b>: the cover fills the screen</sub></td>
-</tr>
-<tr>
-<td><img src="docs/media/constellation.png" alt="Constellation style"><br><sub><b>Constellation</b>: words become stars</sub></td>
-<td><img src="docs/media/code.png" alt="Code Visual style"><br><sub><b>Code Visual</b>: the line types itself out</sub></td>
-</tr>
-</table>
+
 
 ## Download & Install
 
