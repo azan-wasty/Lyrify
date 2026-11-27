@@ -181,6 +181,9 @@ class AppCoordinator:
                 self._start_hotkeys() if value else self._stop_hotkeys()
             elif name == "auto_theme" and self.current_track:
                 self._refresh_palette()
+            elif name == "artist_themes" and self.current_track:
+                override = self.config.get_song_mood(self.current_track.title, self.current_track.artist) if self.config else ""
+                self._apply_artist_theme(self.current_track, override)
             self.push()
         self.save()
         return self.settings_payload()
@@ -708,15 +711,7 @@ class AppCoordinator:
         override = self.config.get_song_mood(track.title, track.artist) if self.config else ""
         self.runtime.update(mood=override, mood_source="you" if override else "", mood_reason="",
                             mood_bpm=0)
-        # --- Artist-specific visual theme ---
-        theme = get_artist_theme(track.artist)
-        if theme:
-            self.runtime.update(theme_to_runtime(theme))
-            # If the artist theme specifies a mood and no user override exists
-            if theme.get("mood") and not override:
-                self.runtime.update(mood=theme["mood"], mood_source="artist")
-        else:
-            self.runtime.update(EMPTY_RUNTIME)
+        self._apply_artist_theme(track, override)
         self.push()
         if not self._tags and not self.settings.mock_mode:
             artist = track.artist
@@ -726,6 +721,23 @@ class AppCoordinator:
                 if self.current_track and self.current_track.artist == artist:
                     self._tags = tags
             threading.Thread(target=_fetch, daemon=True).start()
+
+    def _apply_artist_theme(self, track: TrackInfo, override: str = ""):
+        """Give a known artist their own look (colours, font, effects) and mood.
+
+        Does nothing but clear the look when "Artist themes" is off. A mood you picked
+        yourself for this song (`override`) always wins over the artist's.
+        """
+        theme = get_artist_theme(track.artist) if self.settings.artist_themes else None
+        if theme:
+            self.runtime.update(theme_to_runtime(theme))
+            if theme.get("mood") and not override:
+                self.runtime.update(mood=theme["mood"], mood_source="artist", mood_reason="")
+        else:
+            self.runtime.update(EMPTY_RUNTIME)
+            if self.runtime.get("mood_source") == "artist":       # theme just switched off
+                self.runtime.update(mood="", mood_source="", mood_reason="", mood_bpm=0)
+                self._mood_started = time.time() - 10             # let the audio decide again
 
     def _mood_tick(self, track: Optional[TrackInfo]):
         """Once a second: run capture only while music plays; settle on a mood ~10 s into a song."""
@@ -737,7 +749,7 @@ class AppCoordinator:
         if status != self.runtime["audio"]:
             self.runtime["audio"] = status
             self.push()
-        if not track or self.settings.auto_mood == "off" or self.runtime["mood_source"] in ("you", "auto"):
+        if not track or self.settings.auto_mood == "off" or self.runtime["mood_source"] in ("you", "auto", "artist"):
             return
         beat = self.audio.snapshot()
         listened = beat.get("listened_s", 0)

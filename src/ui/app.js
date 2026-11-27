@@ -53,14 +53,15 @@
 
   const { moodColor, hueShift, chorusLines, buildPreviewLyrics } = window.WVUtil;   // util.js
   const api = () => (window.pywebview && window.pywebview.api) || null;
-  const call = (name, ...args) => { const a = api(); if (a && a[name]) a[name](...args).catch(() => {}); };
+  const call = (name, ...args) => { const a = api(); if (a && a[name]) a[name](...args).catch(() => { }); };
 
   // ---------- Sizing ----------
   const measureCtx = document.createElement('canvas').getContext('2d');
   let FONT_FAMILY = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
   const widthCache = new Map();
   let cfg = {};                       // saved settings + live state from Python
-  const caps = t => (cfg.uppercase ? String(t).toUpperCase() : t);
+  const isUpper = () => !!cfg.uppercase || !!(cfg.artist_style && cfg.artist_upper);
+  const caps = t => (isUpper() ? String(t).toUpperCase() : t);
   function emWidth(text) {
     text = caps(text);
     let w = widthCache.get(text);
@@ -166,6 +167,7 @@
       const tuned = activeMood() ? moodColor(base, activeMood()) : base;
       root.setProperty('--hl', variant && variant.hue ? hueShift(tuned, variant.hue) : tuned);
     }
+    if (cfg.artist_style && cfg.artist_hl) root.setProperty('--hl', cfg.artist_hl);   // artist colour wins
   }
 
   // ---------- Mood ----------
@@ -229,18 +231,23 @@
       || (!!cfg.screensaver && false);
   }
   let baseStyle = 'SHIP';
+  let appliedFont = '', appliedUpper = false;
   function applySettings(s) {
     const prev = cfg;
     cfg = s;
     const root = document.documentElement.style;
-    if (s.font_family && s.font_family !== prev.font_family) {
-      FONT_FAMILY = `"${s.font_family}", "Segoe UI Variable Display", "Segoe UI", sans-serif`;
+    // a known artist's own font, capitals and slab shape win while their song plays
+    const family = (s.artist_style && s.artist_font) || s.font_family;
+    if (family && family !== appliedFont) {
+      appliedFont = family;
+      FONT_FAMILY = `"${family}", "Segoe UI Variable Display", "Segoe UI", sans-serif`;
       root.setProperty('--font', FONT_FAMILY);
       widthCache.clear(); rawCache.clear();
     }
-    if (s.uppercase !== prev.uppercase) { widthCache.clear(); rawCache.clear(); }
-    body.classList.toggle('upper', !!s.uppercase);
-    body.dataset.slab = s.slab_shape || 'sharp';
+    const upper = !!s.uppercase || !!(s.artist_style && s.artist_upper);
+    if (upper !== appliedUpper) { appliedUpper = upper; widthCache.clear(); rawCache.clear(); }
+    body.classList.toggle('upper', upper);
+    body.dataset.slab = (s.artist_style && s.artist_slab) || s.slab_shape || 'sharp';
     root.setProperty('--wall-dim', s.wall_dim ?? 0.35);
     body.classList.toggle('wall-blur', !!s.wall_blur);
     body.classList.toggle('album-bg', !!s.album_background);
@@ -262,7 +269,7 @@
     if (moodStyle && STYLE_CLASS[moodStyle]) {
       if (style !== moodStyle) setStyle(moodStyle, false);
     } else if ((s.shuffle || 'off') === 'off' || s.display_style !== prev.display_style || s.shuffle !== prev.shuffle
-               || (prev.mood && !mood)) {
+      || (prev.mood && !mood)) {
       setStyle(baseStyle, false);
     }
     applyPalette();
@@ -271,59 +278,26 @@
   }
 
   // ---------- Artist Theme ----------
+  // Colour comes from applyPalette, font / capitals / slab from applySettings; this sets the
+  // data-artist hook the CSS effects hang off, the artist's weight and tilt, and the badge.
   let _lastArtistStyle = '';
   const artistBadge = document.getElementById('artistBadge');
   function applyArtistTheme(s) {
     const artistStyle = s.artist_style || '';
-    if (artistStyle === _lastArtistStyle) {
-      if (artistStyle && s.artist_hl && cfg.auto_theme !== false) {
-        document.documentElement.style.setProperty('--hl', s.artist_hl);
+    if (artistStyle) {
+      body.dataset.artist = artistStyle;
+      if (s.artist_weight) body.style.setProperty('--v-weight', s.artist_weight);
+      if (s.artist_tilt != null) body.style.setProperty('--v-tilt', Number(s.artist_tilt).toFixed(2) + 'deg');
+      if (artistBadge) {
+        artistBadge.textContent = artistStyle.replace(/-/g, ' ').toUpperCase();
+        artistBadge.hidden = false;
       }
-      return;
+    } else {
+      delete body.dataset.artist;
+      if (artistBadge) artistBadge.hidden = true;
+      if (_lastArtistStyle) applyVariant();        // hand the song's own weight and tilt back
     }
     _lastArtistStyle = artistStyle;
-
-    // Remove previous artist attribute
-    delete body.dataset.artist;
-
-    if (!artistStyle) {
-      document.documentElement.style.removeProperty('--v-weight');
-      document.documentElement.style.removeProperty('--v-tilt');
-      body.classList.toggle('upper', !!cfg.uppercase);
-      const baseFont = cfg.font_family || 'Segoe UI Variable Display';
-      FONT_FAMILY = `"${baseFont}", "Segoe UI Variable Display", "Segoe UI", sans-serif`;
-      document.documentElement.style.setProperty('--font', FONT_FAMILY);
-      widthCache.clear();
-      if (typeof rawCache !== 'undefined') rawCache.clear();
-      applyPalette();
-      if (artistBadge) artistBadge.hidden = true;
-      return;
-    }
-
-    body.dataset.artist = artistStyle;
-
-    // Weight & tilt overrides
-    if (s.artist_weight) body.style.setProperty('--v-weight', s.artist_weight);
-    if (s.artist_tilt != null) body.style.setProperty('--v-tilt', s.artist_tilt.toFixed(2) + 'deg');
-    body.classList.toggle('upper', !!s.artist_upper);
-
-    // Font override
-    if (s.artist_font) {
-      FONT_FAMILY = `"${s.artist_font}", "Segoe UI Variable Display", "Segoe UI", sans-serif`;
-      document.documentElement.style.setProperty('--font', FONT_FAMILY);
-      widthCache.clear();
-      if (typeof rawCache !== 'undefined') rawCache.clear();
-    }
-
-    // Highlight colour: artist overrides auto palette unless user picked custom colour
-    if (s.artist_hl && cfg.auto_theme !== false) {
-      document.documentElement.style.setProperty('--hl', s.artist_hl);
-    }
-
-    if (artistBadge) {
-      artistBadge.textContent = artistStyle.replace(/-/g, ' ').toUpperCase();
-      artistBadge.hidden = false;
-    }
   }
 
   // ---------- Variety: per-song randomness so a session doesn't repeat itself ----------
@@ -353,8 +327,9 @@
   }
   function applyVariant() {
     const st = body.style;
-    st.setProperty('--v-tilt', (variant ? variant.tilt : 0).toFixed(2) + 'deg');
-    st.setProperty('--v-weight', variant ? variant.weight : 800);
+    const art = !!cfg.artist_style;                // an artist's weight and tilt win over the variety roll
+    st.setProperty('--v-tilt', (art && cfg.artist_tilt != null ? Number(cfg.artist_tilt) : (variant ? variant.tilt : 0)).toFixed(2) + 'deg');
+    st.setProperty('--v-weight', art && cfg.artist_weight ? cfg.artist_weight : (variant ? variant.weight : 800));
     st.setProperty('--v-spacing', (variant ? variant.spacing : 0).toFixed(3) + 'em');
     body.dataset.drift = variant ? variant.drift : 0;
     applyPalette();
@@ -896,8 +871,10 @@
 
   function lineSlot(key, a, b, o) {
     const dx = b.x - a.x, dy = b.y - a.y;
-    return { key, kind: 'line', text: '', icon: '', role: 'past', x: a.x, y: a.y, s: 1, r: 0, o,
-             len: Math.hypot(dx, dy), ang: Math.atan2(dy, dx) * 180 / Math.PI };
+    return {
+      key, kind: 'line', text: '', icon: '', role: 'past', x: a.x, y: a.y, s: 1, r: 0, o,
+      len: Math.hypot(dx, dy), ang: Math.atan2(dy, dx) * 180 / Math.PI
+    };
   }
 
   const graphCam = { li: -1, style: '', unit: 0, x: 0, y: 0 };
@@ -906,7 +883,7 @@
     const roomX = Math.max(0, innerWidth * 0.46 - wpx / 2);
     const roomY = Math.max(0, Math.min(area.centre - area.top, area.bottom - area.centre) - hpx / 2);
     return [Math.min(roomX, unit * ax) * (hash01(li * 71 + wi * 7) * 2 - 1),
-            Math.min(roomY, unit * ay) * (hash01(li * 37 + wi * 11) * 2 - 1)];
+    Math.min(roomY, unit * ay) * (hash01(li * 37 + wi * 11) * 2 - 1)];
   }
   function graphLayout(loc, area) {
     const { li, words: W, wi } = loc;
@@ -984,8 +961,10 @@
     rows.forEach((row, ri) => {
       const current = row.idx === li;
       const y = area.centre + (ri - (rows.length - 1) / 2) * lineH;
-      slots.push({ key: `g${row.idx}`, kind: 'gutter', text: String(row.idx + 1).padStart(3, ' '), icon: '', role: 'past',
-                   x: left, y, s, r: 0, o: current ? 0.7 : 0.35 });
+      slots.push({
+        key: `g${row.idx}`, kind: 'gutter', text: String(row.idx + 1).padStart(3, ' '), icon: '', role: 'past',
+        x: left, y, s, r: 0, o: current ? 0.7 : 0.35
+      });
       let col = 5;
       row.ws.forEach((w, i) => {
         if (current && i > wi) return;                        // not sung yet: not typed yet
@@ -1000,8 +979,10 @@
         if (active) {
           slots.push({ key: 'caret', kind: 'caret', text: '', icon: '', role: 'active', x: left + (col - 1) * CW * em + em * 0.08, y, s, r: 0, o: 1 });
           if (style === 'CODE_VISUAL' && w.icon) {
-            slots.push({ key: `c${row.idx}:${i}`, kind: 'gutter', comment: true, text: `// ${w.icon}`, icon: '', role: 'past',
-                         x: left + (col + 1) * CW * em, y, s, r: 0, o: 0.85 });
+            slots.push({
+              key: `c${row.idx}:${i}`, kind: 'gutter', comment: true, text: `// ${w.icon}`, icon: '', role: 'past',
+              x: left + (col + 1) * CW * em, y, s, r: 0, o: 0.85
+            });
           }
         }
       });
@@ -1020,13 +1001,13 @@
     if (sl.kind === 'caret' || sl.kind === 'gutter' || sl.tok) return { o: 0 };
     if (sl.node) return { s: sl.s * 0.4, o: 0 };
     switch (style) {
-      case 'POP':   return { s: sl.s * 0.35, o: 0 };
+      case 'POP': return { s: sl.s * 0.35, o: 0 };
       case 'INKBLOT': return { s: sl.s * 0.9, o: 0 };
       case 'SQUEEZE': return { sx: 0.001, x: sl.x + dir * (sl.wpx || 0) / 2, o: 1 };
       case 'STAMP': return { s: sl.s * 2.6, o: 0, r: sl.r + 18 * dir };
-      case 'LINE':  return { y: sl.y + unit * 0.3, o: 0 };
+      case 'LINE': return { y: sl.y + unit * 0.3, o: 0 };
       case 'ORBIT': return { x: sl.x + dir * R * 0.9, z: -R, o: 0 };
-      default:      return { x: sl.x + ex * unit * 0.55 * m, y: sl.y + ey * unit * 0.55 * m, s: sl.s * (1 - 0.1 * m), o: 0 };
+      default: return { x: sl.x + ex * unit * 0.55 * m, y: sl.y + ey * unit * 0.55 * m, s: sl.s * (1 - 0.1 * m), o: 0 };
     }
   }
 
@@ -1039,13 +1020,13 @@
     const R = Math.min(innerWidth * 0.34, unit * 3.6);
     if (!el.classList.contains('w') || el.classList.contains('node') || el.classList.contains('tok')) return {};   // just fade
     switch (style) {
-      case 'POP':   return { '--s': num('--s') * 1.5 };
+      case 'POP': return { '--s': num('--s') * 1.5 };
       case 'INKBLOT': return { '--s': num('--s') * 1.06 };
       case 'SQUEEZE': return { '--sx': 0.001, '--x': (num('--x') - dir * (parseFloat(el.dataset.w) || 0) / 2) + 'px' };
       case 'STAMP': return { '--s': num('--s') * 0.8 };
-      case 'LINE':  return { '--y': (num('--y') - unit * 0.4) + 'px' };
+      case 'LINE': return { '--y': (num('--y') - unit * 0.4) + 'px' };
       case 'ORBIT': return { '--x': (num('--x') - dir * R * 0.9) + 'px', '--z': -R + 'px' };
-      default:      return { '--x': (num('--x') - ex * unit * 0.9 * m) + 'px', '--y': (num('--y') - ey * unit * 0.9 * m) + 'px' };
+      default: return { '--x': (num('--x') - ex * unit * 0.9 * m) + 'px', '--y': (num('--y') - ey * unit * 0.9 * m) + 'px' };
     }
   }
 
@@ -1474,7 +1455,7 @@
   function nextWake(loc, pos, drifting) {
     if (cfg.hidden) return 400;
     if (moving.size || body.classList.contains('controls-revealed') || body.classList.contains('morphing') ||
-        body.classList.contains('drop') || remold.el && remold.letters.some(L => L.el.getAnimations().length)) return 0;
+      body.classList.contains('drop') || remold.el && remold.letters.some(L => L.el.getAnimations().length)) return 0;
     if (!playing && !standalone) return 250;
     if (drifting || lastBeatVar > 0 || (beat.period && cfg.auto_mood && cfg.auto_mood !== 'off' && beat.conf >= 0.2 && !reduceMotion())) return 0;
     if (loc && loc.kind === 'word' && (style === 'LINE' || style === 'CODE' || style === 'CODE_VISUAL')) return 0;   // wipe / typing

@@ -57,6 +57,7 @@ class AppSettings:
 
     # look
     auto_theme: bool = False           # colours from the album art ("Auto Sync")
+    artist_themes: bool = True         # known artists get their own colours, font and effects
     lyric_color: str = "#ffffff"
     highlight_color: str = "#1DB954"
     secondary_color: str = "#737373"
