@@ -1,31 +1,17 @@
 """Syllable and timing interpolator for line-synced lyrics."""
-import re
 from statistics import median
 from typing import List, Optional, Sequence, Tuple
+from src.core.scripts import estimate_beats
 from src.models.lyrics import LyricWord
 
 
 class SyllableInterpolator:
     """Estimates musical syllable pacing to interpolate word timings for lines without word timestamps."""
 
-    VOWEL_PATTERN = re.compile(r"[aeiouy]+", re.IGNORECASE)
-
     def estimate_syllables(self, word: str) -> int:
-        """Heuristic syllable counter for English and Latin languages."""
-        clean = re.sub(r"[^a-zA-Z]", "", word).lower()
-        if not clean:
-            return 1
-        
-        # Count vowel groups
-        matches = self.VOWEL_PATTERN.findall(clean)
-        count = len(matches)
-
-        # Silent 'e' at end of word (e.g. "life", "time", but not "the")
-        if clean.endswith("e") and not clean.endswith("le") and len(clean) > 2 and count > 1:
-            count -= 1
-        
-        # Double vowels or common diphthongs already handled by + in regex
-        return max(1, count)
+        """Sung beats in a word: syllables for Latin/Cyrillic/Indic/Arabic script,
+        one per Hangul block, one per kana, one per Chinese character."""
+        return estimate_beats(word)
 
     def calculate_word_weights(self, words: List[str]) -> List[float]:
         """Calculates relative duration weight for each word in a lyric line."""
@@ -38,9 +24,9 @@ class SyllableInterpolator:
             weight = (syllables * 1.5) + (char_len * 0.15)
             
             # Ending punctuation indicates a pause or hold
-            if word.endswith((",", ";", ":")):
+            if word.endswith((",", ";", ":", "،", "؛", "、", "，", "；", "：")):
                 weight += 0.8
-            elif word.endswith((".", "!", "?", "—", "-")):
+            elif word.endswith((".", "!", "?", "—", "-", "؟", "۔", "。", "！", "？", "…", "।")):
                 weight += 1.2
                 
             weights.append(max(0.5, weight))

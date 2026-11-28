@@ -104,6 +104,8 @@ Everything else stays on your PC in `%APPDATA%\Lyrify` and `%USERPROFILE%\.lyrif
 
 **Does every song have lyrics?** Most popular songs do. When LRCLIB has none, Lyrify says so, and you can paste lyrics and tap-sync them.
 
+**What about songs that aren't in English?** Spanish, Hindi, Korean, Japanese, Chinese, Urdu and Arabic are all handled: word timing counts syllables per script (Hangul blocks, kana, Chinese characters, accented Latin letters), Japanese and Chinese lines are cut into short chunks so the highlight still moves word by word, and right-to-left lines (Urdu, Arabic, Hebrew) read from the right. The weak spot is the lyrics data, not the display. Coverage for Hindi, Urdu and K-pop varies between lyric sources, and your player may give the title in native script while the lyrics database lists it romanized, so some songs won't match. When that happens, use **tap-to-sync** (Settings › This song): paste the lyrics, then press <kbd>Space</kbd> on each word. Lyrify remembers the result. Estimated timing for Japanese, Chinese and Urdu is rougher than for English, so tap-to-sync is also the way to make those perfect.
+
 **Can it show on the lock screen?** Windows doesn't let apps draw on the real lock screen. The screensaver and fullscreen modes give you the same look.
 
 **Will it slow my PC down?** Paused, it uses about 3% of one core. While words animate it uses more (30 fps on the desktop by default); set Frame rate to Battery for less. It stops drawing during games and fullscreen video.

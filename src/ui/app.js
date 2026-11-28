@@ -51,7 +51,8 @@
   const btnDemo = document.getElementById('btnDemoToggle');
   const demoBadge = document.getElementById('demoBadge');
 
-  const { moodColor, hueShift, chorusLines, buildPreviewLyrics } = window.WVUtil;   // util.js
+  const { moodColor, hueShift, chorusLines, buildPreviewLyrics, scriptInfo, songHanLang, letterUnits } = window.WVUtil;   // util.js
+  let hanLang = '';                    // 'ja' or 'zh' for this song, so Han characters get the right glyph shapes
   const api = () => (window.pywebview && window.pywebview.api) || null;
   const call = (name, ...args) => { const a = api(); if (a && a[name]) a[name](...args).catch(() => { }); };
 
@@ -66,7 +67,8 @@
     text = caps(text);
     let w = widthCache.get(text);
     if (w === undefined) {
-      measureCtx.font = `900 100px ${FONT_FAMILY}`;
+      // non-Latin words are drawn at weight 700 (see .w.nl in the CSS), so measure them that way
+      measureCtx.font = `${scriptInfo(text).nonLatin ? 700 : 900} 100px ${FONT_FAMILY}`;
       w = measureCtx.measureText(text).width / 100 + 0.16;
       widthCache.set(text, w);
     }
@@ -487,6 +489,7 @@
       if (st.track && st.track.title) applyTrack(st.track);
       if (st.palette) applyPalette(st.palette);
       lyrics = st.lyrics || null;
+      hanLang = lyrics && lyrics.lines ? songHanLang(lyrics.lines) : '';
       chorus = lyrics && lyrics.lines ? chorusLines(lyrics.lines) : new Set();
       // if most of the song repeats there's no verse/chorus contrast to show
       if (lyrics && lyrics.lines && chorus.size > lyrics.lines.length * 0.6) chorus = new Set();
@@ -663,6 +666,9 @@
 
     const { li, words: W, wi, prog } = loc;
     const showGhost = wi + 1 < W.length && prog > 0.55;
+    // Urdu, Arabic, Hebrew: the line is read from the right, so styles that lay words out
+    // side by side start at the right edge and move left
+    const lineRtl = scriptInfo(W.map(w => w.text).join(' ')).rtl;
     const maxW = maxWordWidth();
     const fit = (text, lo, hi) => Math.max(lo, Math.min(hi, maxW / (emWidth(text) * unit)));
     const wordSpan = k => {
@@ -764,14 +770,14 @@
         if (ay > area.bottom - pad) rowY0 -= ay - (area.bottom - pad);
         rows.forEach((row, ri) => {
           const total = row.reduce((sum, c) => sum + c.wpx, 0) + space * (row.length - 1);
-          let x = -total / 2;
+          let x = lineRtl ? total / 2 : -total / 2;       // the edge the next word starts from
           row.forEach(c => {
             const role = c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost';
             slots.push(slot(li, c.k, W[c.k], role, {
-              s, x: x + c.wpx / 2, y: rowY0 + ri * lineH,
+              s, x: lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * lineH,
               o: role === 'ghost' ? 0.6 : 1, wipe: role === 'active' ? wordSpan(c.k) : 0,
             }));
-            x += c.wpx + space;
+            x += (lineRtl ? -1 : 1) * (c.wpx + space);
           });
         });
         return slots;
@@ -803,7 +809,7 @@
           if (hi >= 1.6) { for (let j = k - 1; j >= 0; j--) ang[j] = -9; break; }
         }
         W.forEach((w, k) => {
-          const th = ang[k] * (variant ? variant.dir : 1);
+          const th = ang[k] * (variant ? variant.dir : 1) * (lineRtl ? -1 : 1);   // RTL: the line turns the other way
           if (Math.abs(th) > 1.45) return;
           const c = Math.cos(th);
           const role = k < wi ? 'past' : k === wi ? 'active' : 'ghost';
@@ -1057,20 +1063,21 @@
   function rawEm(text) {            // unclamped width in em at the remold weight
     let w = rawCache.get(text);
     if (w === undefined) {
-      measureCtx.font = `800 100px ${FONT_FAMILY}`;
+      measureCtx.font = `${scriptInfo(text).nonLatin ? 700 : 800} 100px ${FONT_FAMILY}`;
       w = measureCtx.measureText(text).width / 100;
       rawCache.set(text, w);
     }
     return w;
   }
 
-  function layoutLetters(text) {
-    const track = -0.035;                       // matches the CSS letter-spacing
-    const total = rawEm(text) + track * Math.max(0, text.length - 1);
+  function layoutLetters(units) {
+    const text = units.join('');
+    const track = scriptInfo(text).nonLatin ? 0 : -0.035;     // matches the CSS letter-spacing
+    const total = rawEm(text) + track * Math.max(0, units.length - 1);
     const xs = [];
-    for (let j = 0; j < text.length; j++) {
-      const left = rawEm(text.slice(0, j)) + track * j;
-      xs.push(left + rawEm(text[j]) / 2 - total / 2);
+    for (let j = 0; j < units.length; j++) {
+      const left = rawEm(units.slice(0, j).join('')) + track * j;
+      xs.push(left + rawEm(units[j]) / 2 - total / 2);
     }
     return { xs, total };
   }
@@ -1112,15 +1119,16 @@
     remold.el.style.fontSize = (unit * s) + 'px';
     remold.el.style.setProperty('--y', area.centre + 'px');
 
-    const { xs, total } = layoutLetters(text);
+    const units = letterUnits(text);              // graphemes; a joined-script word stays one piece
+    const { xs, total } = layoutLetters(units);
     remold.slab.style.width = (total + 0.16) + 'em';
 
     // match each new letter to the closest unused old letter with the same character
-    const old = remold.letters, n = old.length, m = text.length;
+    const old = remold.letters, n = old.length, m = units.length;
     const used = new Array(n).fill(false);
     const next = [];
     for (let j = 0; j < m; j++) {
-      const ch = text[j];
+      const ch = units[j];
       const pj = m > 1 ? j / (m - 1) : 0.5;
       let best = -1, bestD = 1e9;
       for (let i = 0; i < n; i++) {
@@ -1310,6 +1318,14 @@
     }
     el.className = 'w' + (sl.node ? ' node' : '') + (sl.tok ? ' tok tok-' + sl.tok : '') +
       (sl.kind === 'gutter' ? ' tok gutter' + (sl.comment ? ' comment' : '') : '');
+    if (sl.kind !== 'gutter') {
+      // right script, direction and glyph variant for this word (see .w.nl / .w.rtl in the CSS)
+      const info = scriptInfo(sl.text);
+      if (info.nonLatin) el.classList.add('nl');
+      if (info.rtl) { el.classList.add('rtl'); el.dir = 'rtl'; }
+      const lang = info.lang || (info.han ? hanLang : '');
+      if (lang) el.lang = lang;
+    }
     if (sl.node) {
       const star = document.createElement('span');
       star.className = 'star';
@@ -1320,7 +1336,9 @@
     t.className = 't';
     if (sl.kind === 'fx') {
       // Fisheye: real text at real sizes (no pixel filter), so it stays sharp at any scale
-      const chars = Array.from(sl.text), n = chars.length;
+      // (per-letter sizes would break the joining of Arabic-script and Devanagari text, so those
+      // words are one piece; letterUnits() keeps combining marks with their base letter)
+      const chars = letterUnits(sl.text), n = chars.length;
       chars.forEach((ch, i) => {
         const u = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
         const c = document.createElement('span');

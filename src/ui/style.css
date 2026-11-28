@@ -157,6 +157,19 @@ body.lyrics-hidden .lyric-stage {
     opacity .38s var(--glide);
 }
 
+/* Non-Latin scripts (Hindi, Urdu, Arabic, Korean, Japanese, Chinese...): the tight negative
+   tracking and heavy weight made for Latin lyrics make these glyphs collide, and break the
+   joining of Arabic-script and Devanagari text. app.js adds .nl and .rtl per word. */
+.w.nl {
+  letter-spacing: 0;
+  font-weight: 700;
+}
+
+/* a right-to-left word wipes in from the right */
+.w.rtl .t::before {
+  transform-origin: right center;
+}
+
 /* Text inside the word-span */
 .w .t {
   position: relative;

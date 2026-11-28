@@ -3,6 +3,7 @@ import re
 from typing import List, Optional, Tuple
 from src.models.lyrics import LyricLine, LyricWord, LyricsDocument
 from src.core.interpolator import SyllableInterpolator
+from src.core.scripts import split_line_words
 
 
 class LRCParser:
@@ -111,7 +112,7 @@ class LRCParser:
             if entry["start_time"] is None or entry["enhanced_words"]:
                 continue
             if i + 1 < num_entries and parsed_entries[i + 1]["start_time"] is not None:
-                pace_samples.append((entry["text"].split(), entry["start_time"], parsed_entries[i + 1]["start_time"]))
+                pace_samples.append((split_line_words(entry["text"]), entry["start_time"], parsed_entries[i + 1]["start_time"]))
         pace = self.interpolator.estimate_pace(pace_samples)
 
         for i, entry in enumerate(parsed_entries):
@@ -121,7 +122,7 @@ class LRCParser:
 
             if line_start is None:
                 # Unsynced line
-                words = [LyricWord(text=w, start_time=0.0, end_time=0.0) for w in line_text.split()]
+                words = [LyricWord(text=w, start_time=0.0, end_time=0.0) for w in split_line_words(line_text)]
                 lines.append(LyricLine(
                     text=line_text,
                     start_time=0.0,
@@ -153,7 +154,7 @@ class LRCParser:
                     ))
             else:
                 # Interpolate word timings for standard LRC
-                raw_words = line_text.split()
+                raw_words = split_line_words(line_text)
                 words = self.interpolator.interpolate(raw_words, line_start, line_end, pace=pace)
 
             lines.append(LyricLine(
@@ -170,4 +171,3 @@ class LRCParser:
             is_synced=is_synced,
             has_word_sync=has_word_sync
         )
-

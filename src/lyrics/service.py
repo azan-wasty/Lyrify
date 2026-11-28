@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -52,19 +53,26 @@ class LyricsService:
         self._providers = None                # syncedlyrics sources, built on first use
         self.last_fetch_offline = self.last_fetch_partial = False
 
+    @staticmethod
+    def _is_word_char(c: str) -> bool:
+        # Combining marks count: Devanagari vowel signs and the virama, Arabic diacritics and
+        # accents are "marks", not letters, and dropping them would shred Hindi/Urdu titles.
+        return c.isalnum() or unicodedata.category(c).startswith("M")
+
     def _normalize_key(self, title: str, artist: str) -> str:
         clean_title = re.sub(r"[\(\[].*?[\)\]]", "", title)  # Strip (Remastered), [Live], etc.
-        clean = f"{artist} - {clean_title}".lower()
-        return "".join(c for c in clean if c.isalnum() or c.isspace()).strip()
+        clean = unicodedata.normalize("NFC", f"{artist} - {clean_title}").lower()
+        return "".join(c for c in clean if self._is_word_char(c) or c.isspace()).strip()
 
     def _get_cache_path(self, norm_key: str) -> Path:
-        safe_filename = "".join(c if c.isalnum() or c in "-_" else "_" for c in norm_key)[:120]
+        safe_filename = "".join(c if self._is_word_char(c) or c in "-_" else "_" for c in norm_key)[:120]
         return self.cache_dir / f"{safe_filename}.json"
 
     # ---- online sources ----
     @staticmethod
     def _simple(text: str) -> str:
-        return " ".join("".join(c if c.isalnum() else " " for c in (text or "").lower()).split())
+        text = unicodedata.normalize("NFC", text or "").lower()
+        return " ".join("".join(c if LyricsService._is_word_char(c) else " " for c in text).split())
 
     def _is_match(self, r: dict, title: str, artist: str, duration: float) -> bool:
         """True when a search result is plausibly this song (not just the first hit)."""
@@ -374,4 +382,3 @@ class LyricsService:
             except Exception:
                 pass
         return removed
-

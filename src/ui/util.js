@@ -22,11 +22,11 @@
   // each mood re-tunes the album colour instead of replacing it
   function moodColor(base, mood) {
     let [h, s, l] = toHsl(parseColor(base));
-    if (mood === 'NEON')   { s = 1; l = 0.6; }
+    if (mood === 'NEON') { s = 1; l = 0.6; }
     if (mood === 'BRIGHT') { s = Math.max(s, 0.85); l = 0.6; }
-    if (mood === 'HEAVY')  { h = (h > 180 ? h - 360 : h) * 0.25; s = 0.85; l = 0.5; }   // pull toward red
+    if (mood === 'HEAVY') { h = (h > 180 ? h - 360 : h) * 0.25; s = 0.85; l = 0.5; }   // pull toward red
     if (mood === 'SMOOTH') { s = Math.min(s, 0.75); l = 0.62; }
-    if (mood === 'SOFT')   { s = Math.min(s, 0.45); l = 0.7; }
+    if (mood === 'SOFT') { s = Math.min(s, 0.45); l = 0.7; }
     return `hsl(${((h % 360) + 360) % 360} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
   }
 
@@ -73,5 +73,56 @@
     return out;
   }
 
-  window.WVUtil = { parseColor, toHsl, moodColor, hueShift, chorusLines, buildPreviewLyrics };
+  // ---- scripts ----
+  // Non-Latin text needs different typography: the tight negative tracking and the heavy
+  // weight used for Latin lyrics make Devanagari and Arabic-script text look cramped, and
+  // break its joining. Right-to-left lines also have to be laid out in reverse.
+  const RX_NONLATIN = /[֐-ࣿऀ-໿ᄀ-ᇿ぀-ヿ㄰-㆏㐀-䶿一-鿿가-힯豈-﫿יִ-﷿ﹰ-﻿ｦ-ﾟ]/;
+  const RX_RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+  // scripts whose letters join up or stack marks on a base letter: never draw them letter by letter
+  const RX_JOINED = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿ऀ-໿]/;
+  const RX_KANA = /[぀-ヿㇰ-ㇿ]/;
+  const RX_HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+  const RX_HAN = /[㐀-䶿一-鿿豈-﫿]/;
+  const infoCache = new Map();
+
+  function scriptInfo(text) {
+    text = String(text || '');
+    let info = infoCache.get(text);
+    if (info) return info;
+    const first = /\p{L}/u.exec(text);
+    info = {
+      rtl: !!first && RX_RTL.test(first[0]),                 // direction comes from the first letter
+      nonLatin: RX_NONLATIN.test(text),
+      joined: RX_JOINED.test(text),
+      lang: RX_KANA.test(text) ? 'ja' : RX_HANGUL.test(text) ? 'ko' : '',
+      han: RX_HAN.test(text),
+    };
+    if (infoCache.size > 4000) infoCache.clear();
+    infoCache.set(text, info);
+    return info;
+  }
+
+  // Han characters alone don't say whether the song is Japanese or Chinese; the rest of the song does
+  function songHanLang(lines) {
+    let han = false;
+    for (const l of lines || []) {
+      const i = scriptInfo(l.text);
+      if (i.lang === 'ja') return 'ja';
+      if (i.han) han = true;
+    }
+    return han ? 'zh' : '';
+  }
+
+  // the units a word may be split into for per-letter effects; joined scripts stay whole
+  function letterUnits(text) {
+    const info = scriptInfo(text);
+    if (info.joined || info.rtl) return [text];
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), s => s.segment);
+    }
+    return Array.from(text);
+  }
+
+  window.WVUtil = { parseColor, toHsl, moodColor, hueShift, chorusLines, buildPreviewLyrics, scriptInfo, songHanLang, letterUnits };
 })();
