@@ -63,14 +63,26 @@
   let cfg = {};                       // saved settings + live state from Python
   const isUpper = () => !!cfg.uppercase || !!(cfg.artist_style && cfg.artist_upper);
   const caps = t => (isUpper() ? String(t).toUpperCase() : t);
-  function emWidth(text) {
+  // Width of a word as the CSS really draws it, in em: the glyphs at the weight the page uses (variety /
+  // artist weight, 700 for non-Latin), the per-letter tracking from .w, the .06em padding each side of .t,
+  // and, when the word has an icon, the icon and the flex gap in front of it. Layouts that put words side by
+  // side (Line, Orbit, ...) depend on this matching the DOM, or words overlap / drift apart.
+  function bodyNum(prop, dflt) {
+    const v = parseFloat(body.style.getPropertyValue(prop));
+    return Number.isFinite(v) ? v : dflt;
+  }
+  function emWidth(text, icon) {
     text = caps(text);
-    let w = widthCache.get(text);
+    const nl = scriptInfo(text).nonLatin;
+    const weight = nl ? 700 : bodyNum('--v-weight', 800);
+    const track = nl ? 0 : -0.035 + bodyNum('--v-spacing', 0);
+    const key = weight + '|' + track + '|' + (icon ? 'i|' : '|') + text;
+    let w = widthCache.get(key);
     if (w === undefined) {
-      // non-Latin words are drawn at weight 700 (see .w.nl in the CSS), so measure them that way
-      measureCtx.font = `${scriptInfo(text).nonLatin ? 700 : 900} 100px ${FONT_FAMILY}`;
-      w = measureCtx.measureText(text).width / 100 + 0.16;
-      widthCache.set(text, w);
+      measureCtx.font = `${weight} 100px ${FONT_FAMILY}`;
+      w = measureCtx.measureText(text).width / 100 + track * Array.from(text).length + 0.12;
+      if (icon) w += 0.18 + 1.2;                       // flex gap + an emoji is about 1.2em wide
+      widthCache.set(key, w);
     }
     return Math.max(w, 0.72);
   }
@@ -711,7 +723,7 @@
       case 'INKBLOT':
       case 'SQUEEZE': {
         const s = fit(W[wi].text, 0.7, 2.0);
-        slots.push(slot(li, wi, W[wi], 'active', { s, y: area.centre, wpx: emWidth(W[wi].text) * unit * s }));
+        slots.push(slot(li, wi, W[wi], 'active', { s, y: area.centre, wpx: emWidth(W[wi].text, W[wi].icon) * unit * s }));
         return slots;
       }
 
@@ -750,13 +762,13 @@
       case 'LINE': {
         // the whole line; the slab wipes across each word while it is sung
         const maxRow = stageW() * 0.84;
-        const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text)), 0);
+        const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, w.icon)), 0);
         const s = Math.min(0.62, Math.max(0.36, maxRow / (unit * Math.max(4, longest * 3))));
         const space = unit * s * 0.42;
         const rows = [[]];
         let rowW = 0;
         W.forEach((w, k) => {
-          const wpx = emWidth(w.text) * unit * s;
+          const wpx = emWidth(w.text, w.icon) * unit * s;
           if (rowW > 0 && rowW + space + wpx > maxRow) { rows.push([]); rowW = 0; }
           rows[rows.length - 1].push({ k, wpx });
           rowW += (rowW > 0 ? space : 0) + wpx;
@@ -787,7 +799,7 @@
         // the line rides a carousel that turns to bring the sung word to the front
         const R = Math.min(innerWidth * 0.34, unit * 3.6);
         const sOf = (w, k) => k === wi ? fit(w.text, 0.5, 1.15) : Math.min(0.8, fit(w.text, 0.35, 0.8));
-        const half = k => emWidth(W[k].text) * unit * sOf(W[k], k) / 2;
+        const half = k => emWidth(W[k].text, W[k].icon) * unit * sOf(W[k], k) / 2;
         const gap = unit * 0.38;
         // place words by where they land on screen after the 900px perspective (farther = smaller and
         // pulled in), so each one starts a gap after its neighbour ends
@@ -898,7 +910,7 @@
     const p0 = pts[wi];
     // centre the sung *word* (its star sits just above it): the node block is ~1.73em tall,
     // the star's centre is .35em from its top, so the word's middle is ~.52em below the star
-    const lift = unit * 0.6 * 0.515;
+    const lift = unit * 0.6 * 0.38;
     const Q = k => ({ x: (pts[k].x - pts[0].x) * step, y: (pts[k].y - pts[0].y) * step });
     const a = Q(wi);
     if (graphCam.li !== li || graphCam.style !== style || graphCam.unit !== unit) {
@@ -916,18 +928,21 @@
     const halfW = innerWidth * 0.46;
     const onScreen = k => { const q = P(k); return Math.abs(q.x) < halfW && q.y > area.top + unit * 0.2 && q.y < area.bottom - unit * 0.35; };
     const fade = k => (k !== wi && !onScreen(k)) ? 0 : Math.max(0.28, 1 - (wi - k) * (style === 'WEB' ? 0.07 : 0.06));
+    // connector lines join the stars, not the node blocks (the star hangs above its word; see .w.node in the CSS)
+    const nodeFs = style === 'WEB' ? 0.76 : style === 'BRANCHES' ? 0.78 : 0.72;     // matches .style-* .w font-size
+    const PS = k => { const q = P(k); return { x: q.x, y: q.y - 0.57 * unit * nodeFs * (k === wi ? 0.6 : 0.3) }; };
     // lines first so the stars and words sit on top
     for (let k = 0; k <= wi; k++) {
       const p = pts[k];
       if (style === 'WEB') {
         if (k === wi) continue;
-        if (p.parent === wi) slots.push(lineSlot(`${li}:sp${k}`, P(wi), P(k), 0.55 * fade(k)));
+        if (p.parent === wi) slots.push(lineSlot(`${li}:sp${k}`, PS(wi), PS(k), 0.55 * fade(k)));
         const prev = k - 1;                                   // ring links between neighbours
-        if (prev >= 0 && pts[prev].ring === p.ring && prev !== wi) slots.push(lineSlot(`${li}:rg${k}`, P(prev), P(k), 0.3 * Math.min(fade(k), fade(prev))));
+        if (prev >= 0 && pts[prev].ring === p.ring && prev !== wi) slots.push(lineSlot(`${li}:rg${k}`, PS(prev), PS(k), 0.3 * Math.min(fade(k), fade(prev))));
       } else if (p.parent >= 0) {
-        slots.push(lineSlot(`${li}:ln${k}`, P(p.parent), P(k), 0.6 * Math.min(fade(k), fade(p.parent))));
+        slots.push(lineSlot(`${li}:ln${k}`, PS(p.parent), PS(k), 0.6 * Math.min(fade(k), fade(p.parent))));
         if (style === 'CONSTELLATION' && k >= 2 && hash01(li * 53 + k) < 0.22) {
-          slots.push(lineSlot(`${li}:x${k}`, P(k - 2), P(k), 0.35 * Math.min(fade(k), fade(k - 2))));   // the odd extra link
+          slots.push(lineSlot(`${li}:x${k}`, PS(k - 2), PS(k), 0.35 * Math.min(fade(k), fade(k - 2))));   // the odd extra link
         }
       }
     }
@@ -943,6 +958,16 @@
 
   // ---------- Code styles: the line types itself out like code ----------
   const TOKEN_KINDS = ['kw', 'id', 'id', 'str', 'fn', 'id', 'num'];
+  const MONO_FAMILY = '"Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace';
+  let monoCW = 0;
+  function monoAdvance() {          // the real character width (em) of the code font, so columns line up
+    if (!monoCW) {
+      measureCtx.font = `600 100px ${MONO_FAMILY}`;
+      monoCW = measureCtx.measureText('MMMMMMMMMM').width / 1000;
+      if (!(monoCW > 0.3 && monoCW < 0.9)) monoCW = 0.6;
+    }
+    return monoCW;
+  }
   function codeLayout(loc, area) {
     const { li, words: W, wi } = loc;
     const all = (lyrics && lyrics.lines) || [];
@@ -958,8 +983,11 @@
       return { kind, t: kind === 'str' ? `"${t}"` : kind === 'fn' ? `${t}()` : t };
     };
     const longest = rows.reduce((m, row) => Math.max(m, row.ws.reduce((n, w, i) => n + tokText(w, i, row.idx).t.length + 1, 0)), 10);
-    const CW = 0.6;                                         // monospace character width, in em
-    const s = Math.max(0.2, Math.min(0.44, (maxWordWidth() * 1.2) / (unit * CW * (longest + 6))));
+    const CW = monoAdvance();                               // monospace character width, in em
+    const cols = longest + 6;
+    const sW = Math.min((maxWordWidth() * 1.2) / (unit * CW * cols), (stageW() * 0.9) / (unit * CW * cols));
+    const sH = (area.bottom - area.top) * 0.9 / (unit * 1.55 * rows.length);     // short, wide windows: fit the height too
+    const s = Math.max(0.1, Math.min(0.44, sW, sH));
     const em = unit * s;
     const lineH = em * 1.55;
     const left = -(CW * em * (longest + 6)) / 2;
@@ -1115,7 +1143,7 @@
     const text = caps(loc.words[loc.wi].text);
     const area = safeArea();
     const maxW = maxWordWidth();
-    const s = Math.max(0.7, Math.min(2.0, maxW / (Math.max(rawEm(text), 0.6) * unit)));
+    const s = Math.max(0.2, Math.min(2.0, maxW / (Math.max(rawEm(text), 0.6) * unit), (area.bottom - area.top) * 0.85 / unit));
     remold.el.style.fontSize = (unit * s) + 'px';
     remold.el.style.setProperty('--y', area.centre + 'px');
 
@@ -1361,7 +1389,7 @@
   }
 
   function place(el, sl, immediate) {
-    if (immediate) setNow(el, slotVals(sl));
+    if (immediate || sl.kind === 'caret') setNow(el, slotVals(sl));   // a text cursor snaps, it doesn't glide
     else animateTo(el, slotVals(sl), false, sl.role === 'active' && !el.classList.contains('active'));
     el.style.setProperty('--wipe', (sl.wipe || 0.2) + 's');
     if (sl.chars) el.style.setProperty('--chars', sl.chars);
@@ -1551,7 +1579,13 @@
     if (style === 'LINE') el.style.setProperty('--wp', loc.prog.toFixed(3));
     else if (style === 'CODE' || style === 'CODE_VISUAL') {
       const n = Math.max(1, parseInt(el.style.getPropertyValue('--chars')) || 1);
-      el.style.setProperty('--tp', (Math.ceil(loc.prog * n) / n).toFixed(3));
+      const tp = Math.ceil(loc.prog * n) / n;
+      el.style.setProperty('--tp', tp.toFixed(3));
+      const caret = live.get('caret');                          // the cursor sits after the last typed character
+      if (caret) {
+        const sc = parseFloat(el.style.getPropertyValue('--s')) || 1;
+        caret.style.setProperty('--cadj', ((1 - tp) * n * monoAdvance() * unit * sc).toFixed(2) + 'px');
+      }
     }
   }
 

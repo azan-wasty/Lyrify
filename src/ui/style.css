@@ -836,15 +836,244 @@ body[data-layout="art"] .lyric-stage {
   font-size: calc(var(--u) * .76);
 }
 
-.style-code .w .t,
-.style-code-visual .w .t {
-  font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
-  letter-spacing: .02em;
+/* ══════════════════════════════════════════════
+   CODE / CODE VISUAL
+   app.js lays tokens on a character grid and gives each token its LEFT edge as --x,
+   so tokens are left-anchored (not centred like normal words), set in a monospace
+   font with no tracking and no padding: n characters are exactly n * advance wide.
+   ══════════════════════════════════════════════ */
+.w.tok {
+  font-family: "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace;
+  font-weight: 600;
+  letter-spacing: 0;
+  font-variant-ligatures: none;
+  white-space: pre;
+  /* keep the gutter's padding spaces */
+  gap: 0;
+  transform-origin: 0 50%;
+  transform:
+    translate(0, -50%) translate3d(var(--x, 0px), var(--y, 0px), var(--z, 0px)) rotate(var(--r, 0deg)) scale(calc(var(--s, 1) * var(--sx, 1)), var(--s, 1));
 }
 
-.style-code .w.active .t,
-.style-code-visual .w.active .t {
+.w.tok .t {
+  padding: 0;
+  color: var(--lyric);
+}
+
+.w.tok .t::before {
+  inset: -.06em -.04em;
+  /* the slab hugs the token instead of spilling into its neighbours */
+  border-radius: .16em;
+}
+
+/* syntax colours (kept legible on the dark and light backgrounds) */
+.style-code .w.tok-kw .t {
+  color: #ff7ab2;
+}
+
+.style-code .w.tok-id .t {
+  color: var(--lyric);
+}
+
+.style-code .w.tok-str .t {
+  color: #fc9867;
+}
+
+.style-code .w.tok-fn .t {
+  color: #78dce8;
+}
+
+.style-code .w.tok-num .t {
+  color: #a9dc76;
+}
+
+/* the sung token types itself out (app.js sets --tp = share of its characters typed) */
+.style-code .w.tok.active .t {
   color: #000;
+  clip-path: inset(-.2em calc((1 - var(--tp, 0)) * 100%) -.2em -.2em);
+}
+
+.style-code .w.tok.active .t::before {
+  transform: scaleX(1);
+}
+
+/* line numbers and the "// icon" comment */
+.w.tok.gutter .t {
+  color: var(--secondary);
+  clip-path: none;
+}
+
+.w.tok.gutter .t::before {
+  display: none;
+}
+
+.w.tok.gutter.comment .t {
+  color: #7c8794;
+  font-style: italic;
+}
+
+/* blinking cursor; --cadj pulls it back to the last typed character while a token is typing */
+.caret {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 1em;
+  font-size: var(--u);
+  pointer-events: none;
+  transform-origin: 0 50%;
+  transform:
+    translate(0, -50%) translate3d(calc(var(--x, 0px) - var(--cadj, 0px)), var(--y, 0px), 0) scale(var(--s, 1));
+  opacity: var(--o, 1);
+}
+
+.caret::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -.06em;
+  width: .09em;
+  height: 1.12em;
+  border-radius: .04em;
+  background: var(--hl);
+  animation: caret-blink 1.05s steps(1) infinite;
+}
+
+@keyframes caret-blink {
+
+  0%,
+  55% {
+    opacity: 1;
+  }
+
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ══════════════════════════════════════════════
+   REMOLD
+   One persistent word. app.js sets the font-size on .rm, the slab width in em on
+   .rm-slab, and each letter's offset from the word's centre (--lx), scale (--ls)
+   and softness (--lb) on .rm-l.
+   ══════════════════════════════════════════════ */
+.rm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  font-weight: var(--v-weight, 800);
+  line-height: 1;
+  white-space: nowrap;
+  transform: translate3d(0, var(--y, 0px), 0);
+  transition: opacity .4s ease;
+}
+
+.rm-slab {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 1.08em;
+  background: var(--hl);
+  border-radius: .22em;
+  transform: translate(-50%, -50%);
+  transition: width .52s var(--glide);
+}
+
+body[data-slab="sharp"] .rm-slab {
+  border-radius: .06em;
+}
+
+body[data-slab="pill"] .rm-slab {
+  border-radius: .4em;
+}
+
+body[data-slab="none"] .rm-slab {
+  background: transparent;
+}
+
+.rm-txt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+.rm-l {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  color: #000;
+  letter-spacing: 0;
+  /* app.js already adds the tracking to each offset */
+  white-space: pre;
+  transform: translate(-50%, -50%) translateX(var(--lx, 0em)) scale(var(--ls, 1));
+  filter: blur(var(--lb, 0em));
+  transition:
+    transform .55s var(--glide),
+    opacity .4s ease,
+    filter .4s ease;
+}
+
+body[data-slab="none"] .rm-l {
+  color: var(--lyric);
+}
+
+/* ══════════════════════════════════════════════
+   GRAPH STYLES (Constellation, Branches, Web)
+   A node is a star with the word hanging under it; connector lines are drawn
+   from their start point (--x, --y) for --len px at --ang degrees.
+   ══════════════════════════════════════════════ */
+.w.node {
+  flex-direction: column;
+  align-items: center;
+  gap: .06em;
+}
+
+.w.node .star {
+  font-size: .7em;
+  line-height: 1;
+  color: var(--hl);
+  text-shadow: 0 0 .5em var(--hl);
+  letter-spacing: 0;
+}
+
+.w.node.past .star {
+  color: var(--lyric);
+  text-shadow: none;
+}
+
+.w.node.active .star {
+  color: var(--hl2, var(--hl));
+}
+
+.ln {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 2px;
+  width: var(--len, 0px);
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--hl), rgba(255, 255, 255, .55));
+  transform-origin: 0 50%;
+  transform: translate3d(var(--x, 0px), var(--y, 0px), 0) rotate(var(--ang, 0deg)) translateY(-50%);
+  opacity: var(--o, 1);
+  pointer-events: none;
+}
+
+/* word icons sit beside the word, never over it */
+.w .ic {
+  line-height: 1;
+  letter-spacing: 0;
+  flex: none;
+}
+
+.w.mv {
+  will-change: transform, opacity;
 }
 
 /* ══════════════════════════════════════════════
