@@ -1110,8 +1110,8 @@
         const pct = Math.round((u.progress || 0) * 100);
         let msg = 'Check now to compare this build with GitHub Releases.';
         if (u.state === 'checking') msg = 'Checking GitHub…';
-        else if (u.state === 'downloading') msg = `Downloading ${esc(u.asset_name || 'the installer')}… ${pct}%`;
-        else if (u.state === 'installing') msg = 'Closing Lyrify and running the installer…';
+        else if (u.state === 'downloading') msg = `Downloading ${esc(u.asset_name || 'the update')}… ${pct}%`;
+        else if (u.state === 'installing') msg = 'Closing Lyrify and applying the update…';
         else if (u.state === 'ready') msg = `Version ${esc(u.latest)} is ready. Lyrify will restart to install it.`;
         else if (u.state === 'error') msg = u.error || 'Update failed.';
         else if (u.available) msg = `Version ${esc(u.latest)} is available.` + (u.notes ? ' ' + esc(u.notes).slice(0, 180) : '');

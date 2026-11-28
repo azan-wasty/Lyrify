@@ -97,10 +97,13 @@ def pick_asset(assets: list, platform: Optional[str] = None) -> Optional[dict]:
         return None
 
     if platform.startswith("win"):
+        portable = _find(lambda n: n == "lyrify.exe")
+        if portable:
+            return portable
         setup = _find(lambda n: n.endswith(".exe"), lambda n: "setup" in n)
         if setup:
             return setup
-        return _find(lambda n: n == "lyrify.exe")
+        return None
     if platform == "darwin":
         return _find(lambda n: n.endswith(".dmg"))
     return None

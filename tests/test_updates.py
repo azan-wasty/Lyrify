@@ -26,6 +26,7 @@ RELEASE = {
             "name": "Lyrify.exe",
             "browser_download_url": "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/Lyrify.exe",
             "size": 2048,
+            "digest": "sha256:" + ("cd" * 32),
         },
         {
             "name": "SHA256SUMS.txt",
@@ -96,9 +97,10 @@ def test_allowed_urls():
     assert not updates.is_allowed_url("https://evil.example/Lyrify.exe")
 
 
-def test_pick_asset_prefers_windows_setup():
+def test_pick_asset_prefers_windows_portable_update():
     asset = updates.pick_asset(RELEASE["assets"], "win32")
-    assert asset["name"] == "Lyrify-Setup-1.2.0.exe"
+    assert asset["name"] == "Lyrify.exe"
+    assert updates._asset_kind(asset["name"], "win32") == "replace"
     mac = updates.pick_asset(RELEASE["assets"], "darwin")
     assert mac["name"].endswith(".dmg")
 
@@ -121,9 +123,9 @@ def test_check_for_update_finds_newer(tmp_path):
     assert r["available"] is True
     assert r["latest"] == "1.2.0"
     assert r["can_install"] is True
-    assert r["asset"]["name"] == "Lyrify-Setup-1.2.0.exe"
-    assert r["asset"]["digest"] == "ab" * 32
-    assert r["asset"]["kind"] == "installer"
+    assert r["asset"]["name"] == "Lyrify.exe"
+    assert r["asset"]["digest"] == "cd" * 32
+    assert r["asset"]["kind"] == "replace"
 
 
 def test_check_for_update_up_to_date():
