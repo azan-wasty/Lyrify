@@ -61,10 +61,49 @@ def test_parse_standard_lrc_with_interpolation():
 def test_parse_plain_text():
     parser = LRCParser()
     doc = parser.parse(SAMPLE_PLAIN_TEXT, title="Neon Tide", artist="Low Harbor")
-    
-    assert doc.is_synced is False
+
     assert len(doc.lines) == 3
     assert doc.lines[0].text == "Hold on to the light?"
+    assert doc.has_word_sync is False
+    # unsynced text still gets a walking timeline so highlight can follow playback
+    assert doc.lines[0].start_time < doc.lines[1].start_time < doc.lines[2].start_time
+    assert len(doc.lines[0].words) == 5
+    assert doc.lines[0].words[0].start_time < doc.lines[0].words[-1].start_time
+
+
+def test_mixed_timestamps_are_filled_in_place():
+    raw = """
+[00:10.00] First sung line
+This line has no stamp
+[00:18.00] Third sung line
+A trailing untimed line
+"""
+    doc = LRCParser().parse(raw)
+    assert [l.text for l in doc.lines] == [
+        "First sung line", "This line has no stamp", "Third sung line", "A trailing untimed line",
+    ]
+    assert doc.lines[0].start_time == pytest.approx(10.0, abs=0.01)
+    assert 10.0 < doc.lines[1].start_time < 18.0
+    assert doc.lines[2].start_time == pytest.approx(18.0, abs=0.01)
+    assert doc.lines[3].start_time > 18.0
+
+
+def test_enhanced_keeps_untagged_prefix():
+    raw = "[00:05.00] Hold <00:05.40> on <00:05.80> tight\n[00:09.00] next\n"
+    doc = LRCParser().parse(raw)
+    assert [w.text for w in doc.lines[0].words] == ["Hold", "on", "tight"]
+    assert doc.lines[0].words[0].start_time == pytest.approx(5.0, abs=0.01)
+
+
+def test_seek_jumps_to_the_right_word():
+    doc = LRCParser().parse(SAMPLE_ENHANCED_LRC)
+    assert doc.get_active_indices(0.2) == (-1, -1)
+    assert doc.get_active_indices(1.0)[0] == 0
+    line, word = doc.get_active_indices(4.6)
+    assert line == 1
+    assert word >= 0
+    last_line, _ = doc.get_active_indices(60.0)
+    assert last_line == len(doc.lines) - 1
 
 def test_syllable_interpolator_weights():
     interpolator = SyllableInterpolator()

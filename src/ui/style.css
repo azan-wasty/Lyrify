@@ -1233,6 +1233,407 @@ body[data-artist] .w.active .t::before {
   }
 }
 
+@keyframes art-haze {
+  0% {
+    transform: translateY(.12em);
+    filter: blur(2px);
+  }
+
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes art-dissolve {
+  0% {
+    opacity: .2;
+    filter: blur(6px);
+  }
+
+  100% {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes art-breathe {
+  0%,
+  100% {
+    letter-spacing: .02em;
+  }
+
+  50% {
+    letter-spacing: .08em;
+  }
+}
+
+@keyframes art-bloom {
+  0% {
+    transform: scale(1.12);
+    text-shadow: 0 0 .45em rgba(244, 241, 234, .85);
+  }
+
+  100% {
+    transform: none;
+    text-shadow: 0 0 .14em rgba(244, 241, 234, .4);
+  }
+}
+
+@keyframes art-dropout {
+  0%,
+  40% {
+    opacity: 0;
+  }
+
+  41%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes art-cut {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes art-offset {
+  0% {
+    text-shadow: .12em 0 #2ec4ff, -.12em 0 #ff5a1f;
+  }
+
+  100% {
+    text-shadow: .04em 0 #2ec4ff, -.04em 0 #ff5a1f;
+  }
+}
+
+@keyframes art-flash {
+  0% {
+    filter: brightness(2.6);
+  }
+
+  30%,
+  100% {
+    filter: none;
+  }
+}
+
+@keyframes art-snap {
+  0% {
+    transform: rotate(-8deg);
+  }
+
+  70% {
+    transform: rotate(1.4deg);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes art-outline {
+  0% {
+    box-shadow: 0 0 0 0 #ff2a2a;
+  }
+
+  100% {
+    box-shadow: 0 0 0 2px #ff2a2a, 0 0 .7em rgba(255, 42, 42, .45);
+  }
+}
+
+@keyframes art-slick {
+  0% {
+    transform: translateY(-.1em) skewX(-6deg);
+    filter: blur(1.2px);
+    text-shadow: 0 0 .15em #ff4ea8, .12em .08em .2em #3df0ff;
+  }
+
+  100% {
+    transform: none;
+    filter: none;
+    text-shadow: 0 0 .28em rgba(255, 78, 168, .85), .06em .04em .18em rgba(61, 240, 255, .55);
+  }
+}
+
+@keyframes art-scribble {
+  0% {
+    transform: scaleX(0) rotate(-8deg);
+  }
+
+  100% {
+    transform: scaleX(1) rotate(-2deg);
+  }
+}
+
+@keyframes art-skip {
+  0% {
+    transform: translateX(-.18em);
+  }
+
+  55% {
+    transform: translateX(.08em);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes art-glitter {
+  0% {
+    background-position: 0 0, 40% 60%, 80% 20%;
+  }
+
+  100% {
+    background-position: 100% 40%, 0 80%, 40% 100%;
+  }
+}
+
+@keyframes art-lift {
+  0% {
+    transform: translateY(0);
+    opacity: .7;
+  }
+
+  100% {
+    transform: translateY(-.42em);
+    opacity: 0;
+  }
+}
+
+@keyframes art-rise {
+  0% {
+    opacity: .15;
+    transform: translateY(.22em);
+  }
+
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes art-vhs {
+  0% {
+    transform: translate(.06em, -.02em);
+    filter: hue-rotate(10deg);
+    text-shadow: .08em 0 #3a8a9a, -.06em 0 #c47a6a;
+  }
+
+  100% {
+    transform: none;
+    filter: hue-rotate(-4deg);
+    text-shadow: .03em 0 #3a8a9a, -.02em 0 #c47a6a;
+  }
+}
+
+@keyframes art-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes art-stretch {
+  0% {
+    transform: scaleX(1.18);
+    letter-spacing: .18em;
+  }
+
+  100% {
+    transform: none;
+    letter-spacing: .08em;
+  }
+}
+
+@keyframes art-spray {
+  0%,
+  18% {
+    opacity: .35;
+  }
+
+  22%,
+  40% {
+    opacity: 1;
+  }
+
+  44%,
+  55% {
+    opacity: .55;
+  }
+
+  60%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes art-crush {
+  0% {
+    transform: scaleY(.35);
+  }
+
+  70% {
+    transform: scaleY(1.12);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes art-hold {
+  0% {
+    opacity: .2;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes art-acid {
+  0% {
+    transform: translateY(.16em);
+    filter: brightness(1.8);
+  }
+
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes art-lofi {
+  0% {
+    opacity: .25;
+    filter: blur(3px);
+  }
+
+  100% {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes art-dusk {
+  0% {
+    transform: translateY(.1em);
+    opacity: .4;
+  }
+
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes art-grain {
+  0%,
+  40% {
+    filter: contrast(1.25) saturate(.7);
+  }
+
+  100% {
+    filter: none;
+  }
+}
+
+@keyframes art-qawwali {
+  0% {
+    opacity: 0;
+    text-shadow: 0 0 0 rgba(212, 180, 90, 0);
+  }
+
+  100% {
+    opacity: 1;
+    text-shadow: 0 0 .35em rgba(212, 180, 90, .55);
+  }
+}
+
+@keyframes art-veil {
+  0% {
+    opacity: .3;
+    filter: blur(2px);
+  }
+
+  100% {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes art-vclip {
+  0% {
+    clip-path: inset(100% 0 0 0);
+  }
+
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes art-stamp {
+  0% {
+    transform: scale(1.25) rotate(-6deg);
+    opacity: .2;
+  }
+
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes art-double {
+  0% {
+    transform: scale(1.2);
+  }
+
+  40% {
+    transform: scale(.94);
+  }
+
+  70% {
+    transform: scale(1.1);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes art-sway {
+  0% {
+    transform: translateX(-.14em) rotate(-3deg);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes art-block {
+  0% {
+    transform: translate(-.08em, .08em);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
 /* Arctic Monkeys: black and white, harsh, a little jittery */
 body[data-artist="arctic-monkeys"] {
   --lyric: #f2f2f2;
@@ -1406,9 +1807,781 @@ body[data-artist="mitski"] .w.active .t {
   animation: art-jolt .2s steps(2, end) 1;
 }
 
+/* Travis Scott: Utopia chrome, cactus hem, smoke rise */
+body[data-artist="travis"] {
+  --lyric: #e4e8ea;
+  --secondary: #5a6460;
+}
+
+body[data-artist="travis"] .w.active .t {
+  color: #0c0c0e;
+  animation: art-haze .45s ease-out 1;
+}
+
+body[data-artist="travis"] .w.active .t::before {
+  background: linear-gradient(180deg, #c8d0d4 0%, #c8d0d4 86%, #3d5c3a 100%);
+}
+
+/* Joji: bruised pink, slow dissolve */
+body[data-artist="joji"] {
+  --lyric: #d8c8d0;
+  --secondary: #6a7380;
+}
+
+body[data-artist="joji"] .w.active .t {
+  color: #1a1020;
+  animation: art-dissolve .55s ease-out 1;
+}
+
+body[data-artist="joji"] .w.active .t::before {
+  background: linear-gradient(90deg, #e8a8b8, #8a6a90);
+}
+
+/* Cigarettes After Sex: nude serif, no glow, breathing tracking */
+body[data-artist="cas"] {
+  --lyric: #d9c4b8;
+  --secondary: #6e5e56;
+}
+
+body[data-artist="cas"] .w.active .t {
+  color: #c4a99a;
+  animation: art-breathe 1.2s ease-in-out 1;
+}
+
+/* Deftones: blown-out white bloom */
+body[data-artist="deftones"] {
+  --lyric: #f4f1ea;
+  --secondary: #6a6660;
+}
+
+body[data-artist="deftones"] .w.active .t {
+  color: #1a1814;
+  animation: art-bloom .4s ease-out 1;
+}
+
+body[data-artist="deftones"] .w.active .t::before {
+  background: #f4f1ea;
+  box-shadow: 0 0 .55em rgba(168, 160, 200, .35);
+}
+
+/* Ye: Yeezus redacted bar, dropout */
+body[data-artist="ye"] {
+  --lyric: #efe7dc;
+  --secondary: #6a6058;
+}
+
+body[data-artist="ye"] .w.active .t {
+  color: #efe7dc;
+  animation: art-dropout .12s steps(1, end) 1;
+}
+
+body[data-artist="ye"] .w.active .t::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: .06em;
+  height: .1em;
+  background: var(--hl, #c41e3a);
+}
+
+/* Lorde: Melodrama magenta hard cut */
+body[data-artist="lorde"] {
+  --lyric: #f6f0f4;
+  --secondary: #6b4a5a;
+}
+
+body[data-artist="lorde"] .w.active .t {
+  color: #14040c;
+  animation: art-cut .18s steps(2, end) 1;
+  letter-spacing: -.04em;
+}
+
+body[data-artist="lorde"] .w.active .t::before {
+  background: #e11d74;
+}
+
+/* Gorillaz: cheap print, cyan/orange ghosts */
+body[data-artist="gorillaz"] .w.active .t {
+  color: #140800;
+  animation: art-offset .28s ease-out 1;
+  text-shadow: .04em 0 #2ec4ff, -.04em 0 #ff5a1f;
+}
+
+body[data-artist="gorillaz"] .w.active .t::before {
+  background: #ff5a1f;
+}
+
+/* A$AP Rocky: fashion chrome, paparazzi flash */
+body[data-artist="asap"] {
+  --lyric: #f2efe8;
+  --secondary: #6a655c;
+}
+
+body[data-artist="asap"] .w.active .t {
+  color: #0c0c0c;
+  animation: art-flash .22s ease-out 1;
+}
+
+body[data-artist="asap"] .w.active .t::before {
+  background: linear-gradient(180deg, #f4f1ea, #e8e4dc);
+  box-shadow: 0 0 0 1px #c9a227;
+}
+
+/* Rosalía: Motomami snap, gold tick */
+body[data-artist="rosalia"] {
+  --lyric: #ffe4ea;
+  --secondary: #6a3038;
+}
+
+body[data-artist="rosalia"] .w.active .t {
+  color: #fff;
+  animation: art-snap .16s ease-out 1;
+}
+
+body[data-artist="rosalia"] .w.active .t::before {
+  background: linear-gradient(180deg, #ff2a2a 0%, #ff2a2a 88%, #e6c35c 100%);
+}
+
+/* The 1975: neon rectangle, monospace */
+body[data-artist="the-1975"] {
+  --lyric: #f5f5f5;
+  --secondary: #6a3030;
+}
+
+body[data-artist="the-1975"] .w.active .t {
+  color: #fff;
+}
+
+body[data-artist="the-1975"] .w.active .t::before {
+  background: #111;
+  animation: art-outline .4s ease-out 1 forwards;
+  box-shadow: 0 0 0 2px #ff2a2a, 0 0 .7em rgba(255, 42, 42, .45);
+}
+
+/* Chase Atlantic: wet black, pink/cyan slick — not Weeknd red, not CAS still */
+body[data-artist="chase-atlantic"] {
+  --lyric: #f2d6e6;
+  --secondary: #5a3a4a;
+}
+
+body[data-artist="chase-atlantic"] .w.active .t {
+  color: #fff;
+  animation: art-slick .38s ease-out 1;
+  text-shadow: 0 0 .28em rgba(255, 78, 168, .85), .06em .04em .18em rgba(61, 240, 255, .55);
+}
+
+body[data-artist="chase-atlantic"] .w.active .t::before {
+  background: linear-gradient(100deg, #1a0a12 0%, #ff4ea8 42%, #3df0ff 100%);
+}
+
+/* Olivia Rodrigo: sour purple, diary scribble */
+body[data-artist="olivia"] {
+  --lyric: #efe8ff;
+  --secondary: #6a5a88;
+}
+
+body[data-artist="olivia"] .w.active .t {
+  color: #7a3dff;
+}
+
+body[data-artist="olivia"] .w.active .t::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: .04em;
+  height: .12em;
+  background: #7a3dff;
+  border-radius: 1px;
+  transform-origin: left center;
+  animation: art-scribble .28s ease-out 1 forwards;
+}
+
+/* Sabrina Carpenter: champagne slab, cherry skip */
+body[data-artist="sabrina"] {
+  --lyric: #f7ead8;
+  --secondary: #8a5a48;
+}
+
+body[data-artist="sabrina"] .w.active .t {
+  color: #4a1020;
+  animation: art-skip .28s ease-out 1;
+}
+
+body[data-artist="sabrina"] .w.active .t::before {
+  background: linear-gradient(180deg, #f3e0c8 0%, #f3e0c8 78%, #e11d48 100%);
+}
+
+/* Chappell Roan: Midwest orange glitter on hot pink */
+body[data-artist="chappell"] {
+  --lyric: #ffe4f0;
+  --secondary: #8a3050;
+}
+
+body[data-artist="chappell"] .w.active .t {
+  color: #2a0814;
+}
+
+body[data-artist="chappell"] .w.active .t::before {
+  background-color: #ff4fa3;
+  background-image:
+    radial-gradient(circle at 20% 30%, #ff9a3c 1.5px, transparent 2px),
+    radial-gradient(circle at 70% 60%, #fff6a8 1.2px, transparent 2px),
+    radial-gradient(circle at 45% 80%, #ffd0e8 1px, transparent 2px);
+  background-size: .55em .55em, .7em .7em, .4em .4em;
+  animation: art-glitter .9s steps(4, end) 1;
+}
+
+/* The Strokes: oxblood, condensed, still */
+body[data-artist="strokes"] {
+  --lyric: #e8dcc8;
+  --secondary: #6a4038;
+}
+
+body[data-artist="strokes"] .w.active .t {
+  color: #1a0808;
+  letter-spacing: -.07em;
+}
+
+body[data-artist="strokes"] .w.active .t::before {
+  background: #c9b59a;
+}
+
+/* Phoebe Bridgers: cemetery mint, strike lifts off */
+body[data-artist="phoebe"] {
+  --lyric: #dce8e0;
+  --secondary: #5a6e66;
+}
+
+body[data-artist="phoebe"] .w.active .t {
+  color: #9bb8a8;
+}
+
+body[data-artist="phoebe"] .w.active .t::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: .08em;
+  background: #c8d8cc;
+  animation: art-lift .55s ease-out 1 forwards;
+}
+
+/* Laufey: jazz-club cream, slow rise — not Georgia */
+body[data-artist="laufey"] {
+  --lyric: #efe6d2;
+  --secondary: #4a5c48;
+}
+
+body[data-artist="laufey"] .w.active .t {
+  color: #142418;
+  animation: art-rise .5s ease-out 1;
+}
+
+body[data-artist="laufey"] .w.active .t::before {
+  background: linear-gradient(90deg, #c9b896, #2f5c46);
+}
+
+/* Mac DeMarco: washed teal VHS lag */
+body[data-artist="mac-demarco"] {
+  --lyric: #c8ddd6;
+  --secondary: #4a6860;
+}
+
+body[data-artist="mac-demarco"] .w.active .t {
+  color: #6aa89a;
+  animation: art-vhs .4s ease-out 1;
+}
+
+/* Childish Gambino: Because the Internet red grid + cursor */
+body[data-artist="gambino"] {
+  --lyric: #f0d0d0;
+  --secondary: #6a3030;
+}
+
+body[data-artist="gambino"] .w.active .t {
+  color: #fff;
+}
+
+body[data-artist="gambino"] .w.active .t::before {
+  background-color: #1a0808;
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 11px, rgba(224, 32, 32, .35) 11px 12px),
+    repeating-linear-gradient(90deg, transparent 0 11px, rgba(224, 32, 32, .35) 11px 12px);
+  box-shadow: inset 0 0 0 1px #e02020;
+}
+
+body[data-artist="gambino"] .w.active .t::after {
+  content: "";
+  position: absolute;
+  right: -.12em;
+  top: .12em;
+  bottom: .12em;
+  width: .08em;
+  background: #e02020;
+  animation: art-blink .7s steps(1, end) infinite;
+}
+
+/* Playboi Carti: rage stretch */
+body[data-artist="carti"] {
+  --lyric: #ffe8e8;
+  --secondary: #6a2020;
+}
+
+body[data-artist="carti"] .w.active .t {
+  color: #fff;
+  letter-spacing: .08em;
+  animation: art-stretch .22s ease-out 1 forwards;
+}
+
+body[data-artist="carti"] .w.active .t::before {
+  background: #ff1a1a;
+}
+
+/* Linkin Park: stencil spray, warning yellow */
+body[data-artist="linkin-park"] {
+  --lyric: #d8d4c8;
+  --secondary: #5a5840;
+}
+
+body[data-artist="linkin-park"] .w.active .t {
+  color: #12110c;
+  animation: art-spray .28s steps(3, end) 1;
+}
+
+body[data-artist="linkin-park"] .w.active .t::before {
+  background: #d4c01e;
+  opacity: .92;
+}
+
+/* System of a Down: woodblock crush */
+body[data-artist="soad"] {
+  --lyric: #f0d8d0;
+  --secondary: #6a3030;
+}
+
+body[data-artist="soad"] .w.active .t {
+  color: #fff;
+  animation: art-crush .2s ease-out 1;
+}
+
+body[data-artist="soad"] .w.active .t::before {
+  background: #c41e1e;
+}
+
+/* Pink Floyd: prism on the slab edge only */
+body[data-artist="pink-floyd"] {
+  --lyric: #e8e4f0;
+  --secondary: #5a5870;
+}
+
+body[data-artist="pink-floyd"] .w.active .t {
+  color: #141018;
+}
+
+body[data-artist="pink-floyd"] .w.active .t::before {
+  background: #d8d0e8;
+  box-shadow:
+    0 0 0 2px #141018,
+    0 3px 0 0 #e23d3d,
+    0 5px 0 0 #f0a12a,
+    0 7px 0 0 #e8e04a,
+    0 9px 0 0 #4ecf6a,
+    0 11px 0 0 #3a8adf,
+    0 13px 0 0 #8a4adf;
+}
+
+/* David Bowie: orange / cyan lightning split */
+body[data-artist="bowie"] {
+  --lyric: #f4e8d8;
+  --secondary: #5a4a38;
+}
+
+body[data-artist="bowie"] .w.active .t {
+  color: #fff;
+}
+
+body[data-artist="bowie"] .w.active .t::before {
+  background: linear-gradient(125deg, #f07a28 0 48%, #2ec4ff 52% 100%);
+}
+
+/* Michael Jackson: sequin gold on the beat */
+body[data-artist="mj"] {
+  --lyric: #f4ead0;
+  --secondary: #6a5a30;
+}
+
+body[data-artist="mj"] .w.active .t {
+  color: #2a2008;
+  text-shadow:
+    0 0 calc(.08em + var(--beat, 0) * .35em) #fff6c8,
+    0 0 calc(.2em + var(--beat, 0) * .7em) #e8c547;
+}
+
+body[data-artist="mj"] .w.active .t::before {
+  background: linear-gradient(180deg, #ffe98a, #e8c547);
+  box-shadow: 0 0 calc(var(--beat, 0) * .55em) #e8c547;
+}
+
+/* Atif Aslam: film amber, opacity hold */
+body[data-artist="atif"] {
+  --lyric: #f4e4c4;
+  --secondary: #6a5840;
+}
+
+body[data-artist="atif"] .w.active .t {
+  color: #2a1c0c;
+  animation: art-hold .7s ease-out 1;
+}
+
+body[data-artist="atif"] .w.active .t::before {
+  background: #e8b86d;
+}
+
+/* Talha Anjum: Karachi night, acid green */
+body[data-artist="talha"] {
+  --lyric: #e8f4d0;
+  --secondary: #4a5a30;
+}
+
+body[data-artist="talha"] .w.active .t {
+  color: #0c0c0c;
+  animation: art-acid .22s ease-out 1;
+}
+
+body[data-artist="talha"] .w.active .t::before {
+  background: #b8ff3d;
+}
+
+/* Hasan Raheem: lo-fi mint */
+body[data-artist="hasan-raheem"] {
+  --lyric: #d4ece0;
+  --secondary: #4a6a5c;
+}
+
+body[data-artist="hasan-raheem"] .w.active .t {
+  color: #102018;
+  animation: art-lofi .32s ease-out 1;
+}
+
+body[data-artist="hasan-raheem"] .w.active .t::before {
+  background: #7dcaa5;
+}
+
+/* Ali Sethi: indigo cream, still */
+body[data-artist="ali-sethi"] {
+  --lyric: #d8d4e8;
+  --secondary: #4a4868;
+}
+
+body[data-artist="ali-sethi"] .w.active .t {
+  color: #c8c0a8;
+}
+
+/* Abdul Hannan: dusk violet, tiny drift */
+body[data-artist="abdul-hannan"] {
+  --lyric: #ddd4e8;
+  --secondary: #5a5068;
+}
+
+body[data-artist="abdul-hannan"] .w.active .t {
+  color: #1a1424;
+  animation: art-dusk .45s ease-out 1;
+}
+
+body[data-artist="abdul-hannan"] .w.active .t::before {
+  background: #a898c8;
+}
+
+/* Bayaan: rust paper grain */
+body[data-artist="bayaan"] {
+  --lyric: #ead8cc;
+  --secondary: #6a4840;
+}
+
+body[data-artist="bayaan"] .w.active .t {
+  color: #2a100c;
+  animation: art-grain .35s ease-out 1;
+}
+
+body[data-artist="bayaan"] .w.active .t::before {
+  background: #b5523a;
+}
+
+/* Nusrat: deep green, gold calligraphy fade */
+body[data-artist="nusrat"] {
+  --lyric: #d8e8d4;
+  --secondary: #3a5a40;
+}
+
+body[data-artist="nusrat"] .w.active .t {
+  color: #d4b45a;
+  animation: art-qawwali .9s ease-out 1;
+}
+
+/* Arijit Singh: silver-blue veil */
+body[data-artist="arijit"] {
+  --lyric: #dce4ec;
+  --secondary: #4a5868;
+}
+
+body[data-artist="arijit"] .w.active .t {
+  color: #141820;
+  animation: art-veil .48s ease-out 1;
+}
+
+body[data-artist="arijit"] .w.active .t::before {
+  background: #9bb4c8;
+}
+
+/* A.R. Rahman: saffron to peacock, static */
+body[data-artist="rahman"] {
+  --lyric: #f4e8d0;
+  --secondary: #4a5848;
+}
+
+body[data-artist="rahman"] .w.active .t {
+  color: #14100c;
+}
+
+body[data-artist="rahman"] .w.active .t::before {
+  background: linear-gradient(90deg, #e8a03c, #1a8a7a);
+}
+
+/* Shreya Ghoshal: pearl */
+body[data-artist="shreya"] {
+  --lyric: #f4eee8;
+  --secondary: #6a6058;
+}
+
+body[data-artist="shreya"] .w.active .t {
+  color: #2a2420;
+}
+
+body[data-artist="shreya"] .w.active .t::before {
+  background: #f2ece4;
+  box-shadow: 0 0 .25em rgba(255, 250, 240, .5);
+}
+
+/* Diljit Dosanjh: marigold beat pulse */
+body[data-artist="diljit"] {
+  --lyric: #f4e8c8;
+  --secondary: #6a5820;
+}
+
+body[data-artist="diljit"] .w.active .t {
+  color: #141008;
+  transform: scale(calc(1 + var(--beat, 0) * .08));
+}
+
+body[data-artist="diljit"] .w.active .t::before {
+  background: #f5c518;
+}
+
+/* Ado: vocal red, vertical clip */
+body[data-artist="ado"] {
+  --lyric: #f4d0d4;
+  --secondary: #6a3038;
+}
+
+body[data-artist="ado"] .w.active .t {
+  color: #fff;
+  animation: art-vclip .2s steps(3, end) 1;
+}
+
+body[data-artist="ado"] .w.active .t::before {
+  background: #ff2d4a;
+}
+
+/* YOASOBI: storybook two-tone letters */
+body[data-artist="yoasobi"] {
+  --lyric: #dce4f8;
+  --secondary: #4a5878;
+}
+
+body[data-artist="yoasobi"] .w.active .t {
+  color: transparent;
+  background: linear-gradient(180deg, #5b8def 50%, #f28ab8 50%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+body[data-artist="yoasobi"] .w.active .t::before {
+  background: #1a2030;
+}
+
+/* Kenshi Yonezu: flat lemon */
+body[data-artist="yonezu"] {
+  --lyric: #f4f0d0;
+  --secondary: #5a5840;
+}
+
+body[data-artist="yonezu"] .w.active .t {
+  color: #14140c;
+}
+
+body[data-artist="yonezu"] .w.active .t::before {
+  background: #f5e36b;
+}
+
+/* Eve: outline only */
+body[data-artist="eve"] {
+  --lyric: #e8e8e8;
+  --secondary: #5a5a5a;
+}
+
+body[data-artist="eve"] .w.active .t {
+  color: #f4f4f4;
+  -webkit-text-stroke: 1px #f4f4f4;
+  text-shadow: none;
+}
+
+/* Fujii Kaze: washi + vermilion stamp */
+body[data-artist="fujii-kaze"] {
+  --lyric: #f0e6d4;
+  --secondary: #6a5848;
+}
+
+body[data-artist="fujii-kaze"] .w.active .t {
+  color: #f4ece0;
+  animation: art-stamp .28s ease-out 1;
+}
+
+body[data-artist="fujii-kaze"] .w.active .t::before {
+  background: #c45c3a;
+  border-radius: 50%;
+}
+
+/* BABYMETAL: fox red, double hit */
+body[data-artist="babymetal"] {
+  --lyric: #f0d0d0;
+  --secondary: #5a2020;
+}
+
+body[data-artist="babymetal"] .w.active .t {
+  color: #fff;
+  animation: art-double .28s ease-out 1;
+}
+
+body[data-artist="babymetal"] .w.active .t::before {
+  background: #c41e1e;
+}
+
+/* Shakira: sun gold sway */
+body[data-artist="shakira"] {
+  --lyric: #f8e8c8;
+  --secondary: #6a5828;
+}
+
+body[data-artist="shakira"] .w.active .t {
+  color: #2a1c08;
+  animation: art-sway .3s ease-out 1;
+}
+
+body[data-artist="shakira"] .w.active .t::before {
+  background: #f0b429;
+}
+
+/* Rauw Alejandro: lime on navy */
+body[data-artist="rauw"] {
+  --lyric: #d8f4c8;
+  --secondary: #3a5a40;
+}
+
+body[data-artist="rauw"] .w.active .t {
+  color: #081418;
+}
+
+body[data-artist="rauw"] .w.active .t::before {
+  background: linear-gradient(180deg, #b8ff3d, #0a2040);
+}
+
+/* Peso Pluma: western tan, still, tight */
+body[data-artist="peso-pluma"] {
+  --lyric: #e8d8c0;
+  --secondary: #5a4a38;
+}
+
+body[data-artist="peso-pluma"] .w.active .t {
+  color: #1a120c;
+  letter-spacing: -.04em;
+}
+
+body[data-artist="peso-pluma"] .w.active .t::before {
+  background: #c4a06a;
+}
+
+/* Stromae: yellow / black graphic blocks */
+body[data-artist="stromae"] {
+  --lyric: #f4ecd0;
+  --secondary: #5a5030;
+}
+
+body[data-artist="stromae"] .w.active .t {
+  color: #0a0a0a;
+  animation: art-block .16s steps(2, end) 1;
+}
+
+body[data-artist="stromae"] .w.active .t::before {
+  background: #f5d000;
+  box-shadow: .12em .12em 0 #0a0a0a;
+}
+
+/* Indila: teal + thin gold edge */
+body[data-artist="indila"] {
+  --lyric: #d4ece8;
+  --secondary: #3a5a58;
+}
+
+body[data-artist="indila"] .w.active .t {
+  color: #082018;
+}
+
+body[data-artist="indila"] .w.active .t::before {
+  background: #3aa8b8;
+  box-shadow: 0 -.08em 0 #d4b45a;
+}
+
+/* Pomme: apple red on cream, small */
+body[data-artist="pomme"] {
+  --lyric: #f4e8e0;
+  --secondary: #6a5048;
+}
+
+body[data-artist="pomme"] .w.active .t {
+  color: #4a1818;
+  font-size: .92em;
+}
+
+body[data-artist="pomme"] .w.active .t::before {
+  background: #f4ece4;
+  box-shadow: inset 0 0 0 2px #d64545;
+}
+
+/* GIMS: cool diamond sparkle */
+body[data-artist="gims"] {
+  --lyric: #e4f0f8;
+  --secondary: #486078;
+}
+
+body[data-artist="gims"] .w.active .t {
+  color: #0c1820;
+  text-shadow:
+    0 0 calc(.1em + var(--beat, 0) * .4em) #fff,
+    0 0 calc(.25em + var(--beat, 0) * .8em) #8ec8ff;
+}
+
+body[data-artist="gims"] .w.active .t::before {
+  background: linear-gradient(180deg, #f4fbff, #d8f0ff);
+}
+
 body.reduce-motion[data-artist] .w.active .t,
-body.reduce-motion[data-artist] .w.active .t::before {
+body.reduce-motion[data-artist] .w.active .t::before,
+body.reduce-motion[data-artist] .w.active .t::after {
   animation: none !important;
+  filter: none !important;
 }
 
 /* ══════════════════════════════════════════════

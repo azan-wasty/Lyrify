@@ -309,6 +309,23 @@
       cursor: default;
     }
 
+    .bar {
+      height: 6px;
+      background: #282828;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 8px;
+      width: min(100%, 240px);
+    }
+
+    .bar i {
+      display: block;
+      height: 100%;
+      width: 0;
+      background: var(--hl);
+      transition: width .2s;
+    }
+
     /* style cards */
     .styles {
       display: grid;
@@ -990,17 +1007,27 @@
       <p class="lead" id="aboutLead"></p>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Release page</b><span>Your GitHub repo (owner/name), if you publish releases.</span></div>
+          <div class="lbl"><b>Release page</b><span>GitHub repo that publishes installers (owner/name).</span></div>
           <input type="text" data-setting="update_repo" placeholder="owner/Lyrify">
         </div>
         <div class="row">
           <div class="lbl"><b>Check for updates automatically</b><span>Once a day, with a <span id="notifyWord">tray</span>
-              notification.</span>
+              notification. Nothing personal is sent.</span>
           </div><label class="sw"><input type="checkbox" data-setting="check_updates"><i></i></label>
         </div>
         <div class="row">
-          <div class="lbl"><b>Check now</b><span id="updResult"></span></div>
-          <button class="btn" id="checkUpd">Check</button>
+          <div class="lbl"><b>Updates</b><span id="updResult">Check now to compare this build with GitHub Releases.</span>
+            <div class="bar" id="updBar" hidden><i id="updBarFill"></i></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+            <button class="btn" id="checkUpd">Check</button>
+            <button class="btn primary" id="installUpd" hidden>Download & install</button>
+            <button class="btn" id="cancelUpd" hidden>Cancel</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Welcome tour</b><span>Replay the first-launch guide: styles, artist themes and shortcuts.</span></div>
+          <button class="btn" id="replayTour">Replay</button>
         </div>
         <div class="row">
           <div class="lbl"><b>Logs</b><span id="logDir"></span></div>
@@ -1083,6 +1110,7 @@
         document.documentElement.style.setProperty('--hl', S.auto_theme ? '#1DB954' : S.highlight_color);
         $('ver').textContent = 'Version ' + (M.version || '');
         $('aboutLead').textContent = `Lyrify ${M.version || ''} — word-by-word lyrics for ${M.platform_name || 'Windows'}.`;
+        if (M.update) paintUpdate(M.update);
         $('loginLabel').textContent = M.login_label || 'Start with Windows';
         $('offsetKeys').textContent = `${M.hotkey_mods || 'Ctrl+Alt'}← / →`;
         $('notifyWord').textContent = M.tray_name || 'tray';
@@ -1260,11 +1288,47 @@
       });
 
       // about
+      let updPoll = 0;
+      function paintUpdate(u) {
+        if (!u) return;
+        const bar = $('updBar'), fill = $('updBarFill'), install = $('installUpd'), cancel = $('cancelUpd');
+        const pct = Math.round((u.progress || 0) * 100);
+        let msg = 'Check now to compare this build with GitHub Releases.';
+        if (u.state === 'checking') msg = 'Checking GitHub…';
+        else if (u.state === 'downloading') msg = `Downloading ${esc(u.asset_name || 'the installer')}… ${pct}%`;
+        else if (u.state === 'installing') msg = 'Closing Lyrify and running the installer…';
+        else if (u.state === 'ready') msg = `Version ${esc(u.latest)} is ready. Lyrify will restart to install it.`;
+        else if (u.state === 'error') msg = u.error || 'Update failed.';
+        else if (u.available) msg = `Version ${esc(u.latest)} is available.` + (u.notes ? ' ' + esc(u.notes).slice(0, 180) : '');
+        else if (u.latest) msg = `You have the latest version (${esc(u.current || M.version || '')}).`;
+        $('updResult').innerHTML = msg;
+        const busy = u.state === 'downloading' || u.state === 'checking' || u.state === 'installing';
+        bar.hidden = !(u.state === 'downloading' || u.state === 'ready');
+        fill.style.width = pct + '%';
+        install.hidden = !(u.available && (u.can_install || u.url) && u.state !== 'installing' && u.state !== 'downloading');
+        install.textContent = u.can_install ? (u.state === 'ready' ? 'Restart and install' : 'Download & install') : 'Open release page';
+        install.disabled = busy;
+        cancel.hidden = u.state !== 'downloading';
+        $('checkUpd').disabled = busy;
+        if (u.state === 'downloading' && !updPoll) {
+          updPoll = setInterval(async () => {
+            const a = api(); if (!a) return;
+            const s = await a.update_status();
+            paintUpdate(s);
+            if (s.state !== 'downloading') { clearInterval(updPoll); updPoll = 0; }
+          }, 400);
+        }
+      }
       $('checkUpd').addEventListener('click', async () => {
         $('updResult').textContent = 'Checking…';
-        const r = await api().check_updates();
-        $('updResult').innerHTML = r.error ? esc(r.error) : r.available ? `Version ${esc(r.latest)} is available.` : 'You have the latest version.';
+        paintUpdate(await api().check_updates());
       });
+      $('installUpd').addEventListener('click', async () => {
+        $('installUpd').disabled = true;
+        paintUpdate(await api().start_update());
+      });
+      $('cancelUpd').addEventListener('click', async () => paintUpdate(await api().cancel_update()));
+      $('replayTour').addEventListener('click', () => api().open_welcome());
       $('openLogs').addEventListener('click', () => api().open_logs());
       $('quitApp').addEventListener('click', () => { if (confirm('Quit Lyrify?')) api().quit_app(); });
       $('songMood').addEventListener('change', async () => { const r = await api().set_song_mood($('songMood').value); if (r && r.settings) apply(r); });

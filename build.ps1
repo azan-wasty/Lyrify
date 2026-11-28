@@ -48,4 +48,15 @@ if ($iscc) {
     Write-Host "Inno Setup not found - skipped the installer (get it free from jrsoftware.org)." -ForegroundColor Yellow
 }
 
+$sums = Join-Path dist "SHA256SUMS.txt"
+$lines = @()
+Get-ChildItem dist -File | Where-Object { $_.Name -match '^Lyrify' -and $_.Extension -match '\.(exe|scr)$' } | ForEach-Object {
+    $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+    $lines += "$h  $($_.Name)"
+}
+if ($lines.Count) {
+    $lines | Set-Content -Encoding ascii $sums
+    Write-Host "Wrote $sums" -ForegroundColor Green
+}
+
 Write-Host "Built: dist\lyrify.exe and dist\lyrify.scr (version $version)" -ForegroundColor Green

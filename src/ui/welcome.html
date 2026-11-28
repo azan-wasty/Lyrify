@@ -19,14 +19,9 @@
       --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    html,
-    body {
+    html, body {
       height: 100%;
       background: var(--bg);
       color: var(--text);
@@ -36,21 +31,17 @@
     body {
       display: flex;
       flex-direction: column;
-      padding: 26px 32px 22px;
-      gap: 16px;
+      padding: 22px 28px 18px;
+      gap: 14px;
       overflow: hidden;
       background: radial-gradient(circle at 90% 10%, rgba(139, 92, 246, .16), transparent 50%),
         radial-gradient(circle at 10% 90%, rgba(255, 45, 111, .12), transparent 50%), var(--bg);
     }
 
-    .hero {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
+    .hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
     .hero h1 {
-      font: 800 28px var(--display);
+      font: 800 26px var(--display);
       letter-spacing: -.03em;
     }
 
@@ -62,46 +53,36 @@
       border-radius: .22em;
     }
 
-    p.lead {
-      color: var(--dim);
-      font-size: 15px;
+    .dots { display: flex; gap: 6px; }
+    .dots i {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: rgba(255, 255, 255, .18);
     }
+    .dots i.on { background: var(--hl); }
 
-    ul {
-      list-style: none;
-      display: grid;
-      gap: 10px;
-    }
+    p.lead { color: var(--dim); font-size: 14.5px; }
 
-    li {
+    .step { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 12px; overflow: hidden; }
+    .step.on { display: flex; }
+
+    ul.feats { list-style: none; display: grid; gap: 8px; }
+    ul.feats li {
       background: var(--card);
       border: 1px solid var(--line);
       border-radius: 14px;
-      padding: 12px 14px;
+      padding: 11px 13px;
       display: grid;
       grid-template-columns: 28px 1fr;
       gap: 10px;
       align-items: start;
     }
-
-    li b {
-      display: block;
-    }
-
-    li span.d {
-      color: var(--dim);
-      font-size: 13px;
-    }
+    ul.feats b { display: block; }
+    ul.feats span.d { color: var(--dim); font-size: 13px; }
 
     .ic {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
+      width: 28px; height: 28px; border-radius: 8px;
       background: linear-gradient(135deg, color-mix(in oklab, var(--hl2) 28%, transparent), color-mix(in oklab, var(--hl) 28%, transparent));
-      color: #fff;
-      display: grid;
-      place-items: center;
-      font-weight: 800;
+      color: #fff; display: grid; place-items: center; font-weight: 800;
     }
 
     kbd {
@@ -112,16 +93,67 @@
       border-bottom: 1px solid rgba(255, 255, 255, .2);
     }
 
-    .spacer {
-      flex: 1;
+    .styles, .themes {
+      display: grid;
+      gap: 8px;
+      overflow: auto;
+      min-height: 0;
+    }
+    .styles { grid-template-columns: repeat(4, 1fr); }
+    .themes { grid-template-columns: repeat(3, 1fr); }
+
+    .style, .theme {
+      border: 1px solid var(--line);
+      background: var(--card);
+      border-radius: 12px;
+      padding: 10px 8px;
+      cursor: pointer;
+      text-align: center;
+      color: var(--text);
+    }
+    .style:hover, .theme:hover { background: rgba(255, 255, 255, .06); }
+    .style.on { border-color: var(--hl); box-shadow: 0 0 0 1px var(--hl); }
+    .style .demo {
+      font: 800 13px var(--display);
+      letter-spacing: -.03em;
+      margin-bottom: 4px;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+    .style label { color: var(--dim); font-size: 11.5px; cursor: pointer; }
+    .theme { display: flex; align-items: center; gap: 8px; text-align: left; cursor: default; }
+    .theme i {
+      width: 12px; height: 12px; border-radius: 50%; flex: none;
+      box-shadow: 0 0 10px color-mix(in oklab, var(--c) 55%, transparent);
+      background: var(--c);
+    }
+    .theme b { font-size: 12.5px; font-weight: 650; }
+    .theme span { display: block; color: var(--dim); font-size: 11px; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: .55; transform: translateY(0); }
+      50% { opacity: 1; transform: translateY(-2px); }
     }
 
-    .actions {
-      display: flex;
-      gap: 8px;
-      justify-content: flex-end;
-      flex-wrap: wrap;
+    .pref {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
     }
+    .pref span { color: var(--dim); font-size: 13px; display: block; }
+
+    .sw { position: relative; width: 42px; height: 24px; flex: none; }
+    .sw input { opacity: 0; width: 100%; height: 100%; position: absolute; cursor: pointer; margin: 0; }
+    .sw i { position: absolute; inset: 0; border-radius: 999px; background: #333; transition: .15s; }
+    .sw i::after {
+      content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%;
+      background: #fff; top: 3px; left: 3px; transition: .15s;
+    }
+    .sw input:checked + i { background: var(--hl); }
+    .sw input:checked + i::after { transform: translateX(18px); }
+
+    .note { color: var(--dim); font-size: 13px; }
+
+    .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+    .actions .spacer { flex: 1; }
 
     button {
       font: 600 13.5px var(--ui);
@@ -132,70 +164,164 @@
       color: var(--text);
       background: rgba(255, 255, 255, .07);
     }
-
-    button:hover {
-      background: rgba(255, 255, 255, .14);
-    }
-
+    button:hover { background: rgba(255, 255, 255, .14); }
     button.primary {
       background: linear-gradient(135deg, var(--hl2), var(--hl));
-      border-color: transparent;
-      color: #fff;
+      border-color: transparent; color: #fff;
     }
-
-    button:focus-visible {
-      outline: 2px solid #fff;
-      outline-offset: 2px;
-    }
+    button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    button:disabled { opacity: .4; cursor: default; }
   </style>
 </head>
 
 <body>
   <div class="hero">
-    <h1>Lyrics, <em>word by word</em></h1>
+    <h1 id="title">Lyrics, <em>word by word</em></h1>
+    <div class="dots" id="dots" aria-hidden="true"></div>
   </div>
-  <p class="lead">Lyrify lights up the lyrics of whatever you play, one word at a time, right on your desktop behind
-    your icons.</p>
-  <ul>
-    <li>
-      <div class="ic">1</div>
-      <div><b>Just press play</b><span class="d">Spotify, Apple Music, YouTube Music, Tidal or a browser. No login
-          needed.</span></div>
-    </li>
-    <li>
-      <div class="ic">2</div>
-      <div><b>It lives in the tray</b><span class="d">Click the tray icon (by the clock) for settings: 11 styles,
-          colours, position, mood and more.</span></div>
-    </li>
-    <li>
-      <div class="ic">3</div>
-      <div><b>Shortcuts that work anywhere</b><span class="d"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd> hide or show ·
-          <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> next style ·
-          <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> nudge timing</span></div>
-    </li>
-    <li>
-      <div class="ic">4</div>
-      <div><b>Words a bit off?</b><span class="d">Tray › Sync Words for This Song lets you tap along for perfect timing.
-          It's remembered.</span></div>
-    </li>
-  </ul>
-  <div class="spacer"></div>
+  <p class="lead" id="lead"></p>
+
+  <div class="step on" id="s0">
+    <ul class="feats">
+      <li>
+        <div class="ic">1</div>
+        <div><b>Just press play</b><span class="d">Spotify, Apple Music, YouTube Music, Tidal or a browser. No login.</span></div>
+      </li>
+      <li>
+        <div class="ic">2</div>
+        <div><b>It lives in the <span id="trayName">tray</span></b><span class="d">Open settings for styles, colours, position and mood.</span></div>
+      </li>
+      <li>
+        <div class="ic">3</div>
+        <div><b>Shortcuts that work anywhere</b><span class="d"><kbd id="hk">Ctrl+Alt</kbd>+<kbd>L</kbd> hide ·
+            <kbd id="hk2">Ctrl+Alt</kbd>+<kbd>S</kbd> next style ·
+            <kbd id="hk3">Ctrl+Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> timing</span></div>
+      </li>
+      <li>
+        <div class="ic">4</div>
+        <div><b>Words a bit off?</b><span class="d">Sync Words for This Song lets you tap along. Timing is remembered.</span></div>
+      </li>
+    </ul>
+  </div>
+
+  <div class="step" id="s1">
+    <div class="styles" id="styles"></div>
+  </div>
+
+  <div class="step" id="s2">
+    <div class="pref">
+      <div><b>Automatic artist themes</b><span>Known artists get their own colour, type and motion.</span></div>
+      <label class="sw"><input type="checkbox" id="artistThemes" checked><i></i></label>
+    </div>
+    <div class="themes" id="themes"></div>
+    <p class="note" id="themeCount"></p>
+  </div>
+
+  <div class="step" id="s3">
+    <ul class="feats">
+      <li>
+        <div class="ic">✓</div>
+        <div><b>You’re set</b><span class="d">Play a song and lyrics appear on the desktop. Change anything later in Settings.</span></div>
+      </li>
+      <li>
+        <div class="ic">♪</div>
+        <div><b>Try the demo</b><span class="d">Built-in songs if nothing is playing right now.</span></div>
+      </li>
+    </ul>
+  </div>
+
   <div class="actions">
-    <button id="demo">Try the demo songs</button>
-    <button id="settings">Open settings</button>
-    <button class="primary" id="done" autofocus>Got it</button>
+    <button id="back" disabled>Back</button>
+    <span class="spacer"></span>
+    <button id="demo" hidden>Try demo songs</button>
+    <button id="settings" hidden>Open settings</button>
+    <button class="primary" id="next" autofocus>Next</button>
   </div>
-  <script>
-    const api = () => (window.pywebview && window.pywebview.api) || null;
-    const act = name => { const a = api(); if (a) a.welcome_action(name); };
-    document.getElementById('done').addEventListener('click', () => act('done'));
-    document.getElementById('settings').addEventListener('click', () => act('settings'));
-    document.getElementById('demo').addEventListener('click', () => act('demo'));
-    addEventListener('keydown', e => { if (e.key === 'Escape') act('done'); });
-  </script>
 
   <script>
-    // unexpected errors go to the app log
+    (function () {
+      const api = () => (window.pywebview && window.pywebview.api) || null;
+      const $ = id => document.getElementById(id);
+      const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const STEPS = [
+        { title: 'Lyrics, <em>word by word</em>', lead: 'Lyrify lights up whatever you play, one word at a time, on your desktop.' },
+        { title: 'Visualization styles', lead: 'Pick a starting look. You can shuffle or switch anytime with the shortcut.' },
+        { title: 'Artist themes', lead: 'When a known artist plays, Lyrify switches colour, type and motion to match them.' },
+        { title: 'Ready when you are', lead: 'These choices are saved. Replay this tour anytime from Settings › About.' },
+      ];
+      let step = 0, info = {};
+
+      function paintDots() {
+        $('dots').innerHTML = STEPS.map((_, i) => `<i class="${i === step ? 'on' : ''}"></i>`).join('');
+      }
+      function show() {
+        STEPS.forEach((_, i) => $('s' + i).classList.toggle('on', i === step));
+        $('title').innerHTML = STEPS[step].title;
+        $('lead').textContent = STEPS[step].lead;
+        $('back').disabled = step === 0;
+        $('next').textContent = step === STEPS.length - 1 ? 'Got it' : 'Next';
+        $('demo').hidden = step !== STEPS.length - 1;
+        $('settings').hidden = step !== STEPS.length - 1;
+        paintDots();
+      }
+      async function set(name, value) {
+        const a = api(); if (!a || !a.set_setting) return;
+        try { await a.set_setting(name, value); } catch (_) { }
+      }
+      async function act(name) {
+        const a = api(); if (a) await a.welcome_action(name);
+      }
+
+      $('back').addEventListener('click', () => { if (step > 0) { step--; show(); } });
+      $('next').addEventListener('click', () => {
+        if (step < STEPS.length - 1) { step++; show(); }
+        else act('done');
+      });
+      $('demo').addEventListener('click', () => act('demo'));
+      $('settings').addEventListener('click', () => act('settings'));
+      $('artistThemes').addEventListener('change', () => set('artist_themes', $('artistThemes').checked));
+      addEventListener('keydown', e => {
+        if (e.key === 'Escape') act('done');
+        if (e.key === 'ArrowRight' || e.key === 'Enter') $('next').click();
+        if (e.key === 'ArrowLeft') $('back').click();
+      });
+
+      function fill(data) {
+        info = data || {};
+        const mods = info.hotkey_mods || 'Ctrl+Alt';
+        ['hk', 'hk2', 'hk3'].forEach(id => { const el = $(id); if (el) el.textContent = mods; });
+        if (info.tray_name) $('trayName').textContent = info.tray_name;
+        $('artistThemes').checked = info.artist_themes !== false;
+        $('styles').innerHTML = (info.styles || []).map(st => `
+          <button type="button" class="style${st.id === info.style ? ' on' : ''}" data-style="${esc(st.id)}">
+            <div class="demo">${esc(st.label)}</div>
+            <label>${esc(st.label)}</label>
+          </button>`).join('');
+        $('styles').querySelectorAll('.style').forEach(el => {
+          el.addEventListener('click', () => {
+            $('styles').querySelectorAll('.style').forEach(x => x.classList.toggle('on', x === el));
+            set('display_style', el.dataset.style);
+          });
+        });
+        $('themes').innerHTML = (info.themes || []).map(t => `
+          <div class="theme" style="--c:${esc(t.hl)}">
+            <i></i>
+            <div><b>${esc(t.label)}</b><span>${esc(t.mood || '')}</span></div>
+          </div>`).join('');
+        const n = info.theme_count || (info.themes || []).length;
+        $('themeCount').textContent = n ? `${n} artist looks are built in. Here are a few.` : '';
+      }
+
+      async function boot() {
+        const a = api();
+        if (a && a.welcome_info) fill(await a.welcome_info());
+        show();
+      }
+      addEventListener('pywebviewready', boot);
+      if (api()) boot();
+    })();
+  </script>
+  <script>
     (function () {
       const report = m => { try { const a = window.pywebview && window.pywebview.api; if (a && a.report_error) a.report_error('welcome: ' + m); } catch (_) { } };
       addEventListener('error', e => report(e.message));

@@ -118,7 +118,7 @@ No accounts, no ads, no telemetry. What Lyrify does:
 | [LRCLIB](https://lrclib.net) | synced lyrics | song title and artist |
 | [MusicBrainz](https://musicbrainz.org) | genre tags for the mood | artist |
 | Apple iTunes search | sharp album covers (can be turned off) | song title and artist |
-| GitHub | update check (only if you turn it on) | nothing personal |
+| GitHub | update check and installer download (only if you turn it on or tap Check / Install) | nothing personal |
 
 Everything else stays on your computer: in `%APPDATA%\Lyrify` and `%USERPROFILE%\.lyrify` on Windows, and in `~/Library/Application Support/Lyrify` and `~/.lyrify` on a Mac.
 

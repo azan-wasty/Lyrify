@@ -55,7 +55,7 @@ def test_lyrics_service_fallback_document():
     assert doc.track_title == "Random Track 123"
     assert doc.is_synced is False
     assert len(doc.lines) == 1
-    assert "No synced lyrics" in doc.lines[0].text
+    assert "No lyrics found" in doc.lines[0].text
 
 
 
@@ -150,8 +150,9 @@ def test_plain_lyrics_keep_the_search_going_for_synced(tmp_path, monkeypatch):
 def test_plain_lyrics_used_when_no_source_has_timing(tmp_path, monkeypatch):
     svc = _svc(tmp_path, monkeypatch, (None, None, True), [("Musixmatch", _Empty()), ("Genius", _Has(plain=PLAIN))])
     doc = svc.get_lyrics("Unlisted Song", "Nobody")
-    assert doc.source == "Genius" and not doc.is_synced
+    assert doc.source == "Genius"
     assert "Lantern" in doc.lines[0].text
+    assert doc.lines[0].start_time < doc.lines[1].start_time
 
 
 def test_lrclib_synced_stops_the_search(tmp_path, monkeypatch):
@@ -203,3 +204,37 @@ def test_search_skips_results_for_other_songs(tmp_path, monkeypatch):
 
     results[:] = results[:2]                                   # only wrong songs: use none of them
     assert svc._fetch_lrclib("Lantern", "Low Harbor", 200) == (None, None, True)
+
+
+def test_match_does_not_split_commas_in_artist_names():
+    svc = LyricsService(cache_dir=TEST_CACHE_DIR)
+    hit = {"trackName": "See You Again", "artistName": "Tyler, the Creator", "duration": 180}
+    assert svc._is_match(hit, "See You Again", "Tyler, the Creator", 180)
+    assert not svc._is_match(hit, "See You Again", "The Creator Band", 180)
+
+
+def test_match_uses_primary_artist_not_features():
+    svc = LyricsService(cache_dir=TEST_CACHE_DIR)
+    hit = {"trackName": "Goosebumps", "artistName": "Travis Scott", "duration": 244}
+    assert svc._is_match(hit, "Goosebumps", "Travis Scott feat. Kendrick Lamar", 244)
+    assert not svc._is_match(hit, "Goosebumps", "Kendrick Lamar", 244)
+
+
+def test_memory_cache_skips_a_second_parse(tmp_path, monkeypatch):
+    import json
+    svc = LyricsService(cache_dir=str(tmp_path))
+    path = svc._get_cache_path(svc._normalize_key("Unlisted Song", "Nobody In Particular"))
+    path.write_text(json.dumps({"raw_lrc": "[00:01.00] Hello there\n[00:03.00] Next", "source": "LRCLIB"}),
+                    encoding="utf-8")
+    first = svc.get_cached_lyrics("Unlisted Song", "Nobody In Particular")
+    parses = {"n": 0}
+    orig = svc.parser.parse
+
+    def counted(*a, **k):
+        parses["n"] += 1
+        return orig(*a, **k)
+
+    monkeypatch.setattr(svc.parser, "parse", counted)
+    second = svc.get_cached_lyrics("Unlisted Song", "Nobody In Particular")
+    assert parses["n"] == 0
+    assert second is first

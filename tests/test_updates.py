@@ -1,0 +1,223 @@
+"""GitHub Releases updater: version compare, asset pick, checksums, download, helper."""
+import hashlib
+import io
+import json
+import threading
+
+import pytest
+
+from src.core import updates
+from src.core.app import AppCoordinator
+from src.models.settings import AppSettings
+
+
+RELEASE = {
+    "tag_name": "v1.2.0",
+    "html_url": "https://github.com/azan-wasty/Lyrify/releases/tag/v1.2.0",
+    "body": "Fixes the thing.",
+    "assets": [
+        {
+            "name": "Lyrify-Setup-1.2.0.exe",
+            "browser_download_url": "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/Lyrify-Setup-1.2.0.exe",
+            "size": 4096,
+            "digest": "sha256:" + ("ab" * 32),
+        },
+        {
+            "name": "Lyrify.exe",
+            "browser_download_url": "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/Lyrify.exe",
+            "size": 2048,
+        },
+        {
+            "name": "SHA256SUMS.txt",
+            "browser_download_url": "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/SHA256SUMS.txt",
+            "size": 80,
+        },
+        {
+            "name": "Lyrify-1.2.0-macOS.dmg",
+            "browser_download_url": "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/Lyrify-1.2.0-macOS.dmg",
+            "size": 5000,
+        },
+    ],
+}
+
+
+class FakeResp:
+    def __init__(self, body, headers=None, url=""):
+        data = body if isinstance(body, bytes) else body.encode("utf-8")
+        self._buf = io.BytesIO(data)
+        self.headers = headers or {"Content-Length": str(len(data))}
+        self.url = url
+
+    def read(self, n=-1):
+        return self._buf.read() if n is None or n < 0 else self._buf.read(n)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class FakeOpener:
+    def __init__(self, mapping):
+        self.mapping = mapping
+        self.urls = []
+
+    def open(self, req, timeout=None):
+        url = getattr(req, "full_url", req)
+        self.urls.append(url)
+        if url not in self.mapping:
+            raise OSError(f"unexpected {url}")
+        item = self.mapping[url]
+        return item if hasattr(item, "read") else FakeResp(item, url=url)
+
+
+def test_version_compare():
+    assert updates.version_parts("1.2.3") == (1, 2, 3)
+    assert updates.version_parts("v1.0.6") == (1, 0, 6)
+    assert updates.is_newer("1.0.7", "1.0.6")
+    assert not updates.is_newer("1.0.6", "1.0.6")
+    assert not updates.is_newer("1.0.5", "1.0.6")
+    assert updates.is_newer("2.0.0", "1.9.9")
+
+
+def test_repo_rejected():
+    r = updates.check_for_update("", "1.0.0")
+    assert r["available"] is False
+    assert "error" in r
+    r = updates.check_for_update("https://evil.example/x", "1.0.0")
+    assert r["available"] is False
+
+
+def test_allowed_urls():
+    assert updates.is_allowed_url("https://github.com/azan-wasty/Lyrify/releases/download/v1/x.exe")
+    assert updates.is_allowed_url("https://objects.githubusercontent.com/foo")
+    assert not updates.is_allowed_url("http://github.com/x")
+    assert not updates.is_allowed_url("https://evil.example/Lyrify.exe")
+
+
+def test_pick_asset_prefers_windows_setup():
+    asset = updates.pick_asset(RELEASE["assets"], "win32")
+    assert asset["name"] == "Lyrify-Setup-1.2.0.exe"
+    mac = updates.pick_asset(RELEASE["assets"], "darwin")
+    assert mac["name"].endswith(".dmg")
+
+
+def test_parse_checksums_and_digest():
+    text = "aabbccdd" * 8 + "  Lyrify-Setup-1.2.0.exe\n# comment\n"
+    parsed = updates.parse_checksums(text)
+    assert parsed["Lyrify-Setup-1.2.0.exe"] == ("aabbccdd" * 8)
+    assert updates.parse_digest("sha256:" + "ab" * 32) == "ab" * 32
+    assert updates.parse_digest("nope") == ""
+
+
+def test_check_for_update_finds_newer(tmp_path):
+    sums = ("ab" * 32) + "  Lyrify-Setup-1.2.0.exe\n"
+    opener = FakeOpener({
+        "https://api.github.com/repos/azan-wasty/Lyrify/releases/latest": json.dumps(RELEASE),
+        RELEASE["assets"][2]["browser_download_url"]: sums,
+    })
+    r = updates.check_for_update("azan-wasty/Lyrify", "1.0.6", platform="win32", opener=opener)
+    assert r["available"] is True
+    assert r["latest"] == "1.2.0"
+    assert r["can_install"] is True
+    assert r["asset"]["name"] == "Lyrify-Setup-1.2.0.exe"
+    assert r["asset"]["digest"] == "ab" * 32
+    assert r["asset"]["kind"] == "installer"
+
+
+def test_check_for_update_up_to_date():
+    opener = FakeOpener({
+        "https://api.github.com/repos/azan-wasty/Lyrify/releases/latest": json.dumps(RELEASE),
+        RELEASE["assets"][2]["browser_download_url"]: "",
+    })
+    r = updates.check_for_update("azan-wasty/Lyrify", "1.2.0", platform="win32", opener=opener)
+    assert r["available"] is False
+    assert r["latest"] == "1.2.0"
+
+
+def test_download_and_verify(tmp_path):
+    payload = b"L" * 4096
+    digest = hashlib.sha256(payload).hexdigest()
+    dest = tmp_path / "Lyrify-Setup-1.2.0.exe"
+    url = "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/Lyrify-Setup-1.2.0.exe"
+    opener = FakeOpener({url: FakeResp(payload)})
+    seen = []
+    path = updates.download_asset(url, dest, expected_size=4096, expected_digest=digest,
+                                  progress=lambda d, t: seen.append((d, t)), opener=opener)
+    assert path == dest
+    assert dest.read_bytes() == payload
+    assert seen[-1][0] == 4096
+    updates.verify_file(dest, expected_size=4096, expected_digest=digest)
+
+
+def test_download_rejects_bad_checksum(tmp_path):
+    payload = b"L" * 4096
+    dest = tmp_path / "setup.exe"
+    url = "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/Lyrify-Setup-1.2.0.exe"
+    opener = FakeOpener({url: FakeResp(payload)})
+    with pytest.raises(ValueError, match="checksum"):
+        updates.download_asset(url, dest, expected_size=4096, expected_digest="ab" * 32, opener=opener)
+    assert not dest.exists()
+    assert not dest.with_suffix(dest.suffix + ".part").exists()
+
+
+def test_download_cancel(tmp_path):
+    payload = b"L" * (512 * 1024)
+    dest = tmp_path / "setup.exe"
+    url = "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/Lyrify-Setup-1.2.0.exe"
+    opener = FakeOpener({url: FakeResp(payload)})
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(InterruptedError):
+        updates.download_asset(url, dest, expected_size=len(payload), cancel=cancel, opener=opener)
+    assert not dest.exists()
+
+
+def test_download_blocks_non_github(tmp_path):
+    with pytest.raises(ValueError):
+        updates.download_asset("https://evil.example/setup.exe", tmp_path / "x.exe")
+
+
+def test_install_command_and_helper(tmp_path):
+    helper = updates.write_helper(tmp_path, windows=True)
+    err = tmp_path / "last-error.txt"
+    cmd = updates.install_command(tmp_path / "setup.exe", tmp_path / "Lyrify.exe", "installer", 1234, helper, err)
+    assert cmd[0] == "powershell.exe"
+    assert "-File" in cmd
+    text = helper.read_text(encoding="utf-8")
+    assert "/VERYSILENT" in text
+    assert "Wait-Process" in text
+    sh = updates.write_helper(tmp_path, windows=False)
+    cmd = updates.install_command(tmp_path / "a.dmg", tmp_path / "Lyrify.app", "dmg", 9, sh, err)
+    assert cmd[0] == "bash"
+    assert "open" in sh.read_text(encoding="utf-8")
+
+
+def test_read_last_error_clears_file(tmp_path):
+    path = updates.last_error_path(tmp_path)
+    path.write_text("Installer exited with code 1.", encoding="utf-8")
+    assert "Installer" in updates.read_last_error(tmp_path)
+    assert not path.exists()
+    assert updates.read_last_error(tmp_path) == ""
+
+
+def test_coordinator_check_updates_uses_github(monkeypatch):
+    def fake_check(repo, current, platform=None, opener=None):
+        return {
+            "available": True, "current": current, "latest": "9.9.9",
+            "url": "https://github.com/azan-wasty/Lyrify/releases",
+            "notes": "hello", "asset": {"name": "Lyrify-Setup-9.9.9.exe", "url": "https://github.com/x",
+                                        "size": 10, "digest": "", "kind": "installer"},
+            "can_install": True,
+        }
+    monkeypatch.setattr("src.core.updates.check_for_update", fake_check)
+    c = AppCoordinator(settings=AppSettings(mock_mode=True, update_repo="azan-wasty/Lyrify"))
+    result = c.check_updates()
+    assert result["available"] is True
+    assert result["latest"] == "9.9.9"
+    assert result["state"] == "available"
+    payload = c.settings_payload()
+    assert payload["meta"]["update"]["latest"] == "9.9.9"
+    # unpackaged (tests): install is offered as the GitHub page, not a silent installer
+    assert result["can_install"] is False

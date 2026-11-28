@@ -8,6 +8,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 from src.core.icon_mapper import LyricIconMapper
@@ -51,7 +52,13 @@ class LyricsService:
         self.parser = parser or LRCParser()
         self.icon_mapper = icon_mapper or LyricIconMapper()
         self._providers = None                # syncedlyrics sources, built on first use
+        self._mem: OrderedDict[str, LyricsDocument] = OrderedDict()
         self.last_fetch_offline = self.last_fetch_partial = False
+
+    _FEAT_SPLIT = re.compile(
+        r"\s+(?:feat\.?|ft\.?|featuring|with|vs\.?)\s+|\s+&\s+|\s+x\s+|\s+/\s+",
+        re.IGNORECASE,
+    )
 
     @staticmethod
     def _is_word_char(c: str) -> bool:
@@ -74,6 +81,12 @@ class LyricsService:
         text = unicodedata.normalize("NFC", text or "").lower()
         return " ".join("".join(c if LyricsService._is_word_char(c) else " " for c in text).split())
 
+    def _primary_artist(self, artist: str) -> str:
+        simple = self._simple(artist)
+        if not simple:
+            return ""
+        return self._FEAT_SPLIT.split(simple, maxsplit=1)[0].strip()
+
     def _is_match(self, r: dict, title: str, artist: str, duration: float) -> bool:
         """True when a search result is plausibly this song (not just the first hit)."""
         if r.get("instrumental"):
@@ -82,13 +95,15 @@ class LyricsService:
         got_t = self._simple(re.sub(r"[\(\[].*?[\)\]]", "", r.get("trackName") or ""))
         if not want_t or not got_t or (want_t not in got_t and got_t not in want_t):
             return False
+        want_a = self._primary_artist(artist)
         got_a = self._simple(r.get("artistName"))
-        parts = [self._simple(a) for a in
-                 re.split(r",|&|\bfeat\.?|\bft\.?|\bwith\b|\bx\b", artist or "", flags=re.I)]
-        if not any(a and got_a and (a in got_a or got_a in a) for a in parts):
+        if not want_a or not got_a or (want_a not in got_a and got_a not in want_a):
             return False
         r_dur = float(r.get("duration") or 0)
-        return not (duration > 0 and r_dur > 0 and abs(r_dur - duration) > 5)
+        if duration <= 0 or r_dur <= 0:
+            return True
+        slack = 8.0 if want_t == got_t or want_t in got_t else 5.0
+        return abs(r_dur - duration) <= slack
 
     def _fetch_lrclib(self, title: str, artist: str, duration: float = 0.0):
         """LRCLIB exact lookup, then a checked search. Returns (synced, plain, reachable)."""
@@ -181,13 +196,12 @@ class LyricsService:
     def create_empty_or_placeholder_doc(self, title: str, artist: str) -> LyricsDocument:
         """Returns a stylish placeholder when no synchronized lyrics are found."""
         placeholder_line = LyricLine(
-            text="No synced lyrics available for this track",
+            text="No lyrics found for this track",
             start_time=0.0,
             end_time=999.0,
             words=[LyricWord(text="No", start_time=0.0, end_time=999.0),
-                   LyricWord(text="synced", start_time=0.0, end_time=999.0),
                    LyricWord(text="lyrics", start_time=0.0, end_time=999.0, icon="🎵"),
-                   LyricWord(text="available", start_time=0.0, end_time=999.0)]
+                   LyricWord(text="found", start_time=0.0, end_time=999.0)]
         )
         return LyricsDocument(
             track_title=title,
@@ -198,9 +212,23 @@ class LyricsService:
             source="None"
         )
 
+    def _remember(self, key: str, doc: LyricsDocument) -> LyricsDocument:
+        self._mem[key] = doc
+        self._mem.move_to_end(key)
+        while len(self._mem) > 32:
+            self._mem.popitem(last=False)
+        return doc
+
+    def _forget(self, title: str, artist: str) -> None:
+        self._mem.pop(self._normalize_key(title, artist), None)
+
     def get_cached_lyrics(self, title: str, artist: str) -> Optional[LyricsDocument]:
         """Fast synchronous check for built-in or cached lyrics without network I/O."""
         norm_key = self._normalize_key(title, artist)
+        hit = self._mem.get(norm_key)
+        if hit is not None:
+            self._mem.move_to_end(norm_key)
+            return hit
 
         # 0. Your own tap-synced timing always wins
         tapped = self.get_cached_tapped(title, artist)
@@ -211,7 +239,7 @@ class LyricsService:
         for b_key, raw_lrc in BUILTIN_LYRICS.items():
             if b_key in norm_key or norm_key in b_key:
                 doc = self.parser.parse(raw_lrc, title=title, artist=artist)
-                return self.icon_mapper.enrich_document(doc)
+                return self._remember(norm_key, self.icon_mapper.enrich_document(doc))
 
         # 2. Local Disk Cache
         cache_path = self._get_cache_path(norm_key)
@@ -224,7 +252,7 @@ class LyricsService:
                     doc = self.parser.parse(raw_lrc, title=title, artist=artist)
                     if cached_data.get("source"):
                         doc.source = cached_data["source"]
-                    return self.icon_mapper.enrich_document(doc)
+                    return self._remember(norm_key, self.icon_mapper.enrich_document(doc))
             except Exception:
                 # a damaged cache file (half-written, edited by hand...): drop it and fetch again
                 logging.getLogger("Lyrify").warning("Ignoring damaged lyrics cache file %s", cache_path.name)
@@ -249,12 +277,13 @@ class LyricsService:
             return None
         doc = self.parser.parse(raw_lrc, title=title, artist=artist)
         doc.source = "Tapped"
-        return self.icon_mapper.enrich_document(doc)
+        return self._remember(self._normalize_key(title, artist), self.icon_mapper.enrich_document(doc))
 
     def save_tapped_lrc(self, title: str, artist: str, raw_lrc: str) -> LyricsDocument:
         """Stores word timings you tapped; kept separate so a re-fetch never overwrites them."""
         path = self._tapped_path(title, artist)
         path.write_text(json.dumps({"title": title, "artist": artist, "raw_lrc": raw_lrc}, indent=2), encoding="utf-8")
+        self._forget(title, artist)
         return self.get_cached_tapped(title, artist)
 
     def delete_tapped(self, title: str, artist: str) -> None:
@@ -296,6 +325,7 @@ class LyricsService:
         cache_path.write_text(json.dumps({"title": title, "artist": artist, "raw_lrc": raw_lrc, "source": source},
                                          indent=2), encoding="utf-8")
         self.delete_tapped(title, artist)
+        self._forget(title, artist)
         doc = self.parser.parse(raw_lrc, title=title, artist=artist)
         doc.source = source
         return self.icon_mapper.enrich_document(doc)
@@ -341,7 +371,7 @@ class LyricsService:
             try:
                 doc = self.parser.parse(raw_lrc, title=title, artist=artist)
                 doc.source = source
-                return self.icon_mapper.enrich_document(doc)
+                return self._remember(norm_key, self.icon_mapper.enrich_document(doc))
             except Exception:
                 logging.getLogger("Lyrify").exception("Couldn't read the lyrics found for %s", title)
                 try:

@@ -180,3 +180,24 @@ def test_simple_keeps_marks_and_ignores_punctuation():
 def test_decomposed_and_composed_titles_match(tmp_path):
     svc = LyricsService(cache_dir=tmp_path)
     assert svc._normalize_key("Canción", "A") == svc._normalize_key("Canción", "A")
+
+
+def test_urdu_line_stays_rtl_and_splits_on_spaces():
+    from src.core.scripts import is_rtl_text, split_line_words
+    line = "محبت کی بات سنو"
+    assert is_rtl_text(line)
+    words = split_line_words(line)
+    assert words == ["محبت", "کی", "بات", "سنو"]
+    doc = LRCParser().parse("[00:02.00]محبت کی بات سنو\n[00:06.00]end\n")
+    assert [w.text for w in doc.lines[0].words] == words
+    starts = [w.start_time for w in doc.lines[0].words]
+    assert starts == sorted(starts)
+
+
+def test_japanese_word_times_follow_chunk_order():
+    doc = LRCParser().parse("[00:01.00]夢をみていたいんだ\n[00:05.00]end\n")
+    texts = [w.text for w in doc.lines[0].words]
+    assert "".join(texts).replace(" ", "") == "夢をみていたいんだ"
+    assert len(texts) >= 2
+    for a, b in zip(doc.lines[0].words, doc.lines[0].words[1:]):
+        assert a.start_time < b.start_time

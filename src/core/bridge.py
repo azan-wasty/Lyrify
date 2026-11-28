@@ -334,6 +334,18 @@ class UIBridge:
     def check_updates(self) -> Dict[str, Any]:
         return self._act("check_updates") or {}
 
+    def start_update(self) -> Dict[str, Any]:
+        return self._act("start_update") or {}
+
+    def apply_update(self) -> Dict[str, Any]:
+        return self._act("apply_update") or {}
+
+    def cancel_update(self) -> Dict[str, Any]:
+        return self._act("cancel_update") or {}
+
+    def update_status(self) -> Dict[str, Any]:
+        return self._act("update_status") or {}
+
     def song_offset(self, delta_ms: int) -> int:
         return self._act("song_offset", int(delta_ms)) or 0
 
@@ -350,8 +362,12 @@ class UIBridge:
     def welcome_action(self, name: str) -> bool:
         return bool(self._act("welcome", name))
 
-    def welcome_info(self) -> Dict[str, str]:
+    def welcome_info(self) -> Dict[str, Any]:
         return self._act("welcome_info") or {}
+
+    def open_welcome(self) -> bool:
+        self._act("open_welcome")
+        return True
 
     def open_settings(self) -> bool:
         self._act("open_settings")

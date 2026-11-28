@@ -38,6 +38,7 @@ jobs:
             dist/Lyrify.exe
             dist/Lyrify.scr
             dist/Lyrify-Setup-*.exe
+            dist/SHA256SUMS.txt
           generate_release_notes: true
 
   build-macos:

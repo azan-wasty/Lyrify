@@ -1,6 +1,6 @@
 """Parser for standard LRC, Enhanced Syllable LRC, and plain lyrics."""
 import re
-from typing import List, Optional, Tuple
+from typing import List, Optional
 from src.models.lyrics import LyricLine, LyricWord, LyricsDocument
 from src.core.interpolator import SyllableInterpolator
 from src.core.scripts import split_line_words
@@ -26,6 +26,42 @@ class LRCParser:
             # 2 digits = hundredths (.42 -> 0.42), 3 digits = thousandths (.420 -> 0.42)
             fraction = int(frac_s) / (10 ** len(frac_s))
         return (minutes * 60) + seconds + fraction
+
+    def _fill_missing_line_times(self, entries: list) -> None:
+        """Place untimed lines between the surrounding timestamped ones."""
+        n = len(entries)
+        known = [i for i, e in enumerate(entries) if e["start_time"] is not None]
+        if not known:
+            return
+        first = known[0]
+        if first:
+            t1 = float(entries[first]["start_time"])
+            step = min(3.0, t1 / (first + 1)) if t1 > 0 else 2.4
+            t = max(0.0, t1 - step * first)
+            for i in range(first):
+                entries[i]["start_time"] = t
+                t += step
+        for a, b in zip(known, known[1:]):
+            gap = b - a
+            if gap <= 1:
+                continue
+            t0, t1 = float(entries[a]["start_time"]), float(entries[b]["start_time"])
+            for k, i in enumerate(range(a + 1, b), start=1):
+                entries[i]["start_time"] = t0 + (t1 - t0) * k / gap
+        t = float(entries[known[-1]]["start_time"])
+        for i in range(known[-1] + 1, n):
+            t += 2.8
+            entries[i]["start_time"] = t
+
+    def _estimate_plain_line_times(self, entries: list) -> None:
+        """Give unsynced text a walking timeline so highlight can follow playback from 0:00."""
+        t = 0.4
+        for entry in entries:
+            words = split_line_words(entry["text"])
+            beats = sum(self.interpolator.estimate_syllables(w) for w in words) or 2
+            span = min(6.5, max(1.5, beats * 0.38 + 0.25 * max(0, len(words) - 1)))
+            entry["start_time"] = t
+            t += span + 0.3
 
     def parse(self, raw_lrc: str, title: str = "", artist: str = "") -> LyricsDocument:
         """Parses LRC string into a LyricsDocument with word timestamps."""
@@ -67,7 +103,10 @@ class LRCParser:
                 if word_matches:
                     has_word_sync = True
                     enhanced_words = []
-                    for i, wm in enumerate(word_matches):
+                    prefix = content[:word_matches[0].start()].strip()
+                    if prefix:
+                        enhanced_words.append((start_sec, prefix))
+                    for wm in word_matches:
                         w_start = self._parse_timestamp(wm.group(1), wm.group(2), wm.group(3))
                         w_text = wm.group(4).strip()
                         if not w_text:
@@ -98,9 +137,17 @@ class LRCParser:
                         "enhanced_words": None
                     })
 
-        # Sort synced lines chronologically
-        if is_synced:
-            parsed_entries.sort(key=lambda x: x["start_time"] if x["start_time"] is not None else 0.0)
+        # Fully timestamped files can be sorted; mixed files keep source order
+        # and get the gaps filled. Plain text gets a syllable-based estimate so
+        # playback from 0:00 can still walk the words.
+        if parsed_entries:
+            if is_synced and all(e["start_time"] is not None for e in parsed_entries):
+                parsed_entries.sort(key=lambda x: x["start_time"])
+            elif is_synced:
+                self._fill_missing_line_times(parsed_entries)
+            else:
+                self._estimate_plain_line_times(parsed_entries)
+                is_synced = True
 
         # Assemble LyricLine objects with end times and interpolated words
         lines: List[LyricLine] = []
@@ -121,15 +168,7 @@ class LRCParser:
             enhanced_words = entry["enhanced_words"]
 
             if line_start is None:
-                # Unsynced line
-                words = [LyricWord(text=w, start_time=0.0, end_time=0.0) for w in split_line_words(line_text)]
-                lines.append(LyricLine(
-                    text=line_text,
-                    start_time=0.0,
-                    end_time=0.0,
-                    words=words
-                ))
-                continue
+                line_start = 0.0
 
             # Determine line end time
             if i + 1 < num_entries and parsed_entries[i + 1]["start_time"] is not None:

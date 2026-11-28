@@ -37,6 +37,23 @@ def test_app_coordinator_initialization():
     assert coordinator.lyrics_service is not None
     assert coordinator.palette_extractor is not None
 
+def test_welcome_info_includes_styles_and_theme_previews():
+    coordinator = AppCoordinator(settings=AppSettings(mock_mode=True, artist_themes=True))
+    info = coordinator.welcome_info()
+    assert info["style"] == DisplayStyle.LINE.value
+    assert info["artist_themes"] is True
+    assert {s["id"] for s in info["styles"]} == {s.value for s in DisplayStyle}
+    assert info["theme_count"] >= 40
+    assert len(info["themes"]) >= 10
+    assert all("label" in t and "hl" in t for t in info["themes"])
+
+
+def test_welcome_action_persists_completion():
+    coordinator = AppCoordinator(settings=AppSettings(mock_mode=True, welcomed=False))
+    assert coordinator.welcome_action("done") is True
+    assert coordinator.settings.welcomed is True
+
+
 def test_app_coordinator_cycle_mock():
     async def _test():
         settings = AppSettings(mock_mode=True)

@@ -303,7 +303,7 @@
       if (s.artist_weight) body.style.setProperty('--v-weight', s.artist_weight);
       if (s.artist_tilt != null) body.style.setProperty('--v-tilt', Number(s.artist_tilt).toFixed(2) + 'deg');
       if (artistBadge) {
-        artistBadge.textContent = artistStyle.replace(/-/g, ' ').toUpperCase();
+        artistBadge.textContent = (s.artist_label || artistStyle.replace(/-/g, ' ')).toUpperCase();
         artistBadge.hidden = false;
       }
     } else {

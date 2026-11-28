@@ -29,6 +29,7 @@ from src.models.theme import PaletteTheme
 from src.models.track import PlaybackStatus, TrackInfo
 from src.version import APP_VERSION
 from src.core.artist_theme import get_artist_theme, theme_to_runtime, EMPTY_RUNTIME
+from src.core.updates import idle_status
 
 try:
     import webview
@@ -104,6 +105,11 @@ class AppCoordinator:
         self._mood_started = 0.0
         self._tags: list = []
         self.bridge.beat_source = self._beat_snapshot
+        self._update_lock = threading.Lock()
+        self._update_cancel = threading.Event()
+        self._update = idle_status(APP_VERSION)
+        self._update_thread: Optional[threading.Thread] = None
+        self._update_payload: Optional[Path] = None
 
         self._setup_bridge_handlers()
         self.push()
@@ -135,6 +141,10 @@ class AppCoordinator:
             "import_lyrics": self.import_lyrics,
             "open_logs": self.open_logs,
             "check_updates": self.check_updates,
+            "start_update": self.start_update,
+            "apply_update": self.apply_update,
+            "cancel_update": self.cancel_update,
+            "update_status": self.update_status,
             "song_offset": self.adjust_song_offset,
             "reset_song_offset": self.reset_song_offset,
             "exit_screensaver": self.quit,
@@ -143,6 +153,7 @@ class AppCoordinator:
             "song_mood": self.set_song_mood,
             "welcome": self.welcome_action,
             "welcome_info": self.welcome_info,
+            "open_welcome": self.open_welcome_window,
         })
 
     def push(self):
@@ -469,21 +480,31 @@ class AppCoordinator:
         self.settings_window.events.closed += lambda: setattr(self, "settings_window", None)
 
     def open_welcome_window(self):
-        """First run only: what the app is and where to find it."""
+        """First-run tour, or replay from Settings."""
         if not HAS_WEBVIEW:
+            return
+        if getattr(self, "welcome_window", None):
             return
         self.welcome_window = webview.create_window(
             "Welcome to Lyrify", self._ui("welcome.html"), js_api=self.bridge,
-            width=660, height=700, resizable=False, background_color="#0e0e11", on_top=True,
+            width=720, height=760, resizable=False, background_color="#08070d", on_top=True,
         )
+        self.welcome_window.events.closed += lambda: setattr(self, "welcome_window", None)
 
-    def welcome_info(self) -> Dict[str, str]:
-        """Platform wording for the first-run window."""
+    def welcome_info(self) -> Dict[str, object]:
+        """Copy, theme previews and current prefs for the first-run tour."""
+        from src.core.artist_theme import list_themes
+        themes = list_themes()
         return {
             "platform": "macos" if sys.platform == "darwin" else "windows",
             "platform_name": system.PLATFORM_NAME,
             "tray_name": "menu bar" if sys.platform == "darwin" else "tray",
             "hotkey_mods": system.HOTKEY_MODS_LABEL,
+            "style": self.settings.display_style.value,
+            "artist_themes": self.settings.artist_themes,
+            "styles": [{"id": k, "label": v} for k, v in STYLE_LABELS.items()],
+            "themes": themes[:18],
+            "theme_count": len(themes),
         }
 
     def welcome_action(self, name: str):
@@ -504,13 +525,15 @@ class AppCoordinator:
 
     def _daily_update_check(self):
         """At most once a day, when enabled: a tray notification if a newer release is out."""
+        self._report_failed_update()
         if not self.settings.check_updates or time.time() - self.settings.last_update_check < 86400:
             return
         self.settings.last_update_check = time.time()
         self.save()
         result = self.check_updates()
         if result.get("available") and self.on_notify:
-            self.on_notify("Lyrify update available", f"Version {result['latest']} is out. Tray › Check for Updates.")
+            self.on_notify("Lyrify update available",
+                           f"Version {result['latest']} is out. Settings › About to install.")
 
     def close_settings_window(self):
         if self.settings_window is not None:
@@ -570,17 +593,144 @@ class AppCoordinator:
                 subprocess.Popen(["open", str(self.log_dir)])
         return str(self.log_dir or "")
 
+    def update_status(self) -> dict:
+        with self._update_lock:
+            return dict(self._update)
+
+    def _set_update(self, **fields):
+        with self._update_lock:
+            self._update.update(fields)
+            return dict(self._update)
+
+    def _report_failed_update(self):
+        from src.core.updates import read_last_error
+        base = self.config.dir if self.config else None
+        err = read_last_error(base)
+        if err:
+            self._set_update(state="error", error=err)
+            if self.on_notify:
+                self.on_notify("Update failed", err)
+
     def check_updates(self, notify: bool = False):
-        from src.core.updates import check_for_update
+        from src.core.updates import check_for_update, frozen_app_path
+        self._set_update(state="checking", error="")
         result = check_for_update(self.settings.update_repo, APP_VERSION)
+        frozen = frozen_app_path() is not None
+        asset = result.get("asset") or {}
+        available = bool(result.get("available"))
+        error = result.get("error") or ""
+        status = self._set_update(
+            state="error" if error else ("available" if available else "idle"),
+            current=result.get("current") or APP_VERSION,
+            latest=result.get("latest") or "",
+            url=result.get("url") or "",
+            notes=result.get("notes") or "",
+            available=available,
+            can_install=bool(available and asset and frozen),
+            error=error,
+            asset_name=asset.get("name") or "",
+            kind=asset.get("kind") or "",
+            progress=0.0,
+            bytes=0,
+            total=int(asset.get("size") or 0),
+            asset=asset,
+        )
         if notify and self.on_notify:
-            if result.get("error"):
-                self.on_notify("Update check", result["error"])
-            elif result.get("available"):
-                self.on_notify("Update available", f"Version {result['latest']} is out.")
+            if error:
+                self.on_notify("Update check", error)
+            elif available:
+                self.on_notify("Update available", f"Version {result.get('latest')} is out.")
             else:
                 self.on_notify("Up to date", f"You have the latest version ({APP_VERSION}).")
-        return result
+        return status
+
+    def start_update(self):
+        """Download and verify the installer, then apply it (packaged builds only)."""
+        from src.core.updates import frozen_app_path
+        info = self.update_status()
+        if not info.get("available") or not (info.get("asset") or {}).get("url"):
+            info = self.check_updates()
+        if info.get("error"):
+            return info
+        if not info.get("available"):
+            return info
+        if not frozen_app_path():
+            return self._open_release_page(info)
+        if info.get("state") in ("downloading", "verifying", "installing"):
+            return info
+        if info.get("state") == "ready" and self._update_payload:
+            return self.apply_update()
+        self._update_cancel.clear()
+        self._update_thread = threading.Thread(target=self._download_and_apply, daemon=True)
+        self._update_thread.start()
+        return self.update_status()
+
+    def cancel_update(self):
+        self._update_cancel.set()
+        return self._set_update(state="idle", error="", progress=0.0, bytes=0)
+
+    def apply_update(self):
+        from src.core.updates import frozen_app_path, spawn_installer, updates_dir
+        payload = self._update_payload
+        target = frozen_app_path()
+        info = self.update_status()
+        if not payload or not payload.is_file() or not target:
+            return self._open_release_page(info)
+        kind = info.get("kind") or "installer"
+        directory = updates_dir(self.config.dir if self.config else None)
+        self._set_update(state="installing", error="")
+        try:
+            spawn_installer(payload, target, kind, directory)
+        except Exception as e:
+            log.exception("Could not start the update helper")
+            return self._set_update(state="error", error=f"Could not start the installer ({e.__class__.__name__}).")
+        threading.Timer(0.5, self.quit).start()
+        return self.update_status()
+
+    def _open_release_page(self, info: Optional[dict] = None):
+        import webbrowser
+        info = info or self.update_status()
+        url = info.get("url") or ""
+        if url:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                log.exception("Could not open the release page")
+                return self._set_update(state="error", error="Could not open the release page.")
+        return {**info, "opened": bool(url)}
+
+    def _download_and_apply(self):
+        from src.core.updates import download_asset, updates_dir
+        info = self.update_status()
+        asset = info.get("asset") or {}
+        url = asset.get("url") or ""
+        name = Path(str(asset.get("name") or "Lyrify-update.bin")).name
+        dest = updates_dir(self.config.dir if self.config else None) / name
+        self._set_update(state="downloading", error="", progress=0.0, bytes=0, total=int(asset.get("size") or 0))
+
+        def progress(done: int, total: int):
+            pct = (done / total) if total else 0.0
+            self._set_update(state="downloading", bytes=done, total=total, progress=min(1.0, pct))
+
+        try:
+            path = download_asset(
+                url, dest,
+                expected_size=int(asset.get("size") or 0),
+                expected_digest=str(asset.get("digest") or ""),
+                progress=progress,
+                cancel=self._update_cancel,
+            )
+            if self._update_cancel.is_set():
+                self._set_update(state="idle", error="", progress=0.0)
+                return
+            self._update_payload = path
+            self._set_update(state="ready", progress=1.0, error="")
+            self.apply_update()
+        except InterruptedError:
+            self._set_update(state="idle", error="", progress=0.0)
+        except Exception as e:
+            log.exception("Update download failed")
+            self._set_update(state="error", error=str(e) or e.__class__.__name__, progress=0.0)
 
     def settings_payload(self) -> dict:
         """Everything the settings window shows."""
@@ -615,6 +765,7 @@ class AppCoordinator:
                 "hotkeys_failed": self.hotkeys.failed if self.hotkeys else [],
                 "log_dir": str(self.log_dir or ""),
                 "save_failed": bool(self.config and getattr(self.config, "save_failed", False)),
+                "update": self.update_status(),
                 "track": {"title": t.title, "artist": t.artist} if t else None,
                 "lyrics": {
                     "source": source,
@@ -774,7 +925,7 @@ class AppCoordinator:
         Does nothing but clear the look when "Artist themes" is off. A mood you picked
         yourself for this song (`override`) always wins over the artist's.
         """
-        theme = get_artist_theme(track.artist) if self.settings.artist_themes else None
+        theme = get_artist_theme(track.artist, track.album) if self.settings.artist_themes else None
         if theme:
             self.runtime.update(theme_to_runtime(theme))
             if theme.get("mood") and not override:
