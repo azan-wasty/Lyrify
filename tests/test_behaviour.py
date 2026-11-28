@@ -31,13 +31,19 @@ def test_do_not_disturb_toggle():
     assert c.runtime["hidden"] is False
 
 
-def test_screensaver_arguments():
+def test_screensaver_arguments(monkeypatch):
+    monkeypatch.setattr(run_lyrify.sys, "platform", "win32")   # screensavers are a Windows thing
     assert run_lyrify.screensaver_command(["/s"]) == "run"
     assert run_lyrify.screensaver_command(["/S"]) == "run"
     assert run_lyrify.screensaver_command(["/c:1234"]) == "config"
     assert run_lyrify.screensaver_command(["/p", "5678"]) == "preview"
     assert run_lyrify.screensaver_command(["--demo"]) is None
     assert run_lyrify.screensaver_command([]) is None
+
+
+def test_screensaver_arguments_are_ignored_on_macos(monkeypatch):
+    monkeypatch.setattr(run_lyrify.sys, "platform", "darwin")
+    assert run_lyrify.screensaver_command(["/s"]) is None
 
 
 def test_player_choice_skips_browsers():

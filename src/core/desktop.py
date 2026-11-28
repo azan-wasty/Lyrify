@@ -159,13 +159,21 @@ def _cocoa_rect(rect) -> tuple:
     return x, main_h - (y + h), w, h
 
 
+_FALLBACK_DESKTOP_LEVEL = -2147483623      # kCGDesktopWindowLevel, used only if Quartz can't be asked
+
+
 def desktop_window_level() -> float:
-    """The level Finder's desktop picture uses: above the wallpaper, below the icons."""
+    """A level just above Finder's desktop picture and below the desktop icons.
+
+    The picture sits at kCGDesktopWindowLevel and the icons 20 levels higher, so
+    one step up is above the wallpaper and still behind the icons. Sharing the
+    picture's exact level leaves the stacking order to chance.
+    """
     try:
         import Quartz
-        return float(Quartz.CGWindowLevelForKey(Quartz.kCGDesktopWindowLevelKey))
+        return float(Quartz.CGWindowLevelForKey(Quartz.kCGDesktopWindowLevelKey)) + 1
     except Exception:
-        return -2147483629.0      # kCGDesktopWindowLevel
+        return float(_FALLBACK_DESKTOP_LEVEL + 1)
 
 
 class DesktopPinner:
@@ -334,6 +342,9 @@ class DesktopPinner:
                     self.ns_window.orderFront_(None)
                 except Exception:
                     log.exception("Could not unpin the lyrics from the macOS desktop")
+                # forget the saved look so the next pin records the window as it is then
+                self._saved_level = None
+                self._saved_behavior = None
                 self.attached = False
             return
         if not IS_WINDOWS or not self.hwnd or not self.attached:

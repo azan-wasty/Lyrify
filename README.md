@@ -2,11 +2,12 @@
 
 # Lyrify
 
-**Live, word-by-word lyrics for whatever you're playing, right on your Windows desktop.**
+**Live, word-by-word lyrics for whatever you're playing, right on your Windows or Mac desktop.**
 
-Each word lights up the moment it's sung. Works with Spotify, Apple Music, YouTube Music, Tidal and your browser. Free, open source, no account.
+Each word lights up the moment it's sung. On Windows it works with Spotify, Apple Music, YouTube Music, Tidal and your browser; on a Mac, with Spotify and the Music app. Free, open source, no account.
 
 [![Download for Windows](https://img.shields.io/badge/Download-Windows%2010%20%2F%2011-1DB954?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/azan-wasty/Lyrify/releases/latest)
+[![Download for macOS](https://img.shields.io/badge/Download-macOS-1DB954?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/azan-wasty/Lyrify/releases/latest)
 
 [![Tests](https://github.com/azan-wasty/Lyrify/actions/workflows/ci.yml/badge.svg)](https://github.com/azan-wasty/Lyrify/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -21,7 +22,7 @@ Each word lights up the moment it's sung. Works with Spotify, Apple Music, YouTu
 
 ## What it does
 
-- **Lyrics on your desktop.** Lyrify lives behind your desktop icons, like a live wallpaper. When music plays, the words appear; when it stops, your desktop looks normal again. No windows to manage; it sits in the tray.
+- **Lyrics on your desktop.** Lyrify lives behind your desktop icons, like a live wallpaper. When music plays, the words appear; when it stops, your desktop looks normal again. No windows to manage; it sits in the tray (the menu bar on a Mac).
 - **Word by word, in time.** It uses real word timing where available and estimates the rest from each song's singing pace. If a song is off, tap along once to sync it perfectly, and it remembers.
 - **16 styles + Artist Themes.** Ship, Fisheye, Fisheye Visual, Visual, Pop, Stamp, Line, Orbit, Inkblot, Squeeze, Remold, Constellation, Branches, Web, Code and Code Visual — plus bespoke artist-reactive lyric animations (Arctic Monkeys, The Neighbourhood, The Weeknd, Frank Ocean, Billie Eilish, Tame Impala, Daft Punk, Kendrick Lamar, Radiohead, and more).
 - **Mood that follows the music.** It listens to the beat (on your PC only) and reads the song's speed and genre, then picks a look: Neon for rap and EDM, Bright for pop, Heavy for rock, Smooth for R&B, Soft for ballads. Words pulse on the beat.
@@ -52,7 +53,16 @@ Each word lights up the moment it's sung. Works with Spotify, Apple Music, YouTu
 
 > **"Windows protected your PC"?** Lyrify isn't code-signed yet, so Windows SmartScreen may show a warning on new downloads. Click **More info** › **Run anyway**.
 
-### Option 2: Run or Bundle from Source
+### Option 2: macOS app
+1. Download **`Lyrify-<version>-macOS.dmg`** from the [**Releases**](https://github.com/azan-wasty/Lyrify/releases/latest) page, open it and drag **Lyrify** into Applications. The release is built for Apple silicon; on an Intel Mac, run from source (below).
+2. Open Lyrify. It lives in the menu bar and has no Dock icon.
+3. Play a song in **Spotify** or the **Music** app. The first time, macOS asks whether Lyrify may control them; choose **OK** (System Settings › Privacy & Security › Automation if you need to change it later). Lyrify only reads the current song and sends play, pause and skip.
+
+> **"Lyrify can't be opened because Apple cannot check it"?** Lyrify isn't notarized yet. Right-click the app, choose **Open**, then **Open** again. Or run `xattr -dr com.apple.quarantine /Applications/Lyrify.app` once.
+
+What's different on a Mac: only Spotify and Music are followed (not browsers), the beat-reactive mood uses the song's tempo and genre tags instead of listening to the audio, shortcuts use <kbd>⌘</kbd><kbd>⌥</kbd> instead of <kbd>Ctrl</kbd><kbd>Alt</kbd>, and there's no screensaver.
+
+### Option 3: Run or Bundle from Source
 Requirements: **Windows 10 or 11** with **Microsoft Edge WebView2 Runtime** (built into Windows 11) and **Python 3.11+**.
 
 ```powershell
@@ -68,6 +78,16 @@ To bundle your own **`dist\Lyrify.exe`** and **`dist\Lyrify.scr`**:
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
+On **macOS** (12 or later, Python 3.11+):
+```bash
+git clone https://github.com/azan-wasty/Lyrify.git
+cd Lyrify
+python3 -m pip install -r requirements-mac.txt
+python3 run_lyrify.py --demo     # offline demo songs
+python3 run_lyrify.py            # Spotify / Music
+bash build_mac.sh                # dist/Lyrify.app and dist/Lyrify-<version>-macOS.dmg
+```
+
 ## Using it
 
 Click the **tray icon** (by the clock) for Settings: style, mood, colours, fonts, position, monitor, background, frame rate and more.
@@ -78,6 +98,8 @@ Click the **tray icon** (by the clock) for Settings: style, mood, colours, fonts
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> | Next style |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Words earlier / later for this song (remembered) |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> | Open settings |
+
+On a Mac the same shortcuts use <kbd>⌘</kbd>+<kbd>⌥</kbd> (Command + Option).
 
 In fullscreen or the floating window: <kbd>Space</kbd> play/pause, <kbd>←</kbd>/<kbd>→</kbd> previous/next, <kbd>L</kbd> switch view, <kbd>F11</kbd> change mode, <kbd>1</kbd>–<kbd>9</kbd> styles.
 
@@ -91,14 +113,14 @@ No accounts, no ads, no telemetry. What Lyrify does:
 
 | What | Why | What's sent |
 |---|---|---|
-| Reads the media session Windows shares | to know the song and its position | nothing |
-| Listens to the audio that's playing | beat and tempo for the mood looks | nothing (analysed in memory, never saved) |
+| Reads the media session Windows shares (on a Mac, asks Spotify or Music through AppleScript) | to know the song and its position | nothing |
+| Listens to the audio that's playing (Windows only) | beat and tempo for the mood looks | nothing (analysed in memory, never saved) |
 | [LRCLIB](https://lrclib.net) | synced lyrics | song title and artist |
 | [MusicBrainz](https://musicbrainz.org) | genre tags for the mood | artist |
 | Apple iTunes search | sharp album covers (can be turned off) | song title and artist |
 | GitHub | update check (only if you turn it on) | nothing personal |
 
-Everything else stays on your PC in `%APPDATA%\Lyrify` and `%USERPROFILE%\.lyrify`.
+Everything else stays on your computer: in `%APPDATA%\Lyrify` and `%USERPROFILE%\.lyrify` on Windows, and in `~/Library/Application Support/Lyrify` and `~/.lyrify` on a Mac.
 
 ## FAQ
 
@@ -113,6 +135,8 @@ Everything else stays on your PC in `%APPDATA%\Lyrify` and `%USERPROFILE%\.lyrif
 **Multiple monitors?** Pick a monitor, or "All displays", in Settings › Display.
 
 ## Build from source
+
+On a Mac, see the macOS steps under *Download & Install* above.
 
 ```powershell
 git clone https://github.com/azan-wasty/Lyrify.git

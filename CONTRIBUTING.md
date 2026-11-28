@@ -4,7 +4,7 @@ Thanks for helping! lyrify is a free tool, and fixes, new styles and better docs
 
 ## Getting set up
 
-You need Windows 10 or 11 and Python 3.12.
+You need Windows 10 or 11 (or macOS 12+) and Python 3.12. On a Mac, install `requirements-mac.txt` plus `pytest` instead of `requirements-dev.txt`, and use `python3`.
 
 ```powershell
 git clone https://github.com/azan-wasty/Lyrify.git.com/
@@ -33,7 +33,7 @@ Build the exe and installer with `powershell -ExecutionPolicy Bypass -File build
 | `run_lyrify.py` | Entry point: settings, single instance, screensaver arguments |
 | `src/core/app.py` | The coordinator: polling, settings, windows, mood, health checks |
 | `src/core/desktop.py` | Attaching the window behind the desktop icons |
-| `src/media/` | Following Spotify and other players through Windows media controls |
+| `src/media/` | Following players: Windows media controls (`gsmtc_provider.py`) or AppleScript on macOS (`macos_provider.py`) |
 | `src/lyrics/` | Lyrics download, cache, tap-to-sync, cover art |
 | `src/audio/` | Beat and tempo detection from what's playing |
 | `src/ui/` | The lyrics page (`app.js`, `style.css`), settings, sync and welcome windows |

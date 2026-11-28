@@ -39,3 +39,30 @@ jobs:
             dist/Lyrify.scr
             dist/Lyrify-Setup-*.exe
           generate_release_notes: true
+
+  build-macos:
+    runs-on: macos-latest          # Apple silicon, so the .dmg is arm64
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-mac.txt pytest==9.1.1
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Build Lyrify.app and the .dmg
+        run: bash build_mac.sh
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Lyrify-*-macOS.dmg
+          generate_release_notes: true

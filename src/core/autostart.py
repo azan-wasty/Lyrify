@@ -4,9 +4,7 @@ On Windows, uses the standard HKCU ...\CurrentVersion\Run key.
 On macOS, uses ~/Library/LaunchAgents/com.lyrify.app.plist.
 """
 import logging
-import os
 import plistlib
-import subprocess
 import sys
 from pathlib import Path
 
@@ -40,20 +38,15 @@ def launch_command() -> str:
     return " ".join(f'"{arg}"' for arg in launch_args())
 
 
-def _launchctl(action: str) -> None:
-    """Best effort: asks launchd to pick the agent up now instead of at next sign-in."""
-    if sys.platform != "darwin":
-        return
-    try:
-        uid = os.getuid()
-        if action == "bootstrap":
-            subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(PLIST_PATH)],
-                           capture_output=True, timeout=5)
-        else:
-            subprocess.run(["launchctl", "bootout", f"gui/{uid}/{PLIST_LABEL}"],
-                           capture_output=True, timeout=5)
-    except Exception:
-        log.debug("launchctl %s failed", action, exc_info=True)
+def mac_plist() -> dict:
+    """The LaunchAgent that starts Lyrify when you sign in."""
+    return {
+        "Label": PLIST_LABEL,
+        "ProgramArguments": launch_args(),
+        "RunAtLoad": True,
+        "ProcessType": "Interactive",
+        "LimitLoadToSessionType": "Aqua",      # only in a normal graphical login, never over SSH
+    }
 
 
 def is_enabled(key_path: str = RUN_KEY) -> bool:
@@ -72,18 +65,14 @@ def is_enabled(key_path: str = RUN_KEY) -> bool:
 def set_enabled(enable: bool, key_path: str = RUN_KEY) -> bool:
     """Turns start-at-sign-in on or off. Returns the resulting state."""
     if sys.platform == "darwin":
+        # launchd reads ~/Library/LaunchAgents at the next sign-in. We deliberately don't
+        # `launchctl bootstrap` now (RunAtLoad would start a second copy that just pops
+        # open Settings) or `bootout` on disable (that would stop the running app).
         if enable:
             PLIST_PATH.parent.mkdir(parents=True, exist_ok=True)
-            plist_data = {
-                "Label": PLIST_LABEL,
-                "ProgramArguments": launch_args(),
-                "RunAtLoad": True,
-            }
             with open(PLIST_PATH, "wb") as fp:
-                plistlib.dump(plist_data, fp)
-            _launchctl("bootstrap")
+                plistlib.dump(mac_plist(), fp)
         else:
-            _launchctl("bootout")
             try:
                 PLIST_PATH.unlink()
             except FileNotFoundError:

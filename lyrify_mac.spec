@@ -1,5 +1,12 @@
 # PyInstaller spec for Lyrify on macOS -> dist/Lyrify.app
+import os
+import re
+
 from PyInstaller.utils.hooks import collect_all, collect_submodules
+
+# one source of truth for the version: src/version.py
+with open(os.path.join(SPECPATH, "src", "version.py"), encoding="utf-8") as _fp:
+    APP_VERSION = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', _fp.read()).group(1)
 
 datas = [("src/ui", "src/ui")]
 binaries = []
@@ -59,9 +66,11 @@ app = BUNDLE(
     info_plist={
         "CFBundleName": "Lyrify",
         "CFBundleDisplayName": "Lyrify",
-        "CFBundleShortVersionString": "1.0.5",
-        "CFBundleVersion": "1.0.5",
+        "CFBundleShortVersionString": APP_VERSION,
+        "CFBundleVersion": APP_VERSION,
         "LSUIElement": True,
+        "LSMinimumSystemVersion": "12.0",
+        "NSHighResolutionCapable": True,
         "NSAppleEventsUsageDescription": "Lyrify uses AppleScript to read the currently playing song and control playback in Spotify and Apple Music.",
     },
 )

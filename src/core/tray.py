@@ -67,10 +67,27 @@ class TrayApp:
             self.icon.stop()
         self.coordinator.quit()
 
+    def _item(self, text, action=None, **kwargs):
+        """A menu entry whose click runs off the main thread on macOS (see _off_main_thread)."""
+        if callable(action) and not isinstance(action, Menu):
+            action = self._off_main_thread(action)
+        return item(text, action, **kwargs)
+
     def _style_item(self, style: DisplayStyle):
         from src.core.app import STYLE_LABELS
-        return item(STYLE_LABELS.get(style.value, style.value.title()), self._on_style_selected(style),
+        return self._item(STYLE_LABELS.get(style.value, style.value.title()), self._on_style_selected(style),
                     checked=lambda i, st=style: self.coordinator.settings.display_style == st, radio=True)
+
+    @staticmethod
+    def _off_main_thread(action: Callable) -> Callable:
+        """On macOS, menu clicks arrive on the Cocoa main thread; window calls that wait for
+        that thread would freeze the menu bar, so run the click's action on its own thread."""
+        if not IS_MACOS or action is None:
+            return action
+
+        def _run(icon, menu_item):
+            threading.Thread(target=action, args=(icon, menu_item), daemon=True, name="menu-action").start()
+        return _run
 
     def build_menu(self) -> Menu:
         c = self.coordinator
@@ -79,44 +96,44 @@ class TrayApp:
         login_label = "Start at Login" if IS_MACOS else "Start with Windows"
 
         mode_menu = Menu(
-            item("On the Desktop (behind icons)", self._on_mode_selected(DisplayMode.DESKTOP_WALLPAPER),
+            self._item("On the Desktop (behind icons)", self._on_mode_selected(DisplayMode.DESKTOP_WALLPAPER),
                  checked=lambda i: c.settings.display_mode == DisplayMode.DESKTOP_WALLPAPER, radio=True),
-            item("Fullscreen", self._on_mode_selected(DisplayMode.FULLSCREEN_AMBIENT),
+            self._item("Fullscreen", self._on_mode_selected(DisplayMode.FULLSCREEN_AMBIENT),
                  checked=lambda i: c.settings.display_mode == DisplayMode.FULLSCREEN_AMBIENT, radio=True),
-            item("Floating Window", self._on_mode_selected(DisplayMode.DESKTOP_OVERLAY),
+            self._item("Floating Window", self._on_mode_selected(DisplayMode.DESKTOP_OVERLAY),
                  checked=lambda i: c.settings.display_mode == DisplayMode.DESKTOP_OVERLAY, radio=True),
         )
 
         offset_menu = Menu(
-            item(lambda i: f"This song: {c.runtime.get('song_offset_ms', 0):+d} ms", None, enabled=False),
-            item(f"Earlier 100 ms  ({labels[3]})", lambda icon, it: c.adjust_song_offset(-100)),
-            item(f"Later 100 ms  ({labels[4]})", lambda icon, it: c.adjust_song_offset(100)),
-            item("Earlier 500 ms", lambda icon, it: c.adjust_song_offset(-500)),
-            item("Later 500 ms", lambda icon, it: c.adjust_song_offset(500)),
-            item("Reset this song", lambda icon, it: c.reset_song_offset()),
+            self._item(lambda i: f"This song: {c.runtime.get('song_offset_ms', 0):+d} ms", None, enabled=False),
+            self._item(f"Earlier 100 ms  ({labels[3]})", lambda icon, it: c.adjust_song_offset(-100)),
+            self._item(f"Later 100 ms  ({labels[4]})", lambda icon, it: c.adjust_song_offset(100)),
+            self._item("Earlier 500 ms", lambda icon, it: c.adjust_song_offset(-500)),
+            self._item("Later 500 ms", lambda icon, it: c.adjust_song_offset(500)),
+            self._item("Reset this song", lambda icon, it: c.reset_song_offset()),
         )
 
         return Menu(
-            item("Settings…", lambda icon, it: c.open_settings_window(), default=True),
+            self._item("Settings…", lambda icon, it: c.open_settings_window(), default=True),
             Menu.SEPARATOR,
-            item("Display Style", style_menu),
-            item("Display Mode", mode_menu),
-            item("Timing", offset_menu),
-            item("Sync Words for This Song…", lambda icon, it: c.open_sync_window(),
+            self._item("Display Style", style_menu),
+            self._item("Display Mode", mode_menu),
+            self._item("Timing", offset_menu),
+            self._item("Sync Words for This Song…", lambda icon, it: c.open_sync_window(),
                  enabled=lambda i: c.current_track is not None),
             Menu.SEPARATOR,
-            item("Play / Pause", lambda icon, it: c.toggle_playback()),
-            item("Next Track", lambda icon, it: c.next_track()),
-            item("Previous Track", lambda icon, it: c.prev_track()),
+            self._item("Play / Pause", lambda icon, it: c.toggle_playback()),
+            self._item("Next Track", lambda icon, it: c.next_track()),
+            self._item("Previous Track", lambda icon, it: c.prev_track()),
             Menu.SEPARATOR,
-            item(f"Hide Lyrics  ({labels[0]})", lambda icon, it: c.toggle_dnd(), checked=lambda i: c.dnd),
-            item("Keep Display Awake", self._toggle("keep_awake"), checked=lambda i: c.settings.keep_awake),
-            item(login_label, self._toggle_autostart, checked=lambda i: autostart.is_enabled()),
-            item("Demo Songs", self._toggle_demo, checked=lambda i: c.settings.mock_mode),
+            self._item(f"Hide Lyrics  ({labels[0]})", lambda icon, it: c.toggle_dnd(), checked=lambda i: c.dnd),
+            self._item("Keep Display Awake", self._toggle("keep_awake"), checked=lambda i: c.settings.keep_awake),
+            self._item(login_label, self._toggle_autostart, checked=lambda i: autostart.is_enabled()),
+            self._item("Demo Songs", self._toggle_demo, checked=lambda i: c.settings.mock_mode),
             Menu.SEPARATOR,
-            item("Open Logs Folder", lambda icon, it: c.open_logs()),
-            item("Check for Updates", lambda icon, it: threading.Thread(target=c.check_updates, args=(True,), daemon=True).start()),
-            item("Quit Lyrify", self._on_quit),
+            self._item("Open Logs Folder", lambda icon, it: c.open_logs()),
+            self._item("Check for Updates", lambda icon, it: threading.Thread(target=c.check_updates, args=(True,), daemon=True).start()),
+            self._item("Quit Lyrify", self._on_quit),
         )
 
     def set_status(self, text: str):

@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-python3 -m pip install -r requirements-mac.txt pyinstaller
+python3 -m pip install -r requirements-mac.txt pyinstaller==6.22.3
 
 VERSION=$(python3 -c "from src.version import APP_VERSION; print(APP_VERSION)")
 

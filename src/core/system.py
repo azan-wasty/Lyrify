@@ -451,6 +451,13 @@ class HotkeyListener:
             self._thread.start()
             ready.wait(2)
 
+    @staticmethod
+    def _run_handler(handler: Callable[[], None]) -> None:
+        try:
+            handler()
+        except Exception:
+            log.exception("Hotkey handler failed")
+
     # ---- macOS ----
     def _start_macos(self) -> None:
         try:
@@ -465,10 +472,10 @@ class HotkeyListener:
                 if status == 0:
                     handler = self._mac_ids.get(hk.id)
                     if handler:
-                        try:
-                            handler()
-                        except Exception:
-                            log.exception("Hotkey handler failed")
+                        # Carbon calls us on the Cocoa main thread; some window calls wait
+                        # for that same thread, so run the action somewhere else.
+                        threading.Thread(target=self._run_handler, args=(handler,),
+                                         daemon=True, name="hotkey-action").start()
                 return 0
 
             self._mac_handler = _EVENT_HANDLER(_on_hotkey)

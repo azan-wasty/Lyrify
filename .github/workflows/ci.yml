@@ -20,3 +20,18 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
       - name: Test
         run: python -m pytest -q
+
+  test-macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install
+        run: python -m pip install -r requirements-mac.txt pytest==9.1.1
+      - name: Test
+        run: python -m pytest -q
