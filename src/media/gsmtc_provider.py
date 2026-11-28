@@ -36,9 +36,13 @@ class GSMTCMediaProvider(BaseMediaProvider):
         self._last_update_time = time.time()
         self._last_status = PlaybackStatus.STOPPED
         self._cached_thumbnail_b64 = ""
+        self._last_raw = None            # the last timeline report we saw, to tell new reports from repeats
+        self._thumb_tries = 0
+        self._thumb_retry_at = 0.0
         self._on_track_change: Optional[Callable[[TrackInfo], None]] = None
 
     BROWSERS = ("chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc")
+    MAX_REPORT_AGE = 6 * 3600     # how old a player's position report may be and still be advanced
 
     # set by the coordinator from settings
     preferred_player: str = "auto"
@@ -174,24 +178,39 @@ class GSMTCMediaProvider(BaseMediaProvider):
             timeline = session.get_timeline_properties()
             reported_pos = 0.0
             duration = 0.0
+            stamp = None
             if timeline:
                 if timeline.position:
                     reported_pos = timeline.position.total_seconds()
                 if timeline.end_time:
                     duration = timeline.end_time.total_seconds()
-                # Players (Spotify especially) only refresh the position every few seconds;
-                # Windows stamps each report, so advance it by how old it is.
-                if status == PlaybackStatus.PLAYING:
-                    try:
-                        stamp = timeline.last_updated_time
-                        if stamp is not None:
-                            if stamp.tzinfo is None:
-                                stamp = stamp.replace(tzinfo=timezone.utc)
-                            age = (datetime.now(timezone.utc) - stamp).total_seconds()
-                            if 0 <= age < 60:
-                                reported_pos += age
-                    except Exception:
-                        pass
+                try:
+                    stamp = timeline.last_updated_time
+                except Exception:
+                    stamp = None
+
+            # Is there a usable timeline at all? Some players (and browsers before a song has
+            # loaded) report nothing: position 0, length 0. Then we keep our own clock.
+            has_timeline = duration > 0 or reported_pos > 0
+            # Players only *tell* Windows the position now and then (Spotify every few seconds,
+            # browsers such as YouTube Music only when a song starts or is seeked). A repeat of
+            # the same report carries no new information about where the song is.
+            raw_report = (round(reported_pos, 3), round(duration, 3), str(stamp))
+            fresh_report = raw_report != self._last_raw
+            self._last_raw = raw_report
+
+            # Windows stamps each report, so advance it by how old it is.
+            if status == PlaybackStatus.PLAYING and has_timeline and stamp is not None:
+                try:
+                    if stamp.tzinfo is None:
+                        stamp = stamp.replace(tzinfo=timezone.utc)
+                    age = (datetime.now(timezone.utc) - stamp).total_seconds()
+                    if age >= 0:
+                        reported_pos += min(age, self.MAX_REPORT_AGE)
+                except Exception:
+                    pass
+            if duration > 0:
+                reported_pos = min(reported_pos, duration)
 
             now = time.time()
             track_id = f"{artist} - {title}"
@@ -202,9 +221,11 @@ class GSMTCMediaProvider(BaseMediaProvider):
                 self._last_position = reported_pos
                 self._last_update_time = now
                 self._last_status = status
-                # Fetch new thumbnail
+                # Fetch new thumbnail (browsers often publish the art a moment after the title)
                 self._cached_thumbnail_b64 = await self._read_thumbnail_base64(props.thumbnail)
-                
+                self._thumb_tries = 1
+                self._thumb_retry_at = now + 2.5
+
                 track = TrackInfo(
                     title=title,
                     artist=artist,
@@ -219,16 +240,25 @@ class GSMTCMediaProvider(BaseMediaProvider):
                     self._on_track_change(track)
                 return track
 
-            # Re-anchor only when the corrected report disagrees with our clock (seek, buffering)
+            # Re-anchor only on a *new* report that disagrees with our clock (seek, buffering).
+            # A repeated, stale report must never drag the position back.
             predicted = self._last_position + (now - self._last_update_time if self._last_status == PlaybackStatus.PLAYING else 0)
-            if abs(reported_pos - predicted) > 0.35:
-                self._last_position = reported_pos
-                self._last_update_time = now
-                self._last_status = status
+            if fresh_report and has_timeline:
+                if abs(reported_pos - predicted) > 0.35 or status != self._last_status:
+                    self._last_position = reported_pos
+                    self._last_update_time = now
+                    self._last_status = status
             elif status != self._last_status:
-                self._last_position = reported_pos
+                self._last_position = predicted        # nothing new reported: carry on from our own clock
                 self._last_update_time = now
                 self._last_status = status
+
+            # The cover may arrive after the title: keep trying for a few seconds
+            if (not self._cached_thumbnail_b64 and props.thumbnail
+                    and self._thumb_tries < 8 and now >= self._thumb_retry_at):
+                self._thumb_tries += 1
+                self._thumb_retry_at = now + 2.5
+                self._cached_thumbnail_b64 = await self._read_thumbnail_base64(props.thumbnail)
 
             # Extrapolate smooth position if playing
             if status == PlaybackStatus.PLAYING:
@@ -252,4 +282,3 @@ class GSMTCMediaProvider(BaseMediaProvider):
             # Reset manager on COM / RPC disconnection so next poll reconnects cleanly
             self._manager = None
             return None
-

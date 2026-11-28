@@ -898,6 +898,10 @@ class AppCoordinator:
                 self._snapshot()
 
                 def _bg_fetch(title=track.title, artist=track.artist, dur=track.duration, tid=expected_id):
+                    if dur <= 0:                 # browsers send the title before the song length
+                        time.sleep(1.2)
+                        if self.current_track and self.current_track.track_id == tid:
+                            dur = self.current_track.duration
                     try:
                         doc = self.lyrics_service.get_lyrics(title, artist, dur)
                     except Exception:
@@ -909,10 +913,17 @@ class AppCoordinator:
 
                 threading.Thread(target=_bg_fetch, daemon=True).start()
         else:
+            changed = False
             if track.thumbnail_base64 and track.thumbnail_base64 != (self.current_track.thumbnail_base64 if self.current_track else ""):
                 self.current_track.thumbnail_base64 = track.thumbnail_base64
                 if self.settings.auto_theme:
                     self.current_palette = self.palette_extractor.extract_from_base64(track.thumbnail_base64)
+                changed = True
+            # browsers publish the title first and the song length a moment later
+            if track.duration > 0 and abs(track.duration - self.current_track.duration) > 0.5:
+                self.current_track.duration = track.duration
+                changed = True
+            if changed:
                 self._snapshot()
             self.bridge.update_playback_position(track.position, track.status.value, track.track_id)
 
