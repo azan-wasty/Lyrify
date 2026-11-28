@@ -342,12 +342,19 @@ function Fail([string]$msg) {
 try {
   Log "helper started: mode=$Mode payload=$Payload target=$Target pid=$PidToWait"
   $proc = Get-Process -Id $PidToWait -ErrorAction SilentlyContinue
-  if ($proc) { Wait-Process -Id $PidToWait -Timeout 90 }
+  if ($proc) { Wait-Process -Id $PidToWait -Timeout 90 -ErrorAction SilentlyContinue }
+  # A single-file build also has a bootloader process that outlives the app for a moment and
+  # keeps Lyrify.exe locked. Wait until no Lyrify process is left (up to 30 s) before installing.
+  for ($n = 0; $n -lt 60; $n++) {
+    if (-not (Get-Process -Name "Lyrify" -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 500
+  }
   Start-Sleep -Seconds 1
   $Launch = $Target
   if ($Mode -eq "installer") {
-    $p = Start-Process -FilePath $Payload -ArgumentList @("/VERYSILENT","/NORESTART","/SUPPRESSMSGBOXES","/CLOSEAPPLICATIONS") -Wait -PassThru
-    if ($p.ExitCode -ne 0) { Fail "Installer exited with code $($p.ExitCode)." }
+    $InstallLog = Join-Path (Split-Path -Parent $Payload) "installer.log"
+    $p = Start-Process -FilePath $Payload -ArgumentList @("/VERYSILENT","/NORESTART","/SUPPRESSMSGBOXES","/CLOSEAPPLICATIONS","/FORCECLOSEAPPLICATIONS","/LOG=`"$InstallLog`"") -Wait -PassThru
+    if ($p.ExitCode -ne 0) { Fail "Installer exited with code $($p.ExitCode). See $InstallLog" }
     Log "installer exit code $($p.ExitCode)"
     $Launch = Get-InstalledExe $Target
   } elseif ($Mode -eq "replace") {
@@ -427,13 +434,29 @@ def install_command(payload: Path, target: Path, mode: str, pid: int, helper: Pa
     return ["bash", str(helper), str(payload), str(target), str(pid), mode, str(error_file)]
 
 
+def clean_child_env(env: Optional[dict] = None) -> dict:
+    """Environment for the update helper, and so for the Lyrify it relaunches.
+
+    A single-file PyInstaller exe unpacks itself into a temp folder and tells its children where
+    it is through environment variables. A relaunched Lyrify.exe that inherits them reuses that
+    folder, which is deleted as soon as this process exits, so the new copy silently fails to
+    start. Dropping them (and asking the bootloader to reset) makes it a fresh top-level launch.
+    """
+    out = dict(os.environ if env is None else env)
+    for key in list(out):
+        if key == "_MEIPASS2" or key.startswith("_PYI"):
+            out.pop(key, None)
+    out["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return out
+
+
 def spawn_installer(payload: Path, target: Path, mode: str, directory: Path,
                     pid: Optional[int] = None) -> list:
     """Start the helper that waits for this process, applies the update, and relaunches."""
     helper = write_helper(directory, windows=sys.platform == "win32")
     error_file = last_error_path(directory.parent if directory.name == "updates" else directory)
     cmd = install_command(payload, target, mode, pid or os.getpid(), helper, error_file)
-    kwargs: dict[str, Any] = {"close_fds": True}
+    kwargs: dict[str, Any] = {"close_fds": True, "env": clean_child_env()}
     if sys.platform == "win32":
         kwargs["creationflags"] = (
             getattr(subprocess, "DETACHED_PROCESS", 0)

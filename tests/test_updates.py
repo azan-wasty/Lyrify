@@ -233,6 +233,21 @@ def test_helper_relaunches_installed_copy_after_installer(tmp_path):
     assert "Start-Process -FilePath $Launch" in text
 
 
+def test_helper_env_resets_pyinstaller_state():
+    """Regression: the relaunched exe must not inherit the dying process's unpack folder."""
+    env = updates.clean_child_env({"PATH": "x", "_MEIPASS2": r"C:\Temp\_MEI123", "_PYI_APPLICATION_HOME_DIR": "y"})
+    assert "_MEIPASS2" not in env
+    assert not any(k.startswith("_PYI") for k in env)
+    assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+    assert env["PATH"] == "x"
+
+
+def test_helper_waits_for_all_lyrify_processes(tmp_path):
+    text = updates.write_helper(tmp_path, windows=True).read_text(encoding="utf-8")
+    assert 'Get-Process -Name "Lyrify"' in text
+    assert "installer.log" in text
+
+
 def test_package_version_matches_app_version():
     import src
     from src.version import APP_VERSION
