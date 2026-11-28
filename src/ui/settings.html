@@ -810,7 +810,7 @@
         </div>
         <div class="row">
           <div class="lbl"><b>Reduce motion</b><span>Simple fades instead of movement.</span></div>
-          <div class="seg" data-setting="reduce_motion"><button data-v="system">Follow Windows</button><button
+          <div class="seg" data-setting="reduce_motion"><button data-v="system">Follow system</button><button
               data-v="on">On</button><button data-v="off">Off</button></div>
         </div>
         <div class="row">
@@ -871,7 +871,7 @@
       <div class="card" id="moodStyles"></div>
       <p class="note">Tick the styles each mood may use; with Variety on, every song picks one of them (Variety off uses
         the first). Mood styles take over from your chosen style while Full is on, unless Shuffle is on. Audio is
-        analysed on this PC only and never saved or sent anywhere.</p>
+        analysed on this device only and never saved or sent anywhere.</p>
     </section>
 
     <!-- BEHAVIOUR -->
@@ -881,7 +881,7 @@
       <h2>Startup and power</h2>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Start with Windows</b></div><label class="sw"><input type="checkbox"
+          <div class="lbl"><b id="loginLabel">Start with Windows</b></div><label class="sw"><input type="checkbox"
               data-setting="start_with_windows"><i></i></label>
         </div>
         <div class="row">
@@ -919,7 +919,7 @@
           <div class="lbl"><b>Follow</b><span>Which app to take lyrics from when several are playing.</span></div>
           <select data-setting="preferred_player" id="players"></select>
         </div>
-        <div class="row">
+        <div class="row" id="ignoreBrowsersRow">
           <div class="lbl"><b>Ignore browsers</b><span>Skip YouTube and other videos in Chrome, Edge, Firefox…</span>
           </div><label class="sw"><input type="checkbox" data-setting="ignore_browsers"><i></i></label>
         </div>
@@ -947,8 +947,8 @@
       <h2>Timing</h2>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Offset for this song</b><span>Remembered next time it plays. Shortcut: Ctrl+Alt+← /
-              →</span></div>
+          <div class="lbl"><b>Offset for this song</b><span>Remembered next time it plays. Shortcut: <span
+                id="offsetKeys">Ctrl+Alt+← / →</span></span></div>
           <div style="display:flex;gap:6px;align-items:center">
             <button class="btn" data-off="-100">−100</button><span class="val" id="songOff">0 ms</span><button
               class="btn" data-off="100">+100</button>
@@ -994,7 +994,8 @@
           <input type="text" data-setting="update_repo" placeholder="owner/Lyrify">
         </div>
         <div class="row">
-          <div class="lbl"><b>Check for updates automatically</b><span>Once a day, with a tray notification.</span>
+          <div class="lbl"><b>Check for updates automatically</b><span>Once a day, with a <span id="notifyWord">tray</span>
+              notification.</span>
           </div><label class="sw"><input type="checkbox" data-setting="check_updates"><i></i></label>
         </div>
         <div class="row">
@@ -1006,7 +1007,7 @@
           <button class="btn" id="openLogs">Open folder</button>
         </div>
         <div class="row">
-          <div class="lbl"><b>Quit Lyrify</b><span>Closes the lyrics and the tray icon.</span></div>
+          <div class="lbl"><b>Quit Lyrify</b><span>Closes the lyrics and the <span id="trayWord">tray</span> icon.</span></div>
           <button class="btn" id="quitApp">Quit</button>
         </div>
       </div>
@@ -1081,7 +1082,12 @@
         S = p.settings || S; R = p.runtime || R; M = p.meta || M;
         document.documentElement.style.setProperty('--hl', S.auto_theme ? '#1DB954' : S.highlight_color);
         $('ver').textContent = 'Version ' + (M.version || '');
-        $('aboutLead').textContent = `Lyrify ${M.version || ''} — word-by-word lyrics for Windows.`;
+        $('aboutLead').textContent = `Lyrify ${M.version || ''} — word-by-word lyrics for ${M.platform_name || 'Windows'}.`;
+        $('loginLabel').textContent = M.login_label || 'Start with Windows';
+        $('offsetKeys').textContent = `${M.hotkey_mods || 'Ctrl+Alt'}← / →`;
+        $('notifyWord').textContent = M.tray_name || 'tray';
+        $('trayWord').textContent = M.tray_name || 'tray';
+        $('ignoreBrowsersRow').style.display = M.platform === 'macos' ? 'none' : '';
 
         // styles
         const styles = M.styles || [];
@@ -1110,7 +1116,7 @@
         fill($('fonts'), (M.fonts || []).concat(M.fonts && !M.fonts.includes(S.font_family) ? [S.font_family] : []).map(f => [f, f]));
         const players = ['auto'].concat(M.players || []);
         if (S.preferred_player && !players.includes(S.preferred_player)) players.push(S.preferred_player);
-        fill($('players'), players.map(p => [p, p === 'auto' ? 'Whatever Windows says is playing' : p.replace(/\.exe$/i, '')]));
+        fill($('players'), players.map(p => [p, p === 'auto' ? (M.players_note || 'Whatever Windows says is playing') : p.replace(/\.exe$/i, '')]));
 
         // generic controls
         $$('[data-setting]').forEach(el => {
@@ -1127,7 +1133,7 @@
         // hotkeys
         $('keys').innerHTML = (M.hotkeys || []).map((k, i) => `<kbd>${esc(k)}</kbd><span>${['Show / hide lyrics', 'Next style', 'Open settings', 'Words earlier (this song)', 'Words later (this song)'][i] || ''}</span>`).join('');
         $('hkNote').innerHTML = (M.hotkeys_failed || []).length
-          ? `<span class="warn">Taken by another app: ${esc(M.hotkeys_failed.join(', '))}</span>` : 'Work anywhere in Windows.';
+          ? `<span class="warn">Taken by another app: ${esc(M.hotkeys_failed.join(', '))}</span>` : (M.hotkeys_note || 'Work anywhere in Windows.');
 
         // this song
         const t = M.track, ly = M.lyrics || {};
@@ -1151,7 +1157,7 @@
         $('moodBpm').textContent = bpm ? `${Math.round(bpm)} BPM` : '— BPM';
         const audio = R.audio || 'off';
         $('audioNote').textContent = audio === 'listening' ? `Listening to ${M.audio_device || 'your speakers'}.`
-          : audio === 'unavailable' ? 'Beat detection is unavailable on this PC; mood uses lyrics and genre only.'
+          : audio === 'unavailable' ? 'Beat detection is unavailable on this device; mood uses lyrics and genre only.'
             : audio === 'error' ? 'Could not open the audio output; retrying.'
               : S.auto_mood === 'off' ? '' : 'Beat detection starts when music plays.';
         fill($('songMood'), [['', 'Automatic']].concat(moods.map(m => [m.id, m.label])));

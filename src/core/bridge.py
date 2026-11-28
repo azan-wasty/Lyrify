@@ -350,6 +350,9 @@ class UIBridge:
     def welcome_action(self, name: str) -> bool:
         return bool(self._act("welcome", name))
 
+    def welcome_info(self) -> Dict[str, str]:
+        return self._act("welcome_info") or {}
+
     def open_settings(self) -> bool:
         self._act("open_settings")
         return True

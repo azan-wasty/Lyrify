@@ -13,6 +13,7 @@ Two desktop layouts exist:
 """
 import base64
 import ctypes
+import logging
 import os
 import io
 import sys
@@ -20,6 +21,8 @@ from ctypes import wintypes
 from typing import Optional
 
 IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
+log = logging.getLogger("Lyrify")
 
 if IS_WINDOWS:
     user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -99,6 +102,16 @@ class _PhysicalPixels:
 
 
 def primary_screen_size() -> tuple:
+    if IS_MACOS:
+        try:
+            from AppKit import NSScreen
+            main = NSScreen.mainScreen()
+            if main:
+                f = main.frame()
+                return int(f.size.width), int(f.size.height)
+        except Exception:
+            pass
+        return 1920, 1080
     if not IS_WINDOWS:
         return 1920, 1080
     return user32.GetSystemMetrics(SM_CXSCREEN), user32.GetSystemMetrics(SM_CYSCREEN)
@@ -137,11 +150,32 @@ def _find_wallpaper_host() -> tuple:
     return progman, defview, None
 
 
+def _cocoa_rect(rect) -> tuple:
+    """(x, y, w, h) in top-left screen points -> (x, y, w, h) in Cocoa's bottom-left space."""
+    from AppKit import NSScreen
+    screens = NSScreen.screens() or []
+    main_h = int(screens[0].frame().size.height) if screens else 0
+    x, y, w, h = rect
+    return x, main_h - (y + h), w, h
+
+
+def desktop_window_level() -> float:
+    """The level Finder's desktop picture uses: above the wallpaper, below the icons."""
+    try:
+        import Quartz
+        return float(Quartz.CGWindowLevelForKey(Quartz.kCGDesktopWindowLevelKey))
+    except Exception:
+        return -2147483629.0      # kCGDesktopWindowLevel
+
+
 class DesktopPinner:
     """Moves one window into / out of the wallpaper layer."""
 
     def __init__(self):
         self.hwnd: Optional[int] = None
+        self.ns_window = None
+        self._saved_level = None
+        self._saved_behavior = None
         self._saved_style = None
         self._saved_exstyle = None
         self._progman = None
@@ -149,8 +183,43 @@ class DesktopPinner:
         self.attached = False
         self._in_progman = False                # 24H2+ layout: we share Progman with the wallpaper window
 
-    def attach(self, hwnd: int, rect=None) -> bool:
-        """rect = (x, y, w, h) of the monitor in physical screen pixels; default the primary one."""
+    def attach_macos(self, ns_window, rect=None) -> bool:
+        """Pins a macOS NSWindow below the desktop icons and above the wallpaper."""
+        if not IS_MACOS or ns_window is None:
+            return False
+        try:
+            from AppKit import (
+                NSMakeRect,
+                NSWindowCollectionBehaviorCanJoinAllSpaces,
+                NSWindowCollectionBehaviorIgnoresCycle,
+                NSWindowCollectionBehaviorStationary,
+            )
+            self.ns_window = ns_window
+            self.rect = rect
+            if self._saved_level is None:
+                self._saved_level = ns_window.level()
+                self._saved_behavior = ns_window.collectionBehavior()
+            ns_window.setLevel_(desktop_window_level())
+            ns_window.setCollectionBehavior_(
+                NSWindowCollectionBehaviorCanJoinAllSpaces
+                | NSWindowCollectionBehaviorStationary
+                | NSWindowCollectionBehaviorIgnoresCycle
+            )
+            ns_window.setIgnoresMouseEvents_(True)     # clicks fall through to the desktop
+            ns_window.setHasShadow_(False)
+            if rect:
+                ns_window.setFrame_display_(NSMakeRect(*_cocoa_rect(rect)), True)
+            ns_window.orderFrontRegardless()
+            self.attached = True
+            return True
+        except Exception:
+            log.exception("Could not pin the lyrics to the macOS desktop")
+            return False
+
+    def attach(self, hwnd, rect=None) -> bool:
+        """rect = (x, y, w, h) of the monitor in screen pixels; default the primary one."""
+        if IS_MACOS:
+            return self.attach_macos(hwnd, rect)
         if not IS_WINDOWS or not hwnd:
             return False
         self.rect = rect
@@ -253,6 +322,20 @@ class DesktopPinner:
         return True
 
     def detach(self) -> None:
+        if IS_MACOS:
+            if self.ns_window is not None and self.attached:
+                try:
+                    from AppKit import NSNormalWindowLevel
+                    self.ns_window.setLevel_(self._saved_level if self._saved_level is not None else NSNormalWindowLevel)
+                    if self._saved_behavior is not None:
+                        self.ns_window.setCollectionBehavior_(self._saved_behavior)
+                    self.ns_window.setIgnoresMouseEvents_(False)
+                    self.ns_window.setHasShadow_(True)
+                    self.ns_window.orderFront_(None)
+                except Exception:
+                    log.exception("Could not unpin the lyrics from the macOS desktop")
+                self.attached = False
+            return
         if not IS_WINDOWS or not self.hwnd or not self.attached:
             return
         user32.SetParent(self.hwnd, None)
@@ -265,7 +348,11 @@ class DesktopPinner:
 
 
 def cover_monitor(hwnd: int, rect, topmost: bool = True) -> bool:
-    """Makes a window cover a whole monitor, taskbar included (real fullscreen)."""
+    """Makes a window cover a whole monitor, taskbar/dock included (real fullscreen)."""
+    if IS_MACOS:
+        # macOS fullscreen is a native space: pywebview's toggle_fullscreen already covers
+        # the menu bar and Dock, and moving a window out of it would fight the animation.
+        return False
     if not IS_WINDOWS or not hwnd or not rect:
         return False
     HWND_TOPMOST, HWND_TOP = -1, 0
@@ -279,6 +366,13 @@ def cover_monitor(hwnd: int, rect, topmost: bool = True) -> bool:
 
 
 def wallpaper_path() -> str:
+    if IS_MACOS:
+        try:
+            from AppKit import NSScreen, NSWorkspace
+            url = NSWorkspace.sharedWorkspace().desktopImageURLForScreen_(NSScreen.mainScreen())
+            return str(url.path()) if url is not None else ""
+        except Exception:
+            return ""
     if not IS_WINDOWS:
         return ""
     buf = ctypes.create_unicode_buffer(520)

@@ -1,12 +1,14 @@
 """Saving and loading settings (and per-song timing) between runs.
 
-Files live in %APPDATA%\\Lyrify:
+Files live in %APPDATA%\\Lyrify on Windows and
+~/Library/Application Support/Lyrify on macOS:
   settings.json        - everything in AppSettings except runtime-only fields
   song_offsets.json    - {"artist - title": offset_ms}
 """
 import json
 import os
 import re
+import sys
 import threading
 from dataclasses import fields
 from pathlib import Path
@@ -20,8 +22,11 @@ HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def config_dir() -> Path:
-    base = os.environ.get("APPDATA") or str(Path.home())
-    path = Path(base) / "Lyrify"
+    if sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("APPDATA") or str(Path.home()))
+    path = base / "Lyrify"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -131,6 +136,11 @@ class ConfigStore:
     def load(self, base: Optional[AppSettings] = None) -> AppSettings:
         s = base or AppSettings()
         saved = self._read(self.settings_path, {})
+        if not saved and sys.platform == "darwin":
+            # first run on a Mac: the floating HUD is the least surprising place to
+            # start, and Segoe UI isn't installed here
+            s.display_mode = DisplayMode.DESKTOP_OVERLAY
+            s.font_family = "SF Pro Display"
         for f in fields(s):
             if f.name in RUNTIME_ONLY or f.name not in saved:
                 continue

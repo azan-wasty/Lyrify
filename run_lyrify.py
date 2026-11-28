@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Lyrify: word-by-word synced lyrics for Windows.
+Lyrify: word-by-word synced lyrics for Windows and macOS.
 
 Settings are saved between runs; command-line options override them for one run.
-Also works as a Windows screensaver when renamed to .scr (/s, /c, /p arguments).
+On Windows it also works as a screensaver when renamed to .scr (/s, /c, /p arguments).
 """
 import argparse
 import logging
@@ -28,7 +28,7 @@ MODES = {
 
 
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Lyrify: word-by-word synced lyrics for Windows")
+    parser = argparse.ArgumentParser(description="Lyrify: word-by-word synced lyrics for Windows and macOS")
     parser.add_argument("--demo", action="store_true", help="Offline demo mode with the built-in original songs")
     parser.add_argument("--style", choices=STYLES, help="Display style for this run")
     parser.add_argument("--desktop", action="store_true", help="Floating window mode for this run")
@@ -43,7 +43,7 @@ def parse_args(argv=None):
 
 def screensaver_command(argv):
     """Windows calls screensavers with /s (run), /c[:hwnd] (configure) or /p <hwnd> (preview)."""
-    if not argv:
+    if sys.platform != "win32" or not argv:
         return None
     a = argv[0].lower()
     if a.startswith("/s") or a.startswith("-s"):
@@ -56,7 +56,19 @@ def screensaver_command(argv):
 
 
 def _mutex(name: str) -> bool:
-    """Returns True if another copy already holds this mutex."""
+    """Returns True if another copy already holds this lock."""
+    if sys.platform == "darwin":
+        import fcntl
+        safe = "".join(c if c.isalnum() else "_" for c in name)
+        lock_path = f"/tmp/{safe}.lock"
+        fp = open(lock_path, "w")
+        try:
+            fcntl.flock(fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            globals().setdefault("_lock_files", []).append(fp)
+            return False
+        except OSError:
+            fp.close()
+            return True
     if sys.platform != "win32":
         return False
     import ctypes
@@ -98,7 +110,8 @@ def main(argv=None):
 
 
 def _log_dir_hint() -> str:
-    return str(globals().get("_LOG_DIR") or "%APPDATA%\\Lyrify\\logs")
+    default = "~/Library/Application Support/Lyrify/logs" if sys.platform == "darwin" else "%APPDATA%\\Lyrify\\logs"
+    return str(globals().get("_LOG_DIR") or default)
 
 
 def _main(argv=None):
@@ -118,7 +131,11 @@ def _main(argv=None):
             "Open the download page now? (It's free, from Microsoft, and takes a minute.)",
             "Lyrify", system.MB_YESNO | system.MB_ICONWARN)
         if answer == system.IDYES:
-            os.startfile(system.WEBVIEW2_URL)
+            if sys.platform == "darwin":
+                import subprocess
+                subprocess.Popen(["open", system.WEBVIEW2_URL])
+            else:
+                os.startfile(system.WEBVIEW2_URL)
         log.error("WebView2 Runtime missing")
         return
 
@@ -131,7 +148,8 @@ def _main(argv=None):
     if _mutex(r"Local\LyrifySingleInstance"):
         # already running: bring up its settings instead of silently doing nothing
         if not system.signal_running_instance():
-            system.message_box("Lyrify is already running. Click its icon in the tray (by the clock).")
+            where = "menu bar" if sys.platform == "darwin" else "tray"
+            system.message_box(f"Lyrify is already running. Click its icon in the {where} (by the clock).")
         return
 
     # If start-with-Windows is on, keep it pointing at wherever the app lives now
@@ -170,8 +188,9 @@ def _main(argv=None):
         except Exception:
             log.exception("Could not start the tray icon")
             tray = None
-            system.message_box("Lyrify couldn't add its tray icon, so it'll run without one.\n\n"
-                               "Press Ctrl+Alt+O any time to open Settings (you can quit from there).",
+            shortcut = "the Lyrify menu bar" if sys.platform == "darwin" else "Ctrl+Alt+O"
+            system.message_box(f"Lyrify couldn't add its {system.PLATFORM_NAME} icon, so it'll run without one.\n\n"
+                               f"Open Settings from {shortcut} any time (you can quit from there).",
                                "Lyrify", system.MB_ICONWARN)
 
     if args.settings:

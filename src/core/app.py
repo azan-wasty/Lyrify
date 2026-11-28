@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional
 
 from src.core import autostart
 from src.core.bridge import UIBridge
@@ -21,6 +21,7 @@ from src.lyrics.artwork import ArtworkFinder
 import queue
 from src.lyrics.service import LyricsService
 from src.media.gsmtc_provider import GSMTCMediaProvider
+from src.media.macos_provider import MacOSMediaProvider
 from src.media.mock_provider import MockMediaProvider
 from src.models.lyrics import LyricLine, LyricsDocument, LyricWord
 from src.models.settings import AppSettings, DisplayMode, DisplayStyle
@@ -47,6 +48,9 @@ STYLE_LABELS = {
 }
 FONTS = ["Segoe UI Variable Display", "Segoe UI", "Bahnschrift", "Arial Black", "Impact",
          "Georgia", "Cascadia Code", "Trebuchet MS", "Verdana", "Comic Sans MS"]
+if sys.platform == "darwin":
+    FONTS = ["SF Pro Display", "SF Pro Text", "Helvetica Neue", "Avenir Next", "Futura", "Georgia",
+             "Menlo", "Monaco", "Optima", "Trebuchet MS", "Verdana"]
 
 
 class AppCoordinator:
@@ -63,7 +67,7 @@ class AppCoordinator:
         self.lyrics_service = LyricsService()
 
         self.mock_provider = MockMediaProvider()
-        self.gsmtc_provider = GSMTCMediaProvider()
+        self.gsmtc_provider = MacOSMediaProvider() if sys.platform == "darwin" else GSMTCMediaProvider()
         self._apply_player_prefs()
 
         self.current_track: Optional[TrackInfo] = None
@@ -74,6 +78,7 @@ class AppCoordinator:
         self.runtime = {"hidden": False, "on_battery": False, "song_offset_ms": 0,
                         "mood": "", "mood_reason": "", "mood_bpm": 0, "mood_source": "", "audio": "off",
                         "debug": bool(os.environ.get("Lyrify_DEBUG")), "art_hd": "",
+                        "platform": "macos" if sys.platform == "darwin" else "windows",
                         "system_reduce_motion": system.system_reduce_motion(), "screensaver": screensaver,
                         **EMPTY_RUNTIME}
         self.dnd = False
@@ -137,6 +142,7 @@ class AppCoordinator:
             "open_settings": self.open_settings_window,
             "song_mood": self.set_song_mood,
             "welcome": self.welcome_action,
+            "welcome_info": self.welcome_info,
         })
 
     def push(self):
@@ -210,13 +216,14 @@ class AppCoordinator:
         self._update_hidden()
 
     def _set_on_top(self, enable: bool):
-        """Always-on-top, set on the window's own thread.
-
-        pywebview's window.on_top sets the WinForms TopMost property from whichever thread
-        calls it (here, the page's button handler). That holds Python's lock while Windows
-        waits on the window thread, which itself waits on Python: the window froze for good
-        when switching from fullscreen to the floating window.
-        """
+        """Always-on-top, set on the window's own thread."""
+        if sys.platform == "darwin":
+            if self.window is not None:
+                try:
+                    self.window.on_top = bool(enable)
+                except Exception:
+                    log.exception("Setting always-on-top on macOS failed")
+            return
         form = getattr(self.window, "native", None) if self.window else None
         if form is None:
             return
@@ -232,18 +239,30 @@ class AppCoordinator:
         except Exception:
             log.exception("Setting always-on-top failed")
 
-    def _window_hwnd(self) -> int:
-        try:
-            return int(self.window.native.Handle.ToInt64())
-        except Exception:
-            from src.core.desktop import user32
-            return user32.FindWindowW(None, "Lyrify") or 0
+    def _window_hwnd(self):
+        return self._native_window(self.window) if self.window else None
+
+    @staticmethod
+    def _native_window(win):
+        """The OS window handle: an HWND on Windows, an NSWindow on macOS."""
+        native = getattr(win, "native", None)
+        if native is None:
+            return None
+        if sys.platform == "win32":
+            try:
+                return int(native.Handle.ToInt64())
+            except Exception:
+                from src.core.desktop import user32
+                return user32.FindWindowW(None, getattr(win, "title", "")) or 0
+        return native
 
     def _monitor_rect(self):
         return system.monitor_rect(self.settings.monitor)
 
     @staticmethod
     def _dpi_scale() -> float:
+        if sys.platform != "win32":
+            return 1.0            # macOS works in points, so pywebview's move/resize match the monitor list
         try:
             import ctypes
             return ctypes.windll.user32.GetDpiForSystem() / 96.0
@@ -458,6 +477,15 @@ class AppCoordinator:
             width=660, height=700, resizable=False, background_color="#0e0e11", on_top=True,
         )
 
+    def welcome_info(self) -> Dict[str, str]:
+        """Platform wording for the first-run window."""
+        return {
+            "platform": "macos" if sys.platform == "darwin" else "windows",
+            "platform_name": system.PLATFORM_NAME,
+            "tray_name": "menu bar" if sys.platform == "darwin" else "tray",
+            "hotkey_mods": system.HOTKEY_MODS_LABEL,
+        }
+
     def welcome_action(self, name: str):
         if name == "settings":
             self.open_settings_window()
@@ -523,24 +551,23 @@ class AppCoordinator:
                 continue
             title = f"Lyrify {i + 2}"
             win = webview.create_window(title, self._ui("index.html"), js_api=self.bridge, frameless=True,
-                                        x=rect[0], y=rect[1], width=800, height=600, background_color="#000000")
+                                        x=rect[0], y=rect[1], width=800, height=600, background_color="#000000",
+                                        transparent=(sys.platform == "darwin"))
             pin = DesktopPinner()
 
-            def _shown(w=win, p=pin, r=rect, t=title):
-                from src.core.desktop import user32
-                hwnd = 0
-                try:
-                    hwnd = int(w.native.Handle.ToInt64())
-                except Exception:
-                    hwnd = user32.FindWindowW(None, t) or 0
-                if not p.attach(hwnd, r):
+            def _shown(w=win, p=pin, r=rect):
+                if not p.attach(self._native_window(w), r):
                     log.warning("Could not pin lyrics to display at %s", r)
             win.events.shown += _shown
             self.extra_windows.append((win, pin))
 
     def open_logs(self):
-        if self.log_dir and sys.platform == "win32":
-            os.startfile(str(self.log_dir))
+        if self.log_dir:
+            if sys.platform == "win32":
+                os.startfile(str(self.log_dir))
+            elif sys.platform == "darwin":
+                import subprocess
+                subprocess.Popen(["open", str(self.log_dir)])
         return str(self.log_dir or "")
 
     def check_updates(self, notify: bool = False):
@@ -568,6 +595,14 @@ class AppCoordinator:
             "runtime": dict(self.runtime, dnd=self.dnd),
             "meta": {
                 "version": APP_VERSION,
+                "platform": "macos" if sys.platform == "darwin" else "windows",
+                "platform_name": system.PLATFORM_NAME,
+                "hotkey_mods": system.HOTKEY_MODS_LABEL,
+                "login_label": "Start at Login" if sys.platform == "darwin" else "Start with Windows",
+                "hotkeys_note": f"Work anywhere in {system.PLATFORM_NAME}.",
+                "tray_name": "menu bar" if sys.platform == "darwin" else "tray",
+                "players_note": ("Whatever Spotify or Music is playing" if sys.platform == "darwin"
+                                 else "Whatever Windows says is playing"),
                 "styles": [{"id": k, "label": v} for k, v in STYLE_LABELS.items()],
                 "monitors": [m["label"] for m in system.list_monitors()],
                 "players": self.known_players,
@@ -576,7 +611,7 @@ class AppCoordinator:
                 "song_mood": (self.config.get_song_mood(t.title, t.artist) if (self.config and t) else ""),
                 "audio_device": self.audio.device_name,
                 "beat": self._beat_snapshot(),
-                "hotkeys": [label for label, _m, _v in system.DEFAULT_HOTKEYS.values()],
+                "hotkeys": system.hotkey_labels(),
                 "hotkeys_failed": self.hotkeys.failed if self.hotkeys else [],
                 "log_dir": str(self.log_dir or ""),
                 "save_failed": bool(self.config and getattr(self.config, "save_failed", False)),
@@ -671,9 +706,20 @@ class AppCoordinator:
 
         def _get():
             url = self.artwork.lookup(track.title, track.artist)
-            if url and self.current_track and self.current_track.track_id == tid:
-                self.runtime["art_hd"] = url
-                self.push()
+            if not (url and self.current_track and self.current_track.track_id == tid):
+                return
+            self.runtime["art_hd"] = url
+            self.push()
+            # Windows hands us the cover with the media session; Spotify and Music on
+            # macOS don't, so fill the thumbnail from the same lookup for the palette
+            # and the album background.
+            if not self.current_track.thumbnail_base64:
+                data = self.artwork.fetch_base64(url)
+                if data and self.current_track and self.current_track.track_id == tid:
+                    self.current_track.thumbnail_base64 = data
+                    if self.settings.auto_theme:
+                        self.current_palette = self.palette_extractor.extract_from_base64(data)
+                    self._snapshot()
         threading.Thread(target=_get, daemon=True).start()
 
     def _retry_if_offline(self, now: float):
@@ -1040,8 +1086,10 @@ class AppCoordinator:
             frameless=True,
             easy_drag=not on_desktop,
             resizable=True,
-            # see-through only for the floating window; it costs smoothness elsewhere
-            transparent=(mode == DisplayMode.DESKTOP_OVERLAY),
+            # see-through only for the floating window; it costs smoothness elsewhere.
+            # macOS keeps it transparent everywhere so desktop mode can be switched on
+            # later without recreating the window (the page paints its own background).
+            transparent=(mode == DisplayMode.DESKTOP_OVERLAY or sys.platform == "darwin"),
             background_color="#000000",
             **size,
         )

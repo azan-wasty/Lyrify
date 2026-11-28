@@ -1,10 +1,13 @@
 """High-resolution album art for the fullscreen views.
 
-Windows only hands apps a small thumbnail of the cover (often 300 px), which looks
-soft when it fills a screen. Apple's public iTunes Search API (free, no key) returns
-the same cover at up to 1200 px. Only the song title and artist are sent; results
-are cached on disk so each song is looked up once.
+Windows hands apps a small thumbnail of the cover (often 300 px), which looks
+soft when it fills a screen, and macOS players hand us none at all through
+AppleScript. Apple's public iTunes Search API (free, no key) returns the same
+cover at up to 1200 px. Only the song title and artist are sent; results are
+cached on disk so each song is looked up once.
 """
+import base64
+import io
 import json
 import logging
 import re
@@ -63,3 +66,27 @@ class ArtworkFinder:
                 except Exception:
                     pass
         return url
+
+    @staticmethod
+    def fetch_base64(url: str, max_size: int = 640) -> str:
+        """Downloads a cover and returns it as a small base64 JPEG (for the palette and album background)."""
+        if not url:
+            return ""
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Lyrify/1.0"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                raw = resp.read()
+            try:
+                from PIL import Image
+                with Image.open(io.BytesIO(raw)) as img:
+                    img = img.convert("RGB")
+                    img.thumbnail((max_size, max_size))
+                    out = io.BytesIO()
+                    img.save(out, format="JPEG", quality=85)
+                raw = out.getvalue()
+            except Exception:
+                pass            # keep the original bytes if Pillow can't re-encode it
+            return base64.b64encode(raw).decode("ascii")
+        except Exception as e:
+            log.info("Cover download failed: %s", e.__class__.__name__)
+            return ""

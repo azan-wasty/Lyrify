@@ -1,11 +1,14 @@
-"""System tray integration for Lyrify using pystray."""
+"""System tray / menu bar integration for Lyrify using pystray."""
+import sys
 import threading
 from typing import Callable, Optional
 from PIL import Image, ImageDraw
 import pystray
 from pystray import MenuItem as item, Menu
-from src.core import autostart
+from src.core import autostart, system
 from src.models.settings import DisplayMode, DisplayStyle
+
+IS_MACOS = sys.platform == "darwin"
 
 
 def create_tray_image(width: int = 64, height: int = 64) -> Image.Image:
@@ -31,7 +34,7 @@ def create_tray_image(width: int = 64, height: int = 64) -> Image.Image:
 
 
 class TrayApp:
-    """Manages the Windows taskbar notification area icon and context menu."""
+    """Manages the notification-area icon (Windows) or menu bar item (macOS)."""
 
     def __init__(self, coordinator):
         self.coordinator = coordinator
@@ -72,6 +75,8 @@ class TrayApp:
     def build_menu(self) -> Menu:
         c = self.coordinator
         style_menu = Menu(*[self._style_item(st) for st in DisplayStyle])
+        labels = system.hotkey_labels()
+        login_label = "Start at Login" if IS_MACOS else "Start with Windows"
 
         mode_menu = Menu(
             item("On the Desktop (behind icons)", self._on_mode_selected(DisplayMode.DESKTOP_WALLPAPER),
@@ -84,8 +89,8 @@ class TrayApp:
 
         offset_menu = Menu(
             item(lambda i: f"This song: {c.runtime.get('song_offset_ms', 0):+d} ms", None, enabled=False),
-            item("Earlier 100 ms  (Ctrl+Alt+←)", lambda icon, it: c.adjust_song_offset(-100)),
-            item("Later 100 ms  (Ctrl+Alt+→)", lambda icon, it: c.adjust_song_offset(100)),
+            item(f"Earlier 100 ms  ({labels[3]})", lambda icon, it: c.adjust_song_offset(-100)),
+            item(f"Later 100 ms  ({labels[4]})", lambda icon, it: c.adjust_song_offset(100)),
             item("Earlier 500 ms", lambda icon, it: c.adjust_song_offset(-500)),
             item("Later 500 ms", lambda icon, it: c.adjust_song_offset(500)),
             item("Reset this song", lambda icon, it: c.reset_song_offset()),
@@ -104,14 +109,14 @@ class TrayApp:
             item("Next Track", lambda icon, it: c.next_track()),
             item("Previous Track", lambda icon, it: c.prev_track()),
             Menu.SEPARATOR,
-            item("Hide Lyrics  (Ctrl+Alt+L)", lambda icon, it: c.toggle_dnd(), checked=lambda i: c.dnd),
+            item(f"Hide Lyrics  ({labels[0]})", lambda icon, it: c.toggle_dnd(), checked=lambda i: c.dnd),
             item("Keep Display Awake", self._toggle("keep_awake"), checked=lambda i: c.settings.keep_awake),
-            item("Start with Windows", self._toggle_autostart, checked=lambda i: autostart.is_enabled()),
+            item(login_label, self._toggle_autostart, checked=lambda i: autostart.is_enabled()),
             item("Demo Songs", self._toggle_demo, checked=lambda i: c.settings.mock_mode),
             Menu.SEPARATOR,
             item("Open Logs Folder", lambda icon, it: c.open_logs()),
             item("Check for Updates", lambda icon, it: threading.Thread(target=c.check_updates, args=(True,), daemon=True).start()),
-            item(f"Quit Lyrify", self._on_quit),
+            item("Quit Lyrify", self._on_quit),
         )
 
     def set_status(self, text: str):
@@ -129,14 +134,23 @@ class TrayApp:
                 pass
 
     def start(self):
-        """Starts system tray icon in a dedicated daemon thread."""
+        """Adds the icon. macOS needs it on the app's own run loop, Windows on its own thread."""
         img = create_tray_image()
         self.icon = pystray.Icon("Lyrify", img, "Lyrify", menu=self.build_menu())
         self.coordinator.on_status = self.set_status
         self.coordinator.on_notify = self.notify
-        self._thread = threading.Thread(target=self.icon.run, daemon=True)
-        self._thread.start()
+        if IS_MACOS:
+            # pystray's Cocoa backend only creates the status item here; pywebview
+            # then runs NSApplication, which services it. Do not run a second loop.
+            self.icon.run_detached(setup=lambda _icon: None)
+            self.icon.visible = True
+        else:
+            self._thread = threading.Thread(target=self.icon.run, daemon=True)
+            self._thread.start()
 
     def stop(self):
         if self.icon:
-            self.icon.stop()
+            try:
+                self.icon.stop()
+            except Exception:
+                pass
