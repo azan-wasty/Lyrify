@@ -221,3 +221,19 @@ def test_coordinator_check_updates_uses_github(monkeypatch):
     assert payload["meta"]["update"]["latest"] == "9.9.9"
     # unpackaged (tests): install is offered as the GitHub page, not a silent installer
     assert result["can_install"] is False
+
+
+def test_helper_relaunches_installed_copy_after_installer(tmp_path):
+    """Regression: a portable Lyrify.exe (e.g. in Downloads) must not be relaunched as the old
+    version after the installer put the new one in its own folder."""
+    text = updates.write_helper(tmp_path, windows=True).read_text(encoding="utf-8")
+    assert "Get-InstalledExe" in text
+    assert "6E1E5B7A-3C2F-4B8E-9A41-5F2C8D7E0A13" in text
+    assert "$Launch = Get-InstalledExe $Target" in text
+    assert "Start-Process -FilePath $Launch" in text
+
+
+def test_package_version_matches_app_version():
+    import src
+    from src.version import APP_VERSION
+    assert src.__version__ == APP_VERSION

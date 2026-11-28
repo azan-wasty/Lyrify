@@ -314,7 +314,25 @@ HELPER_PS1 = r'''param(
   [Parameter(Mandatory=$true)][string]$ErrorFile
 )
 $ErrorActionPreference = "Stop"
+$LogFile = Join-Path (Split-Path -Parent $Payload) "apply-update.log"
+function Log([string]$msg) {
+  try { Add-Content -LiteralPath $LogFile -Value ("{0}  {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $msg) -Encoding utf8 } catch {}
+}
+function Get-InstalledExe([string]$Fallback) {
+  # The installer always writes to its own folder, which may not be where the running copy
+  # (e.g. a portable Lyrify.exe in Downloads) lives. Relaunch the copy that was just installed.
+  $dir = $null
+  try {
+    $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1E5B7A-3C2F-4B8E-9A41-5F2C8D7E0A13}_is1"
+    $dir = (Get-ItemProperty -LiteralPath $key -ErrorAction Stop).InstallLocation
+  } catch {}
+  if (-not $dir) { $dir = Join-Path $env:LOCALAPPDATA "Programs\Lyrify" }
+  $exe = Join-Path $dir "Lyrify.exe"
+  if (Test-Path -LiteralPath $exe) { return $exe }
+  return $Fallback
+}
 function Fail([string]$msg) {
+  Log "FAILED: $msg"
   Set-Content -LiteralPath $ErrorFile -Value $msg -Encoding utf8
   if (Test-Path -LiteralPath $Target) {
     Start-Process -FilePath $Target
@@ -322,12 +340,16 @@ function Fail([string]$msg) {
   exit 1
 }
 try {
+  Log "helper started: mode=$Mode payload=$Payload target=$Target pid=$PidToWait"
   $proc = Get-Process -Id $PidToWait -ErrorAction SilentlyContinue
   if ($proc) { Wait-Process -Id $PidToWait -Timeout 90 }
   Start-Sleep -Seconds 1
+  $Launch = $Target
   if ($Mode -eq "installer") {
     $p = Start-Process -FilePath $Payload -ArgumentList @("/VERYSILENT","/NORESTART","/SUPPRESSMSGBOXES","/CLOSEAPPLICATIONS") -Wait -PassThru
     if ($p.ExitCode -ne 0) { Fail "Installer exited with code $($p.ExitCode)." }
+    Log "installer exit code $($p.ExitCode)"
+    $Launch = Get-InstalledExe $Target
   } elseif ($Mode -eq "replace") {
     $copied = $false
     for ($n = 0; $n -lt 20; $n++) {
@@ -338,8 +360,9 @@ try {
   } else {
     Fail "Unknown update mode $Mode"
   }
-  if (Test-Path -LiteralPath $Target) {
-    Start-Process -FilePath $Target
+  Log "launching $Launch"
+  if (Test-Path -LiteralPath $Launch) {
+    Start-Process -FilePath $Launch
   }
   Remove-Item -LiteralPath $Payload -Force -ErrorAction SilentlyContinue
   if (Test-Path -LiteralPath $ErrorFile) { Remove-Item -LiteralPath $ErrorFile -Force -ErrorAction SilentlyContinue }
