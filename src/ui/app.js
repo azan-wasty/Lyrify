@@ -195,15 +195,16 @@
     const now = performance.now();
     const fresh = now - b.beat_age * 1000;
     const per = b.period * 1000;
-    if (beat.period && Math.abs(per - beat.period) < 15) {
-      // keep our clock unless it has drifted; snap the phase gently
-      const predicted = beat.last + Math.round((fresh - beat.last) / per) * per;
+    if (beat.period && Math.abs(per - beat.period) / beat.period < 0.12) {
+      // same tempo, re-estimated: glide the period and nudge the phase instead of restarting the pulse
+      beat.period += (per - beat.period) * 0.25;
+      const predicted = beat.last + Math.round((fresh - beat.last) / beat.period) * beat.period;
       const err = fresh - predicted;
       beat.last = predicted + err * 0.3;
     } else {
-      beat.last = fresh;
+      beat.last = fresh;                    // a new song or a half / double-time correction
+      beat.period = per;
     }
-    beat.period = per;
     beat.conf = b.confidence || 0;
     if (b.drop_age != null && b.drop_age < 0.6 && beat.lastDropSeen !== Math.round(now / 1000 - b.drop_age)) {
       beat.lastDropSeen = Math.round(now / 1000 - b.drop_age);
@@ -217,13 +218,19 @@
     body.classList.remove('drop'); void body.offsetWidth; body.classList.add('drop');
     clearTimeout(dropTimer); dropTimer = setTimeout(() => body.classList.remove('drop'), 520);
   }
-  let lastBeatVar = -1;
+  let lastBeatVar = -1, gainNow = -1, gainAt = 0;
   function beatFrame(now) {
     let v = 0;
     if (beat.period && cfg.auto_mood && cfg.auto_mood !== 'off' && beat.conf >= 0.2 && !reduceMotion()) {
       const since = ((now - beat.last) % beat.period + beat.period) % beat.period;
-      const gain = (BEAT_GAIN[activeMood() || 'BRIGHT'] ?? 0.8) * (cfg.beat_strength ?? 1);
-      v = Math.exp(-since / 110) * gain;              // sharp attack on the beat, ~0.1 s decay
+      const target = (BEAT_GAIN[activeMood() || 'BRIGHT'] ?? 0.8) * (cfg.beat_strength ?? 1);
+      // a mood change eases the pulse strength over about half a second instead of jumping
+      const dt = Math.min(250, Math.max(0, now - gainAt));
+      gainNow = gainNow < 0 ? target : gainNow + (target - gainNow) * (1 - Math.exp(-dt / 220));
+      gainAt = now;
+      v = Math.exp(-since / 110) * gainNow;           // sharp attack on the beat, ~0.1 s decay
+    } else {
+      gainNow = -1;
     }
     if (Math.abs(v - lastBeatVar) > 0.01 || (v === 0 && lastBeatVar !== 0)) {
       lastBeatVar = v;
@@ -246,6 +253,7 @@
   }
   let baseStyle = 'SHIP';
   let appliedFont = '', appliedUpper = false;
+  let pendingStyle = '', pendingLine = -1, lastLoc = null;
   function applySettings(s) {
     const prev = cfg;
     cfg = s;
@@ -281,7 +289,11 @@
     body.dataset.mood = mood ? mood.toLowerCase() : '';
     const moodStyle = mood && (s.shuffle || 'off') === 'off' && s.mood_styles ? moodStyleFor(mood) : '';
     if (moodStyle && STYLE_CLASS[moodStyle]) {
-      if (style !== moodStyle) setStyle(moodStyle, false);
+      if (style === moodStyle) pendingStyle = '';
+      else if (playing && lastLoc && lastLoc.kind === 'word' && s.mood_source !== 'you' && prev.mood !== s.mood) {
+        // the mood was just worked out mid-song: change style at the next line, not under the sung word
+        pendingStyle = moodStyle; pendingLine = lastLoc.li;
+      } else { pendingStyle = ''; setStyle(moodStyle, false); }
     } else if ((s.shuffle || 'off') === 'off' || s.display_style !== prev.display_style || s.shuffle !== prev.shuffle
       || (prev.mood && !mood)) {
       setStyle(baseStyle, false);
@@ -478,6 +490,7 @@
     if (!isPlaying || !playing || Math.abs(drift) > 0.6) {
       basePos = reported;
       if (Math.abs(drift) > 0.6) lastPos = 0; // allow a backwards seek
+      if (Math.abs(drift) > 2 && playing) snapUntil = now + 500;   // a real seek, not a stutter
     } else {
       basePos = predicted + drift * 0.12;
     }
@@ -540,7 +553,8 @@
     const lines = lyrics && lyrics.lines;
     const src = lyrics && lyrics.source;
     if (src === 'Loading') return { kind: 'status', text: 'Finding lyrics…' };
-    if (src === 'None') return performance.now() < statusUntil ? { kind: 'status', text: 'No lyrics found' } : { kind: 'none' };
+    if (src === 'Instrumental') return performance.now() < statusUntil ? { kind: 'status', text: 'Instrumental' } : { kind: 'none' };
+    if (src === 'None') return performance.now() < statusUntil ? { kind: 'status', text: 'No lyrics found \u2014 try another version in Settings' } : { kind: 'none' };
     if (src === 'Offline') return performance.now() < statusUntil ? { kind: 'status', text: 'Offline \u2014 lyrics will appear when you\u2019re back online' } : { kind: 'none' };
     if (!lines || !lines.length) return { kind: 'none' };
     if (lyrics && lyrics.is_synced === false && lyrics.has_word_sync === false && lines.every(l => !l.start_time)) {
@@ -550,10 +564,10 @@
     if (pos < lines[0].start_time) {
       return { kind: 'gap', next: lines[0], nextIdx: 0, until: lines[0].start_time - pos };
     }
-    let li = lines.length - 1;
-    for (let i = 0; i < lines.length; i++) {
-      const nextStart = i + 1 < lines.length ? lines[i + 1].start_time : Infinity;
-      if (pos >= lines[i].start_time && pos < nextStart) { li = i; break; }
+    let li = 0;                                   // the last line that has started
+    for (let lo = 0, hi = lines.length - 1; lo <= hi;) {
+      const mid = (lo + hi) >> 1;
+      if (lines[mid].start_time <= pos) { li = mid; lo = mid + 1; } else hi = mid - 1;
     }
     const line = lines[li];
     const words = line.words && line.words.length ? line.words : [{ text: line.text, start_time: line.start_time, end_time: line.end_time }];
@@ -1400,8 +1414,10 @@
     el.classList.toggle('italic', !!sl.italic);
   }
 
+  let snapUntil = 0;       // after a seek, words jump to their place instead of gliding from the old line
   let lastActiveKey = '';
   function render(slots) {
+    const snap = performance.now() < snapUntil;
     const keep = new Set(slots.map(s => s.key));
     const activeSlot = slots.find(s => s.role === 'active');
     const activeKey = activeSlot ? activeSlot.key : '';
@@ -1411,6 +1427,7 @@
     live.forEach((el, key) => {
       if (keep.has(key)) return;
       live.delete(key);
+      if (snap) { moving.delete(el); el.remove(); return; }
       el.classList.add('leaving');
       const ms = animateTo(el, Object.assign(cssToNums(leaveState(el)), { o: 0 }), true);
       setTimeout(() => el.remove(), (ms || 0) + 40);
@@ -1426,18 +1443,23 @@
         el = makeWord(sl);
         el.dataset.kind = kind;
         // start from the style's entry state (below / scaled / faded...), then glide in
-        place(el, Object.assign({}, sl, enterState(sl), { role: sl.role === 'active' ? 'ghost' : sl.role }), true);
-        el.classList.toggle('ghost', sl.role === 'active' || sl.role === 'ghost');
+        place(el, snap ? sl : Object.assign({}, sl, enterState(sl), { role: sl.role === 'active' ? 'ghost' : sl.role }), true);
+        if (!snap) el.classList.toggle('ghost', sl.role === 'active' || sl.role === 'ghost');
         stack.appendChild(el);
         void el.offsetWidth;          // so the slab / colour change below still fades in
         live.set(sl.key, el);
       }
-      place(el, sl);
+      place(el, sl, snap);
     });
   }
 
   function update(pos) {
     const loc = locate(pos);
+    lastLoc = loc;
+    if (pendingStyle && (loc.kind !== 'word' || loc.li !== pendingLine)) {
+      const next = pendingStyle; pendingStyle = '';
+      if (STYLE_CLASS[next] && next !== style) setStyle(next, false);
+    }
     chorusSwitch(loc);
     if (cfg.shuffle === 'line' && loc.kind === 'word' && loc.li !== lastShuffleLine) {
       if (lastShuffleLine !== -1) pickShuffle();

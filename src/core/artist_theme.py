@@ -992,6 +992,30 @@ def get_artist_theme(artist: str, album: str = "") -> dict | None:
     return None
 
 
+def theme_by_style(style: str, album: str = "") -> dict | None:
+    """The theme with this style id (what a manual pick stores), era applied for *album*."""
+    for theme in _ARTIST_THEMES:
+        if theme.get("style") == style:
+            return _apply_era(theme, album)
+    return None
+
+
+def theme_options() -> list[dict]:
+    """Every theme as {id, label, hl}, sorted by name, for the manual picker."""
+    return sorted(({"id": t["style"], "label": t["label"], "hl": t["hl"]} for t in _ARTIST_THEMES),
+                  key=lambda t: t["label"].lower())
+
+
+def suggest_themes(mood: str, exclude: str = "", limit: int = 5) -> list[dict]:
+    """Themes whose mood matches *mood*: starting points for an artist that has none of its own."""
+    mood = (mood or "").upper()
+    if not mood:
+        return []
+    picks = [t for t in _ARTIST_THEMES if t.get("mood") == mood and t["style"] != exclude]
+    step = max(1, len(picks) // limit)          # spread across the list, not just its first entries
+    return [{"id": t["style"], "label": t["label"], "hl": t["hl"]} for t in picks[::step][:limit]]
+
+
 def theme_to_runtime(theme: dict) -> dict:
     """Convert a theme dict to the runtime keys the bridge / UI understand."""
     return {

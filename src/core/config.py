@@ -116,10 +116,12 @@ class ConfigStore:
         self.settings_path = self.dir / "settings.json"
         self.offsets_path = self.dir / "song_offsets.json"
         self.moods_path = self.dir / "song_moods.json"
+        self.themes_path = self.dir / "artist_themes.json"
         self._lock = threading.Lock()
         self._timer: Optional[threading.Timer] = None
         self.song_offsets: Dict[str, int] = self._read(self.offsets_path, {})
         self.song_moods: Dict[str, str] = self._read(self.moods_path, {})
+        self.artist_themes: Dict[str, str] = self._read(self.themes_path, {})
 
     @staticmethod
     def _read(path: Path, default):
@@ -198,6 +200,27 @@ class ConfigStore:
         with self._lock:
             self._write(self.moods_path, self.song_moods)
         return mood
+
+    # ---- per-artist look picked by hand ("none" = plain look, absent = automatic) ----
+    @staticmethod
+    def artist_key(artist: str) -> str:
+        from src.core.artist_theme import primary_artist
+        return primary_artist(artist)
+
+    def get_artist_theme(self, artist: str) -> str:
+        return self.artist_themes.get(self.artist_key(artist), "")
+
+    def set_artist_theme(self, artist: str, style: str) -> str:
+        key = self.artist_key(artist)
+        if not key:
+            return ""
+        if style:
+            self.artist_themes[key] = style
+        else:
+            self.artist_themes.pop(key, None)
+        with self._lock:
+            self._write(self.themes_path, self.artist_themes)
+        return style
 
     def set_song_offset(self, title: str, artist: str, ms: int) -> int:
         ms = max(-5000, min(5000, int(ms)))

@@ -6,408 +6,296 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lyrify Settings</title>
   <style>
+    /* Lyrify settings. Graphite ramp, one accent (--hl, follows the highlight colour),
+       three text roles, 4px spacing. The lit-word bar under the active tab is the one signature. */
     :root {
       color-scheme: dark;
       --hl: #1DB954;
-      --hl2: #1ed760;
-      --bg: #121212;
-      --side: #000000;
-      --card: #181818;
-      --line: #282828;
-      --text: #ffffff;
-      --dim: #b3b3b3;
-      --faint: #737373;
-      --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-      --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+      --on-hl: #0b0b0c;
+      --deep: #0f0f10;
+      --bg: #141415;
+      --card: #19191b;
+      --raised: #232325;
+      --raised-2: #2c2c2f;
+      --line: rgba(237, 237, 237, .08);
+      --line-2: rgba(237, 237, 237, .14);
+      --text: #ededed;
+      --dim: #a1a1a6;
+      --faint: #85858b;
+      --warn: #e0a458;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --ui: "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", system-ui, sans-serif;
+      --display: "Segoe UI Variable Display", "Segoe UI", "SF Pro Display", system-ui, sans-serif;
+      --mono: "Cascadia Mono", "SF Mono", ui-monospace, Consolas, monospace;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    html,
-    body {
+    html, body {
       height: 100%;
       background: var(--bg);
       color: var(--text);
-      font: 14px/1.45 var(--ui);
+      font: 400 14px/20px var(--ui);
     }
 
-    body {
-      display: grid;
-      grid-template-rows: auto 1fr;
-    }
+    body { display: grid; grid-template-rows: auto 1fr; }
 
-    button,
-    input,
-    select,
-    textarea {
-      font: inherit;
-      color: inherit;
-    }
+    button, input, select, textarea { font: inherit; color: inherit; }
 
+    /* navigation */
     nav {
-      background: #000000;
+      background: var(--deep);
       border-bottom: 1px solid var(--line);
-      padding: 14px 24px;
+      padding: 12px 24px;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       flex-wrap: wrap;
     }
 
     .brand {
-      font: 800 18px var(--display);
-      letter-spacing: -.02em;
-      margin-right: 12px;
+      font: 600 16px/1 var(--display);
+      margin-right: 16px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     .brand i {
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
+      width: 8px;
+      height: 16px;
+      border-radius: 2px;
       background: var(--hl);
       display: inline-block;
     }
 
     nav button {
+      position: relative;
       border: 0;
       background: none;
-      padding: 7px 14px;
-      border-radius: 999px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
       color: var(--dim);
       cursor: pointer;
-      font-size: 13px;
-      transition: background .15s, color .15s;
+      font-size: 14px;
+      font-weight: 500;
+      transition: background-color 150ms var(--ease), color 150ms var(--ease);
     }
 
-    nav button:hover {
-      background: #282828;
-      color: var(--text);
-    }
+    nav button:hover { background: var(--raised); color: var(--text); }
 
-    nav button.on {
+    nav button.on { background: var(--raised); color: var(--text); }
+
+    nav button.on::after {
+      content: "";
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 2px;
+      height: 2px;
+      border-radius: 1px;
       background: var(--hl);
-      color: #000000;
-      font-weight: 700;
     }
 
-    nav .spacer {
-      flex: 1;
-    }
+    nav .spacer { flex: 1; }
 
-    .ver {
-      color: var(--faint);
-      font-size: 12px;
-    }
+    .ver { color: var(--faint); font: 400 12px/16px var(--mono); }
 
-    main {
-      overflow: auto;
-      padding: 28px 34px 90px;
-      background: var(--bg);
-    }
+    /* page */
+    main { overflow: auto; padding: 32px 32px 96px; background: var(--bg); }
 
-    section {
-      display: none;
-      max-width: 820px;
-      margin: 0 auto;
-    }
+    section { display: none; max-width: 820px; margin: 0 auto; }
+    section.on { display: block; animation: rise 300ms var(--ease) both; }
 
-    section.on {
-      display: block;
-    }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-    h1 {
-      font: 800 24px var(--display);
-      letter-spacing: -.02em;
-      margin-bottom: 4px;
-    }
+    h1 { font: 500 28px/32px var(--display); margin-bottom: 4px; }
 
-    .lead {
-      color: var(--dim);
-      margin-bottom: 22px;
-    }
+    .lead { color: var(--dim); margin-bottom: 24px; }
 
-    h2 {
-      font-size: 11.5px;
-      font-weight: 700;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      color: var(--faint);
-      margin: 26px 0 10px;
-    }
+    h2 { font-size: 13px; line-height: 16px; font-weight: 500; color: var(--dim); margin: 24px 0 8px; }
 
     .row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 13px 0;
+      padding: 12px 0;
       border-bottom: 1px solid var(--line);
     }
 
-    .row:last-child {
-      border-bottom: 0;
-    }
-
-    .row .lbl {
-      min-width: 0;
-    }
-
-    .row .lbl b {
-      display: block;
-      font-weight: 600;
-    }
-
-    .row .lbl span {
-      color: var(--dim);
-      font-size: 12.5px;
-    }
+    .row:last-child { border-bottom: 0; }
+    .row .lbl { min-width: 0; }
+    .row .lbl b { display: block; font-weight: 500; }
+    .row .lbl span { color: var(--dim); font-size: 13px; line-height: 20px; }
 
     .card {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 4px 18px;
+      border-radius: 12px;
+      padding: 4px 16px;
     }
 
     /* switch */
-    .sw {
-      position: relative;
-      width: 42px;
-      height: 24px;
-      flex: none;
-    }
-
-    .sw input {
-      opacity: 0;
-      width: 100%;
-      height: 100%;
-      position: absolute;
-      cursor: pointer;
-      margin: 0;
-    }
+    .sw { position: relative; width: 40px; height: 24px; flex: none; }
+    .sw input { opacity: 0; width: 100%; height: 100%; position: absolute; cursor: pointer; margin: 0; }
 
     .sw i {
       position: absolute;
       inset: 0;
-      border-radius: 999px;
-      background: #3e3e3e;
-      transition: background .15s;
+      border-radius: 12px;
+      background: var(--raised-2);
+      box-shadow: inset 0 0 0 1px var(--line-2);
+      transition: background-color 150ms var(--ease);
       pointer-events: none;
     }
 
     .sw i::after {
       content: "";
       position: absolute;
-      left: 3px;
-      top: 3px;
-      width: 18px;
-      height: 18px;
+      left: 4px;
+      top: 4px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
-      background: #fff;
-      transition: transform .18s;
+      background: var(--text);
+      transition: transform 150ms var(--ease), background-color 150ms var(--ease);
     }
 
-    .sw input:checked+i {
-      background: var(--hl);
-    }
+    .sw input:checked + i { background: var(--hl); box-shadow: none; }
+    .sw input:checked + i::after { transform: translateX(16px); background: var(--on-hl); }
 
-    .sw input:checked+i::after {
-      transform: translateX(18px);
-    }
-
-    .sw input:focus-visible+i {
-      outline: 2px solid #fff;
-      outline-offset: 2px;
-    }
-
-    select,
-    input[type=text],
-    textarea {
-      background: #242424;
-      border: 1px solid #333;
+    /* fields */
+    select, input[type=text], textarea {
+      background: var(--raised);
+      border: 1px solid var(--line-2);
       border-radius: 8px;
-      padding: 8px 11px;
-      min-width: 190px;
+      padding: 0 12px;
+      height: 32px;
+      min-width: 192px;
+      transition: border-color 150ms var(--ease);
     }
 
-    select:focus,
-    input[type=text]:focus,
-    textarea:focus {
-      outline: 2px solid var(--hl);
-      outline-offset: -1px;
-    }
+    select:hover, input[type=text]:hover, textarea:hover { border-color: rgba(237, 237, 237, .24); }
 
-    /* the open list is drawn by Windows: give it the dark colours explicitly */
-    option,
-    optgroup {
-      background-color: #181818;
-      color: #ffffff;
-    }
+    select:focus, input[type=text]:focus, textarea:focus { outline: 2px solid var(--hl); outline-offset: -1px; }
 
-    option:checked {
-      background-color: #282828;
-    }
+    /* the open list is drawn by the OS: give it the dark colours explicitly */
+    option, optgroup { background-color: var(--card); color: var(--text); }
+    option:checked { background-color: var(--raised); }
 
-    input[type=range] {
-      accent-color: var(--hl);
-      width: 190px;
-    }
+    input[type=range] { accent-color: var(--hl); width: 192px; }
 
     input[type=color] {
       width: 40px;
-      height: 30px;
-      border: 1px solid var(--line);
+      height: 32px;
+      border: 1px solid var(--line-2);
       border-radius: 8px;
       background: none;
-      padding: 2px;
+      padding: 4px;
       cursor: pointer;
     }
 
     .val {
       color: var(--dim);
+      font: 400 13px/20px var(--mono);
       font-variant-numeric: tabular-nums;
-      min-width: 52px;
+      min-width: 56px;
       text-align: right;
       display: inline-block;
     }
 
+    /* buttons */
     .btn {
-      border: 0;
-      border-radius: 999px;
-      padding: 8px 16px;
-      background: #282828;
-      color: #fff;
+      border: 1px solid var(--line-2);
+      border-radius: 8px;
+      height: 32px;
+      padding: 0 16px;
+      background: var(--raised);
+      color: var(--text);
       cursor: pointer;
-      font-weight: 600;
+      font-weight: 500;
       white-space: nowrap;
-      transition: background .15s;
+      display: inline-flex;
+      align-items: center;
+      transition: background-color 150ms var(--ease), transform 150ms var(--ease);
     }
 
-    .btn:hover {
-      background: #3e3e3e;
-    }
+    .btn:hover { background: var(--raised-2); }
+    .btn:active { transform: scale(.98); }
 
     .btn.primary {
       background: var(--hl);
-      color: #000000;
-      font-weight: 700;
+      border-color: transparent;
+      color: var(--on-hl);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
     }
 
-    .btn.primary:hover {
-      background: var(--hl2);
-    }
+    .btn.primary:hover { filter: brightness(1.08); }
+    .btn:disabled { opacity: .4; cursor: default; }
+    .btn:disabled:active { transform: none; }
 
-    .btn:disabled {
-      opacity: .4;
-      cursor: default;
-    }
-
-    .bar {
-      height: 6px;
-      background: #282828;
-      border-radius: 99px;
-      overflow: hidden;
-      margin-top: 8px;
-      width: min(100%, 240px);
-    }
-
-    .bar i {
-      display: block;
-      height: 100%;
-      width: 0;
-      background: var(--hl);
-      transition: width .2s;
-    }
+    .bar { height: 4px; background: var(--raised); border-radius: 2px; overflow: hidden; margin-top: 8px; width: min(100%, 240px); }
+    .bar i { display: block; height: 100%; width: 0; background: var(--hl); transition: width 200ms var(--ease); }
 
     /* style cards */
-    .styles {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-      gap: 8px;
-    }
+    .styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
 
     .style {
       border: 1px solid var(--line);
       background: var(--card);
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 12px;
       cursor: pointer;
       text-align: left;
       display: flex;
       flex-direction: column;
       gap: 8px;
+      transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
     }
 
-    .style:hover {
-      border-color: rgba(255, 255, 255, .2);
-    }
-
-    .style.on {
-      border-color: var(--hl);
-      box-shadow: 0 0 0 1px var(--hl) inset;
-    }
+    .style:hover { border-color: var(--line-2); background: var(--raised); }
+    .style.on { border-color: var(--hl); box-shadow: 0 0 0 1px var(--hl) inset; }
 
     .style .demo {
-      height: 34px;
+      height: 36px;
       display: grid;
       place-items: center;
-      font: 800 17px var(--display);
-      letter-spacing: -.03em;
+      font: 600 16px/1 var(--display);
     }
 
     .style .demo em {
       font-style: normal;
       background: var(--hl);
-      color: #fff;
-      padding: 0 .15em;
+      color: var(--on-hl);
+      padding: 0 4px;
       clip-path: polygon(0 9%, 100% 0, 99% 100%, 1% 93%);
     }
 
-    .style label {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--dim);
-      font-size: 12px;
-    }
-
-    .style input[type=checkbox] {
-      accent-color: var(--hl);
-    }
-
-    .pool-off .style label {
-      display: none;
-    }
+    .style label { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; line-height: 16px; }
+    .style input[type=checkbox] { accent-color: var(--hl); }
+    .pool-off .style label { display: none; }
 
     /* position picker */
-    .pos {
-      display: grid;
-      grid-template-columns: repeat(3, 34px);
-      gap: 6px;
-    }
+    .pos { display: grid; grid-template-columns: repeat(3, 32px); gap: 8px; }
 
     .pos button {
-      width: 34px;
+      width: 32px;
       height: 24px;
       border-radius: 6px;
-      border: 1px solid var(--line);
-      background: #222228;
+      border: 1px solid var(--line-2);
+      background: var(--raised);
       cursor: pointer;
       position: relative;
+      transition: border-color 150ms var(--ease);
     }
 
     .pos button::after {
       content: "";
       position: absolute;
-      width: 10px;
-      height: 5px;
+      width: 8px;
+      height: 4px;
       background: var(--faint);
       border-radius: 2px;
       left: 50%;
@@ -415,240 +303,132 @@
       transform: translate(-50%, -50%);
     }
 
-    .pos button.on {
-      border-color: var(--hl);
-    }
+    .pos button.on { border-color: var(--hl); }
+    .pos button.on::after { background: var(--hl); }
+    .pos button.blank { visibility: hidden; }
 
-    .pos button.on::after {
-      background: var(--hl);
-    }
-
-    .pos button.blank {
-      visibility: hidden;
-    }
-
-    .seg {
-      display: inline-flex;
-      background: #222228;
-      border-radius: 9px;
-      padding: 3px;
-      gap: 2px;
-    }
+    /* segmented control: the chosen option is a surface step */
+    .seg { display: inline-flex; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 4px; gap: 4px; }
 
     .seg button {
       border: 0;
       background: none;
-      padding: 6px 12px;
-      border-radius: 7px;
+      height: 24px;
+      padding: 0 12px;
+      border-radius: 6px;
       cursor: pointer;
       color: var(--dim);
+      font-weight: 500;
+      font-size: 13px;
+      transition: background-color 150ms var(--ease), color 150ms var(--ease);
     }
 
-    .seg button.on {
-      background: var(--hl);
-      color: #fff;
-    }
+    .seg button:hover { color: var(--text); }
+    .seg button.on { background: var(--raised-2); color: var(--text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
 
-    .song {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-
-    .song .t {
-      font: 700 17px var(--display);
-    }
-
-    .song .a {
-      color: var(--dim);
-    }
+    .song { display: flex; align-items: center; gap: 16px; }
+    .song .t { font: 500 16px/24px var(--display); }
+    .song .a { color: var(--dim); }
 
     .badge {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: .05em;
-      text-transform: uppercase;
+      font: 400 12px/16px var(--mono);
       padding: 4px 8px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, .08);
+      border-radius: 6px;
+      background: var(--raised);
       color: var(--dim);
+      white-space: nowrap;
     }
 
-    .badge.good {
-      background: color-mix(in oklab, var(--hl) 22%, transparent);
-      color: var(--hl);
-    }
+    .badge.good { color: var(--text); }
+    .badge.good::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--hl); margin-right: 8px; vertical-align: 1px; }
 
-    .results {
-      margin-top: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 260px;
-      overflow: auto;
-    }
+    .results { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 264px; overflow: auto; }
 
     .result {
       display: flex;
       align-items: center;
       gap: 12px;
-      background: var(--card);
+      background: var(--raised);
       border: 1px solid var(--line);
       border-radius: 10px;
-      padding: 9px 12px;
+      padding: 8px 12px;
     }
 
-    .result .m {
-      flex: 1;
-      min-width: 0;
-    }
+    .result .m { flex: 1; min-width: 0; }
+    .result .m b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .result .m span { color: var(--dim); font-size: 12px; line-height: 16px; }
 
-    .result .m b {
-      display: block;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+    textarea { width: 100%; min-height: 112px; height: auto; padding: 8px 12px; resize: vertical; margin-top: 8px; }
 
-    .result .m span {
-      color: var(--dim);
-      font-size: 12px;
-    }
+    .note { color: var(--dim); font-size: 13px; line-height: 20px; margin-top: 8px; }
 
-    textarea {
-      width: 100%;
-      min-height: 110px;
-      resize: vertical;
-      margin-top: 8px;
-    }
-
-    .note {
-      color: var(--dim);
-      font-size: 12.5px;
-      margin-top: 8px;
-    }
-
-    .keys {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 6px 14px;
-    }
+    .keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; }
 
     kbd {
-      font: 600 12px var(--ui);
-      padding: 2px 7px;
-      border-radius: 5px;
-      background: rgba(255, 255, 255, .1);
-      border-bottom: 1px solid rgba(255, 255, 255, .2);
+      font: 500 12px/16px var(--mono);
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--raised-2);
+      border: 1px solid var(--line-2);
+      border-bottom-width: 2px;
       white-space: nowrap;
     }
 
-    .warn {
-      color: #ffb86b;
-    }
+    .warn { color: var(--warn); }
 
-    .chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 8px;
-    }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
     .chip {
-      border: 1px solid var(--line);
-      background: #222228;
-      border-radius: 999px;
-      padding: 5px 11px;
+      border: 1px solid var(--line-2);
+      background: var(--raised);
+      border-radius: 8px;
+      height: 28px;
+      padding: 0 12px;
       cursor: pointer;
       color: var(--dim);
-      font-size: 12.5px;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background-color 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease);
     }
 
-    .chip.on {
-      background: color-mix(in oklab, var(--hl) 25%, transparent);
-      border-color: var(--hl);
-      color: var(--text);
-    }
+    .chip:hover { color: var(--text); background: var(--raised-2); }
+    .chip.on { background: var(--raised-2); border-color: var(--hl); color: var(--text); }
+    .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--faint)); flex: none; }
 
-    .beatbar {
-      height: 4px;
-      border-radius: 2px;
-      background: rgba(255, 255, 255, .07);
-      margin-top: 12px;
-      overflow: hidden;
-    }
-
-    .beatbar i {
-      display: block;
-      height: 100%;
-      width: 100%;
-      background: var(--hl);
-      transform-origin: left;
-      transform: scaleX(0);
-    }
+    .beatbar { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 12px; overflow: hidden; }
+    .beatbar i { display: block; height: 100%; width: 100%; background: var(--hl); transform-origin: left; transform: scaleX(0); }
 
     footer {
       position: fixed;
-      left: 190px;
+      left: 0;
       right: 0;
       bottom: 0;
       display: flex;
-      gap: 10px;
+      gap: 12px;
       align-items: center;
       justify-content: flex-end;
-      padding: 12px 22px;
-      background: color-mix(in oklab, var(--bg) 92%, transparent);
+      padding: 12px 24px;
+      background: var(--deep);
       border-top: 1px solid var(--line);
-      backdrop-filter: blur(8px);
     }
 
-    .saved {
-      color: var(--dim);
-      font-size: 12.5px;
-      opacity: 0;
-      transition: opacity .3s;
-    }
+    .saved { color: var(--dim); font-size: 13px; opacity: 0; transition: opacity 300ms var(--ease); }
+    .saved.show { opacity: 1; }
+    .saved.err { color: var(--warn); }
 
-    .saved.show {
-      opacity: 1;
-    }
+    .disabled { opacity: .45; pointer-events: none; }
 
-    .saved.err {
-      color: #ffb86b;
-    }
+    :is(button, select, input, textarea, .style, label.btn):focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+    .sw input:focus-visible + i { outline: 2px solid var(--hl); outline-offset: 2px; }
+    nav button:focus-visible { outline-offset: -2px; }
 
-    .disabled {
-      opacity: .45;
-      pointer-events: none;
-    }
+    .skip { position: absolute; left: -999px; }
+    .skip:focus { left: 24px; top: 8px; z-index: 9; background: var(--hl); color: var(--on-hl); padding: 4px 12px; border-radius: 8px; }
 
-    :is(button, select, input, textarea, .style, label.btn):focus-visible {
-      outline: 2px solid var(--hl);
-      outline-offset: 2px;
-    }
-
-    .sw input:focus-visible+i {
-      outline: 2px solid var(--hl);
-      outline-offset: 2px;
-    }
-
-    nav button:focus-visible {
-      outline-offset: -2px;
-    }
-
-    .skip {
-      position: absolute;
-      left: -999px;
-    }
-
-    .skip:focus {
-      left: 200px;
-      top: 8px;
-      z-index: 9;
-      background: var(--hl);
-      color: #fff;
-      padding: 6px 10px;
-      border-radius: 8px;
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; }
     }
   </style>
 </head>
@@ -672,13 +452,13 @@
     <!-- DISPLAY -->
     <section id="display" class="on">
       <h1>Display</h1>
-      <p class="lead">How and where the lyrics appear.</p>
+      <p class="lead">How and where the lyrics appear</p>
 
       <h2>Style</h2>
       <div class="styles" id="styles"></div>
       <div class="card" style="margin-top:10px">
         <div class="row">
-          <div class="lbl"><b>Shuffle styles</b><span>Pick a random style from the ticked ones.</span></div>
+          <div class="lbl"><b>Shuffle styles</b><span>Pick a random style from the ticked ones</span></div>
           <div class="seg" data-setting="shuffle">
             <button data-v="off">Off</button><button data-v="song">Each song</button><button data-v="line">Each
               line</button>
@@ -689,7 +469,7 @@
       <h2>Placement</h2>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Mode</b><span>On the desktop sits behind your icons.</span></div>
+          <div class="lbl"><b>Mode</b><span>On the desktop sits behind your icons</span></div>
           <select data-setting="display_mode">
             <option value="DESKTOP_WALLPAPER">On the desktop</option>
             <option value="FULLSCREEN_AMBIENT">Fullscreen</option>
@@ -701,7 +481,7 @@
           <select data-setting="monitor" data-number id="monitors"></select>
         </div>
         <div class="row">
-          <div class="lbl"><b>Position</b><span>Where the sung word sits.</span></div>
+          <div class="lbl"><b>Position</b><span>Where the sung word sits</span></div>
           <div class="pos" id="pos">
             <button data-p="top-left" title="Top left"></button><button data-p="top" title="Top"></button><button
               data-p="top-right" title="Top right"></button>
@@ -712,7 +492,7 @@
           </div>
         </div>
         <div class="row">
-          <div class="lbl"><b>Custom position</b><span>Fine-tune across and down the screen.</span></div>
+          <div class="lbl"><b>Custom position</b><span>Fine-tune across and down the screen</span></div>
           <div>
             <div><input type="range" min="0.1" max="0.9" step="0.01" data-setting="custom_x" data-number
                 data-custom-pos> <span class="val" data-show="custom_x" data-fmt="pct"></span></div>
@@ -726,7 +506,7 @@
               class="val" data-show="font_scale" data-fmt="x"></span></div>
         </div>
         <div class="row">
-          <div class="lbl"><b>Maximum width</b><span>How wide a long word may get.</span></div>
+          <div class="lbl"><b>Maximum width</b><span>How wide a long word may get</span></div>
           <div><input type="range" min="30" max="95" step="1" data-setting="max_width_pct" data-number> <span
               class="val" data-show="max_width_pct" data-fmt="%"></span></div>
         </div>
@@ -740,28 +520,36 @@
     <!-- LOOK -->
     <section id="look">
       <h1>Look</h1>
-      <p class="lead">Colours, type and the background.</p>
+      <p class="lead">Colours, type and the background</p>
       <h2>Colour</h2>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Auto Sync</b><span>Take the colours from the album art.</span></div>
+          <div class="lbl"><b>Auto Sync</b><span>Take the colours from the album art</span></div>
           <label class="sw"><input type="checkbox" data-setting="auto_theme"><i></i></label>
         </div>
         <div class="row">
           <div class="lbl"><b>Artist themes</b><span>Known artists get their own colours, font and effects while their
-              songs play.</span></div>
+              songs play</span></div>
           <label class="sw"><input type="checkbox" data-setting="artist_themes"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Look for this artist</b><span id="themeNote">Pick one yourself. It shows on the desktop right away and is remembered for this artist</span></div>
+          <select id="artistTheme" aria-label="Look for this artist"></select>
+        </div>
+        <div class="row" id="themeSuggest" style="display:none;align-items:flex-start;flex-direction:column;gap:0">
+          <div class="lbl"><b>Suggested for this song</b><span>Themes with the same mood</span></div>
+          <div class="chips" id="themeChips"></div>
         </div>
         <div class="row" data-manual>
           <div class="lbl"><b>Lyric text</b></div><input type="color" data-setting="lyric_color"
             aria-label="Lyric text colour">
         </div>
         <div class="row" data-manual>
-          <div class="lbl"><b>Highlight</b><span>The slab behind the sung word.</span></div><input type="color"
+          <div class="lbl"><b>Highlight</b><span>The slab behind the sung word</span></div><input type="color"
             data-setting="highlight_color" aria-label="Highlight colour">
         </div>
         <div class="row" data-manual>
-          <div class="lbl"><b>Secondary text</b><span>Upcoming words.</span></div><input type="color"
+          <div class="lbl"><b>Secondary text</b><span>Upcoming words</span></div><input type="color"
             data-setting="secondary_color" aria-label="Secondary text colour">
         </div>
       </div>
@@ -783,7 +571,7 @@
       <h2>Desktop background</h2>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Dim the wallpaper</b><span>While lyrics are showing.</span></div>
+          <div class="lbl"><b>Dim the wallpaper</b><span>While lyrics are showing</span></div>
           <div><input type="range" min="0" max="0.8" step="0.05" data-setting="wall_dim" data-number> <span class="val"
               data-show="wall_dim" data-fmt="pct"></span></div>
         </div>
@@ -793,7 +581,7 @@
         </div>
         <div class="row">
           <div class="lbl"><b>Album art background</b><span>Blurred cover art behind the words while a song
-              plays.</span></div><label class="sw"><input type="checkbox"
+              plays</span></div><label class="sw"><input type="checkbox"
               data-setting="album_background"><i></i></label>
         </div>
         <div class="row">
@@ -804,7 +592,7 @@
         </div>
         <div class="row">
           <div class="lbl"><b>Sharp album covers</b><span>Looks up a large version of the cover (song title and artist
-              are sent to Apple's iTunes search).</span></div>
+              are sent to Apple's iTunes search)</span></div>
           <label class="sw"><input type="checkbox" data-setting="hd_artwork"><i></i></label>
         </div>
         <div class="row">
@@ -818,15 +606,15 @@
     <!-- MOTION -->
     <section id="motion">
       <h1>Motion</h1>
-      <p class="lead">How lively the animation is.</p>
+      <p class="lead">How lively the animation is</p>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Motion</b><span>Calm to lively.</span></div>
+          <div class="lbl"><b>Motion</b><span>Calm to lively</span></div>
           <div><input type="range" min="0.3" max="1.5" step="0.05" data-setting="motion" data-number> <span class="val"
               data-show="motion" data-fmt="x"></span></div>
         </div>
         <div class="row">
-          <div class="lbl"><b>Reduce motion</b><span>Simple fades instead of movement.</span></div>
+          <div class="lbl"><b>Reduce motion</b><span>Simple fades instead of movement</span></div>
           <div class="seg" data-setting="reduce_motion"><button data-v="system">Follow system</button><button
               data-v="on">On</button><button data-v="off">Off</button></div>
         </div>
@@ -843,7 +631,7 @@
               data-v="subtle">Subtle</button><button data-v="lively">Lively</button></div>
         </div>
         <div class="row">
-          <div class="lbl"><b>Battery saver</b><span>Turn off the lens and ink effects on battery.</span></div>
+          <div class="lbl"><b>Battery saver</b><span>Turn off the lens and ink effects on battery</span></div>
           <label class="sw"><input type="checkbox" data-setting="battery_saver"><i></i></label>
         </div>
       </div>
@@ -852,7 +640,7 @@
     <!-- MOOD -->
     <section id="mood">
       <h1>Mood</h1>
-      <p class="lead">Lyrify listens to the beat and reads the song's speed and genre, then picks a look to match.</p>
+      <p class="lead">Lyrify listens to the beat and reads the song's speed and genre, then picks a look to match</p>
       <div class="card" style="padding:14px 16px">
         <div class="song">
           <div style="flex:1;min-width:0">
@@ -879,7 +667,7 @@
               class="val" data-show="beat_strength" data-fmt="x"></span></div>
         </div>
         <div class="row">
-          <div class="lbl"><b>This song</b><span>Wrong guess? Pick its mood; it's remembered.</span></div>
+          <div class="lbl"><b>This song</b><span>Wrong guess? Pick its mood; it's remembered</span></div>
           <select id="songMood"></select>
         </div>
       </div>
@@ -894,7 +682,7 @@
     <!-- BEHAVIOUR -->
     <section id="behaviour">
       <h1>Behaviour</h1>
-      <p class="lead">When the lyrics show, and what they follow.</p>
+      <p class="lead">When the lyrics show, and what they follow</p>
       <h2>Startup and power</h2>
       <div class="card">
         <div class="row">
@@ -902,7 +690,7 @@
               data-setting="start_with_windows"><i></i></label>
         </div>
         <div class="row">
-          <div class="lbl"><b>Keep the display awake</b><span>While music plays.</span></div><label class="sw"><input
+          <div class="lbl"><b>Keep the display awake</b><span>While music plays</span></div><label class="sw"><input
               type="checkbox" data-setting="keep_awake"><i></i></label>
         </div>
       </div>
@@ -933,7 +721,7 @@
       <h2>Music</h2>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Follow</b><span>Which app to take lyrics from when several are playing.</span></div>
+          <div class="lbl"><b>Follow</b><span>Which app to take lyrics from when several are playing</span></div>
           <select data-setting="preferred_player" id="players"></select>
         </div>
         <div class="row" id="ignoreBrowsersRow">
@@ -941,7 +729,7 @@
           </div><label class="sw"><input type="checkbox" data-setting="ignore_browsers"><i></i></label>
         </div>
         <div class="row">
-          <div class="lbl"><b>Timing for all songs</b><span>Positive shows words later.</span></div>
+          <div class="lbl"><b>Timing for all songs</b><span>Positive shows words later</span></div>
           <div><input type="range" min="-1500" max="1500" step="50" data-setting="timing_offset_ms" data-number> <span
               class="val" data-show="timing_offset_ms" data-fmt="ms"></span></div>
         </div>
@@ -951,7 +739,7 @@
     <!-- THIS SONG -->
     <section id="song">
       <h1>This song</h1>
-      <p class="lead">Fix timing or lyrics for what's playing now.</p>
+      <p class="lead">Fix timing or lyrics for what's playing now</p>
       <div class="card" style="padding:14px 16px">
         <div class="song">
           <div style="flex:1;min-width:0">
@@ -973,7 +761,7 @@
           </div>
         </div>
         <div class="row">
-          <div class="lbl"><b>Tap to sync</b><span>Tap Space along with the song for exact word timing.</span></div>
+          <div class="lbl"><b>Tap to sync</b><span>Tap Space along with the song for exact word timing</span></div>
           <button class="btn primary" id="openSync">Open sync window</button>
         </div>
       </div>
@@ -1007,7 +795,7 @@
       <p class="lead" id="aboutLead"></p>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Release page</b><span>GitHub repo that publishes installers (owner/name).</span></div>
+          <div class="lbl"><b>Release page</b><span>GitHub repo that publishes installers (owner/name)</span></div>
           <input type="text" data-setting="update_repo" placeholder="owner/Lyrify">
         </div>
         <div class="row">
@@ -1026,7 +814,7 @@
           </div>
         </div>
         <div class="row">
-          <div class="lbl"><b>Welcome tour</b><span>Replay the first-launch guide: styles, artist themes and shortcuts.</span></div>
+          <div class="lbl"><b>Welcome tour</b><span>Replay the first-launch guide: styles, artist themes and shortcuts</span></div>
           <button class="btn" id="replayTour">Replay</button>
         </div>
         <div class="row">
@@ -1054,6 +842,14 @@
       const api = () => (window.pywebview && window.pywebview.api) || null;
       let S = {}, R = {}, M = {};
       const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      // dark text on a light accent, white on a dark one: whichever reads better on this highlight colour
+      function onAccent(hex) {
+        const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#0b0b0c';
+        const [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16) / 255)
+          .map(c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? '#0b0b0c' : '#ffffff';
+      }
       const fmt = (v, f) => f === 'pct' ? Math.round(v * 100) + '%' : f === 'x' ? (+v).toFixed(2) + '×' : f === '%' ? v + '%' : f === 'ms' ? (v > 0 ? '+' : '') + v + ' ms' : v;
 
       // tabs (click, or Up/Down/Home/End when a tab has focus)
@@ -1107,7 +903,9 @@
 
       function apply(p) {
         S = p.settings || S; R = p.runtime || R; M = p.meta || M;
-        document.documentElement.style.setProperty('--hl', S.auto_theme ? '#1DB954' : S.highlight_color);
+        const accent = S.auto_theme ? '#1DB954' : S.highlight_color;
+        document.documentElement.style.setProperty('--hl', accent);
+        document.documentElement.style.setProperty('--on-hl', onAccent(accent));
         $('ver').textContent = 'Version ' + (M.version || '');
         $('aboutLead').textContent = `Lyrify ${M.version || ''} — word-by-word lyrics for ${M.platform_name || 'Windows'}.`;
         if (M.update) paintUpdate(M.update);
@@ -1168,13 +966,30 @@
         $('songTitle').textContent = t ? t.title : 'Nothing playing';
         $('songArtist').textContent = t ? t.artist : 'Play something in Spotify or another music app.';
         const badge = ly.source === 'Tapped' ? ['Your taps', true] : ly.source === 'Loading' ? ['Finding lyrics…', false]
-          : ly.source === 'None' ? ['No lyrics found', false] : ly.source === 'Offline' ? ['Offline \u2014 will retry', false] : ly.source === 'Imported' ? ['Your lyrics', true]
+          : ly.source === 'None' ? ['No lyrics found', false] : ly.source === 'Instrumental' ? ['Instrumental', false] : ly.source === 'Offline' ? ['Offline \u2014 will retry', false] : ly.source === 'Imported' ? ['Your lyrics', true]
             : ly.word_sync ? ['Word timing', true] : ly.synced ? ['Estimated timing', false] : t ? ['No timing', false] : ['—', false];
         $('songBadge').textContent = badge[0]; $('songBadge').className = 'badge' + (badge[1] ? ' good' : '');
         $('songOff').textContent = fmt(R.song_offset_ms || 0, 'ms');
         $$('[data-off], #offReset, #openSync, #search, #importBtn').forEach(b => b.disabled = !t);
         $('logDir').textContent = M.log_dir || '';
         if (M.save_failed) showError("Settings can't be saved right now (is the disk full?). They apply until you quit.");
+
+        // look for this artist
+        const themeOpts = M.artist_theme_options || [];
+        const autoName = !S.artist_themes ? 'Automatic (artist themes are off)'
+          : M.artist_theme_auto ? `Automatic (${(themeOpts.find(o => o.id === M.artist_theme_auto) || {}).label || 'matched'})`
+            : 'Automatic (no theme for this artist)';
+        fill($('artistTheme'), [['', autoName], ['none', 'Plain look']].concat(themeOpts.map(o => [o.id, o.label])));
+        if (document.activeElement !== $('artistTheme')) $('artistTheme').value = M.artist_theme || '';
+        $('artistTheme').disabled = !t;
+        const sugg = M.artist_theme_suggestions || [];
+        $('themeSuggest').style.display = sugg.length ? 'flex' : 'none';
+        const sig = JSON.stringify(sugg);
+        if ($('themeChips').dataset.sig !== sig) {
+          $('themeChips').dataset.sig = sig;
+          $('themeChips').innerHTML = sugg.map(o => `<button class="chip" data-theme="${esc(o.id)}" style="--c:${esc(o.hl)}"><i></i>${esc(o.label)}</button>`).join('');
+          $$('[data-theme]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.theme)));
+        }
 
         // mood
         const moods = M.moods || [];
@@ -1282,7 +1097,7 @@
       });
       $('importBtn').addEventListener('click', async () => {
         const ok = await api().import_lyrics($('paste').value);
-        $('importBtn').textContent = ok ? 'Done ✓' : 'Nothing to import';
+        $('importBtn').textContent = ok ? 'Done' : 'Nothing to import';
         setTimeout(() => $('importBtn').textContent = 'Use these lyrics', 1500);
         refresh();
       });
@@ -1331,6 +1146,13 @@
       $('replayTour').addEventListener('click', () => api().open_welcome());
       $('openLogs').addEventListener('click', () => api().open_logs());
       $('quitApp').addEventListener('click', () => { if (confirm('Quit Lyrify?')) api().quit_app(); });
+      async function setTheme(style) {
+        try {
+          const r = await api().set_artist_theme(style);
+          if (r && r.settings) { apply(r); flashSaved(); }
+        } catch (e) { showError("Couldn't change that look. Details are in the log."); }
+      }
+      $('artistTheme').addEventListener('change', () => setTheme($('artistTheme').value));
       $('songMood').addEventListener('change', async () => { const r = await api().set_song_mood($('songMood').value); if (r && r.settings) apply(r); });
       $('done').addEventListener('click', () => api().close_settings());
       addEventListener('keydown', e => { if (e.key === 'Escape') api().close_settings(); });

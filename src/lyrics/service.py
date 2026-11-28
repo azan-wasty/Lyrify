@@ -54,6 +54,7 @@ class LyricsService:
         self._providers = None                # syncedlyrics sources, built on first use
         self._mem: OrderedDict[str, LyricsDocument] = OrderedDict()
         self.last_fetch_offline = self.last_fetch_partial = False
+        self.last_fetch_instrumental = False
 
     _FEAT_SPLIT = re.compile(
         r"\s+(?:feat\.?|ft\.?|featuring|with|vs\.?)\s+|\s+&\s+|\s+x\s+|\s+/\s+",
@@ -87,13 +88,29 @@ class LyricsService:
             return ""
         return self._FEAT_SPLIT.split(simple, maxsplit=1)[0].strip()
 
+    @staticmethod
+    def _title_relation(want: str, got: str) -> str:
+        """"same", "close" (one title is the other plus a few words) or "different"."""
+        if want == got:
+            return "same"
+        w, g = want.split(), got.split()
+        short, long_ = (w, g) if len(w) <= len(g) else (g, w)
+        if short and long_[:len(short)] == short and len(long_) - len(short) <= 3:
+            return "close"          # "Love" vs "Love Story": could be another song, so duration must agree
+        if short and all(t in long_ for t in short) and len(long_) - len(short) <= 1:
+            return "close"
+        return "different"
+
     def _is_match(self, r: dict, title: str, artist: str, duration: float) -> bool:
         """True when a search result is plausibly this song (not just the first hit)."""
         if r.get("instrumental"):
             return False
         want_t = self._simple(title)
         got_t = self._simple(re.sub(r"[\(\[].*?[\)\]]", "", r.get("trackName") or ""))
-        if not want_t or not got_t or (want_t not in got_t and got_t not in want_t):
+        if not want_t or not got_t:
+            return False
+        relation = self._title_relation(want_t, got_t)
+        if relation == "different":
             return False
         want_a = self._primary_artist(artist)
         got_a = self._simple(r.get("artistName"))
@@ -101,9 +118,21 @@ class LyricsService:
             return False
         r_dur = float(r.get("duration") or 0)
         if duration <= 0 or r_dur <= 0:
+            return relation == "same"      # nothing to check a loose title against
+        return abs(r_dur - duration) <= (6.0 if relation == "same" else 3.0)
+
+    @staticmethod
+    def fits_duration(raw_lrc: str, duration: float) -> bool:
+        """False when synced lyrics run far past the song: a different (longer) track's lyrics.
+
+        Only judged for tracks of a known length; a short LRC (cut-off lyrics) is fine.
+        """
+        if duration <= 0 or not raw_lrc:
             return True
-        slack = 8.0 if want_t == got_t or want_t in got_t else 5.0
-        return abs(r_dur - duration) <= slack
+        last = 0.0
+        for m in re.finditer(r"\[(\d{1,3}):(\d{2})(?:[.:]\d{1,3})?\]", raw_lrc):
+            last = max(last, int(m.group(1)) * 60 + int(m.group(2)))
+        return last <= duration + 20.0
 
     def _fetch_lrclib(self, title: str, artist: str, duration: float = 0.0):
         """LRCLIB exact lookup, then a checked search. Returns (synced, plain, reachable)."""
@@ -115,7 +144,10 @@ class LyricsService:
         try:
             data = self._http_json(f"{self.LRCLIB_GET_URL}?{urllib.parse.urlencode(params)}", timeout=4)
             reached = True
-            if data.get("syncedLyrics"):
+            if data.get("instrumental") and not data.get("syncedLyrics"):
+                self.last_fetch_instrumental = True       # LRCLIB knows this track has no words
+                return None, None, True
+            if data.get("syncedLyrics") and self.fits_duration(data["syncedLyrics"], duration):
                 return data["syncedLyrics"], None, True
             plain = data.get("plainLyrics") or None
         except urllib.error.HTTPError:
@@ -129,8 +161,11 @@ class LyricsService:
             reached = True
             matches = [r for r in results if isinstance(r, dict) and self._is_match(r, title, artist, duration)] \
                 if isinstance(results, list) else []
+            # closest length first, and prefer versions with word timing
+            matches.sort(key=lambda r: (abs(float(r.get("duration") or 0) - duration) if duration > 0 else 0,
+                                        0 if re.search(r"<\d+:\d+", r.get("syncedLyrics") or "") else 1))
             for r in matches:
-                if r.get("syncedLyrics"):
+                if r.get("syncedLyrics") and self.fits_duration(r["syncedLyrics"], duration):
                     return r["syncedLyrics"], None, True
             plain = plain or next((r["plainLyrics"] for r in matches if r.get("plainLyrics")), None)
         except urllib.error.HTTPError:
@@ -162,11 +197,13 @@ class LyricsService:
         and last_fetch_partial when some failed (so "not found" isn't remembered).
         """
         clean_title = re.sub(r"[\(\[].*?[\)\]]", "", title).strip()
-        self.last_fetch_offline = self.last_fetch_partial = False
+        self.last_fetch_offline = self.last_fetch_partial = self.last_fetch_instrumental = False
         plain = None
         unreachable = 0
 
         synced, lr_plain, reached = self._fetch_lrclib(clean_title, artist, duration)
+        if self.last_fetch_instrumental:
+            return None, ""
         if synced:
             return synced, "LRCLIB"
         if lr_plain:
@@ -182,7 +219,7 @@ class LyricsService:
             except Exception:
                 unreachable += 1
                 continue
-            if lrc and lrc.synced:
+            if lrc and lrc.synced and self.fits_duration(lrc.synced, duration):
                 return lrc.synced, name
             if lrc and lrc.unsynced and not plain:
                 plain = (lrc.unsynced, name)
@@ -193,7 +230,7 @@ class LyricsService:
         self.last_fetch_partial = unreachable > 0
         return None, ""
 
-    def create_empty_or_placeholder_doc(self, title: str, artist: str) -> LyricsDocument:
+    def create_empty_or_placeholder_doc(self, title: str, artist: str, source: str = "None") -> LyricsDocument:
         """Returns a stylish placeholder when no synchronized lyrics are found."""
         placeholder_line = LyricLine(
             text="No lyrics found for this track",
@@ -209,7 +246,7 @@ class LyricsService:
             lines=[placeholder_line],
             is_synced=False,
             has_word_sync=False,
-            source="None"
+            source=source
         )
 
     def _remember(self, key: str, doc: LyricsDocument) -> LyricsDocument:
@@ -357,7 +394,11 @@ class LyricsService:
 
         # recently looked up and nothing exists: don't ask again on every play
         if none_path.exists() and time.time() - none_path.stat().st_mtime < self.NOT_FOUND_DAYS * 86400:
-            return self.create_empty_or_placeholder_doc(title, artist)
+            try:
+                instrumental = bool(json.loads(none_path.read_text(encoding="utf-8")).get("instrumental"))
+            except Exception:
+                instrumental = False
+            return self.create_empty_or_placeholder_doc(title, artist, "Instrumental" if instrumental else "None")
 
         # 3. Online fetch, across every source
         raw_lrc, source = self._fetch_online(title, artist, duration)
@@ -379,6 +420,15 @@ class LyricsService:
                 except OSError:
                     pass
                 return self.create_empty_or_placeholder_doc(title, artist)
+
+        # 3b. The track has no words at all: remember that, and say so instead of "not found"
+        if self.last_fetch_instrumental:
+            try:
+                none_path.write_text(json.dumps({"title": title, "artist": artist, "instrumental": True}),
+                                     encoding="utf-8")
+            except Exception:
+                pass
+            return self.create_empty_or_placeholder_doc(title, artist, "Instrumental")
 
         # 4. Offline: say so (the app retries later); nothing is remembered
         if self.last_fetch_offline:

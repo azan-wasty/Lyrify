@@ -35,6 +35,7 @@ class AudioAnalyzer:
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self.listened_s = 0.0          # seconds of audio analysed for the current song
+        self._reopen = threading.Event()   # set to drop the stream and look up the output device again
 
     def start(self):
         if not HAS_AUDIO or self._thread:
@@ -46,6 +47,12 @@ class AudioAnalyzer:
     def stop(self):
         self._stop.set()
         self._thread = None
+
+    def restart(self):
+        """Output device changed or the PC woke up: reopen the capture on the current default device."""
+        self._reopen.set()
+
+    STALL_S = 6.0                      # no audio at all for this long while "playing": re-check the device
 
     def reset(self):
         """New song: forget the old tempo."""
@@ -91,22 +98,48 @@ class AudioAnalyzer:
                     log.info("Audio output is back")
                 delay, last_problem = 0.0, ""
                 log.info("Beat detection listening on %s (%d Hz)", self.device_name, sr)
+                last_data = time.monotonic()
+                self._reopen.clear()
                 try:
                     while self.active and not self._stop.is_set():
+                        if self._reopen.is_set():
+                            break
                         # Windows sends nothing at all while the output is silent; don't block on it
                         if stream.get_read_available() < hop:
+                            if time.monotonic() - last_data > self.STALL_S:
+                                # silence, or the device was switched under us (headphones, HDMI):
+                                # a fresh PyAudio sees the new default; if it is the same device we reopen cheaply
+                                self._reopen.set()
+                                try:
+                                    pa.terminate()
+                                except Exception:
+                                    pass
+                                pa = None
+                                break
                             time.sleep(0.01)
                             continue
                         raw = stream.read(hop, exception_on_overflow=False)
                         now = time.monotonic()
+                        last_data = now
                         block = np.frombuffer(raw, dtype=np.float32)
                         mono = block.reshape(-1, ch).mean(axis=1) if ch > 1 else block
                         with self._lock:
                             self.tracker.feed(mono, now)
                             self.listened_s += len(mono) / sr
                 finally:
-                    stream.stop_stream()
-                    stream.close()
+                    try:
+                        stream.stop_stream()
+                        stream.close()
+                    except Exception:
+                        pass                     # the device vanished: nothing left to close
+                if self._reopen.is_set():
+                    if pa is not None:
+                        try:
+                            pa.terminate()
+                        except Exception:
+                            pass
+                        pa = None
+                    self._reopen.clear()
             except Exception as e:
                 # no output device, device unplugged or switched: retry with growing gaps, log once
                 from src.core.system import next_backoff

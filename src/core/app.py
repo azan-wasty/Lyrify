@@ -28,7 +28,8 @@ from src.models.settings import AppSettings, DisplayMode, DisplayStyle
 from src.models.theme import PaletteTheme
 from src.models.track import PlaybackStatus, TrackInfo
 from src.version import APP_VERSION
-from src.core.artist_theme import get_artist_theme, theme_to_runtime, EMPTY_RUNTIME
+from src.core.artist_theme import (get_artist_theme, theme_by_style, theme_options, suggest_themes,
+                                   theme_to_runtime, EMPTY_RUNTIME)
 from src.core.updates import idle_status
 
 try:
@@ -151,6 +152,7 @@ class AppCoordinator:
             "close_settings": self.close_settings_window,
             "open_settings": self.open_settings_window,
             "song_mood": self.set_song_mood,
+            "artist_theme": self.set_artist_theme,
             "welcome": self.welcome_action,
             "welcome_info": self.welcome_info,
             "open_welcome": self.open_welcome_window,
@@ -759,6 +761,7 @@ class AppCoordinator:
                 "fonts": FONTS,
                 "moods": [{"id": m, "label": MOOD_LABELS[m]} for m in MOODS],
                 "song_mood": (self.config.get_song_mood(t.title, t.artist) if (self.config and t) else ""),
+                **self._theme_meta(),
                 "audio_device": self.audio.device_name,
                 "beat": self._beat_snapshot(),
                 "hotkeys": system.hotkey_labels(),
@@ -824,6 +827,39 @@ class AppCoordinator:
             self.bridge.forget_wallpaper()
             self.runtime["wallpaper_rev"] = self.runtime.get("wallpaper_rev", 0) + 1
             self.push()
+
+    @staticmethod
+    def woke_from_sleep(last_wall: float, now_wall: float, limit: float = 8.0) -> bool:
+        """The poll loop normally turns every 0.25-0.6 s; a long wall-clock gap means the PC slept."""
+        return last_wall > 0 and now_wall - last_wall > limit
+
+    def _on_resume(self):
+        """After sleep, hibernate or a long freeze: re-check everything that can go stale."""
+        log.info("Resumed after a pause; refreshing displays, audio, shortcuts and the page")
+        mono = time.monotonic()
+        self.bridge.last_poll = mono               # the page's timers were paused too; don't call that a crash
+        self._last_reload = mono
+        self._display_at = 0                       # re-measure monitors on the next housekeeping turn
+        self._wall_checked_at = 0
+        self._offline_retry = 0                    # lyrics that failed offline: try again now
+        self._players_at = 0
+        try:
+            self.audio.restart()                   # the output device may have changed while asleep
+        except Exception:
+            log.exception("Restarting audio after resume failed")
+        try:
+            if self.settings.display_mode == DisplayMode.DESKTOP_WALLPAPER and self.window and HAS_WEBVIEW:
+                self.pinner.reattach()
+                self._sync_extra_windows()
+        except Exception:
+            log.exception("Re-pinning after resume failed")
+        try:
+            if self.hotkeys and self.settings.hotkeys_enabled:
+                self._stop_hotkeys()
+                self._start_hotkeys()
+        except Exception:
+            log.exception("Re-registering shortcuts after resume failed")
+        self.push()
 
     @staticmethod
     def page_stalled(last_poll: float, now: float, started: float, limit: float = 20.0) -> bool:
@@ -919,13 +955,23 @@ class AppCoordinator:
                     self._tags = tags
             threading.Thread(target=_fetch, daemon=True).start()
 
+    def _artist_override(self, artist: str) -> str:
+        return self.config.get_artist_theme(artist) if self.config else ""
+
     def _apply_artist_theme(self, track: TrackInfo, override: str = ""):
         """Give a known artist their own look (colours, font, effects) and mood.
 
-        Does nothing but clear the look when "Artist themes" is off. A mood you picked
-        yourself for this song (`override`) always wins over the artist's.
+        A look you picked by hand for this artist always applies ("none" = the plain look);
+        otherwise the automatic match applies, unless "Artist themes" is off. A mood you
+        picked yourself for this song (`override`) always wins over the theme's mood.
         """
-        theme = get_artist_theme(track.artist, track.album) if self.settings.artist_themes else None
+        picked = self._artist_override(track.artist)
+        if picked == "none":
+            theme = None
+        elif picked:
+            theme = theme_by_style(picked, track.album)
+        else:
+            theme = get_artist_theme(track.artist, track.album) if self.settings.artist_themes else None
         if theme:
             self.runtime.update(theme_to_runtime(theme))
             if theme.get("mood") and not override:
@@ -935,6 +981,39 @@ class AppCoordinator:
             if self.runtime.get("mood_source") == "artist":       # theme just switched off
                 self.runtime.update(mood="", mood_source="", mood_reason="", mood_bpm=0)
                 self._mood_started = time.time() - 10             # let the audio decide again
+
+    def set_artist_theme(self, style: str):
+        """Your choice of look for the artist that's playing ("" = automatic, "none" = plain)."""
+        style = (style or "").strip()
+        if style and style != "none" and not theme_by_style(style):
+            raise ValueError("theme")
+        t = self.current_track
+        if t:
+            if self.config:
+                self.config.set_artist_theme(t.artist, style)
+            mood_pick = self.config.get_song_mood(t.title, t.artist) if self.config else ""
+            self._apply_artist_theme(t, mood_pick)
+            self.push()
+            self._emit_status()
+        return self.settings_payload()
+
+    def _theme_meta(self) -> dict:
+        """What the settings window needs to offer a manual theme pick."""
+        t = self.current_track
+        if not t:
+            return {"artist_theme": "", "artist_theme_auto": "", "artist_theme_options": theme_options(),
+                    "artist_theme_suggestions": []}
+        auto = get_artist_theme(t.artist, t.album)
+        picked = self._artist_override(t.artist)
+        shown = self.runtime.get("artist_style", "")
+        return {
+            "artist_theme": picked,
+            "artist_theme_auto": auto["style"] if auto else "",
+            "artist_theme_options": theme_options(),
+            # no theme of its own and none picked: offer themes with the same mood as the song
+            "artist_theme_suggestions": [] if (auto or picked) else
+                suggest_themes(self.runtime.get("mood", ""), exclude=shown),
+        }
 
     def _mood_tick(self, track: Optional[TrackInfo]):
         """Once a second: run capture only while music plays; settle on a mood ~10 s into a song."""
@@ -1008,7 +1087,7 @@ class AppCoordinator:
             return
         src = getattr(doc, "source", "") if doc else ""
         kind = ("your taps" if src == "Tapped" else "loading…" if src == "Loading" else "offline" if src == "Offline"
-                else "not found" if src == "None" else "word timing" if doc and doc.has_word_sync
+                else "instrumental" if src == "Instrumental" else "not found" if src == "None" else "word timing" if doc and doc.has_word_sync
                 else "estimated timing" if doc and doc.is_synced else "no timing")
         text = f"{t.title} — {t.artist}"
         mood = self.runtime.get("mood")
@@ -1131,8 +1210,15 @@ class AppCoordinator:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         last_slow = last_battery = 0.0
+        last_turn = time.time()
         while self.is_running:
             track = None
+            if self.woke_from_sleep(last_turn, time.time()):
+                try:
+                    self._on_resume()
+                except Exception:
+                    log.exception("Resume handling failed")
+            last_turn = time.time()
             while not self._commands.empty():
                 try:
                     loop.run_until_complete(self.gsmtc_provider.control(self._commands.get_nowait()))
@@ -1192,7 +1278,10 @@ class AppCoordinator:
             self.power_manager.prevent_sleep(False)
 
     def quit(self):
-        self.stop()
+        try:
+            self.stop()
+        except Exception:
+            log.exception("Stopping cleanly failed; exiting anyway")
         if self.config:
             try:
                 self.config.save(self.settings)

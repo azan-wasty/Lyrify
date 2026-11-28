@@ -359,6 +359,9 @@ class UIBridge:
     def set_song_mood(self, mood: str) -> Dict[str, Any]:
         return self._act("song_mood", mood) or {}
 
+    def set_artist_theme(self, style: str) -> Dict[str, Any]:
+        return self._act("artist_theme", style) or {}
+
     def welcome_action(self, name: str) -> bool:
         return bool(self._act("welcome", name))
 

@@ -9,9 +9,11 @@ from src.core.scripts import split_line_words
 class LRCParser:
     """Parses LRC format strings into structured LyricsDocuments with word-level timestamps."""
 
-    LINE_TAG_REGEX = re.compile(r"^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)$")
-    WORD_TAG_REGEX = re.compile(r"<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>\s*([^<]*)")
-    META_TAG_REGEX = re.compile(r"^\[(ti|ar|al|au|by|offset|length):([^\]]+)\]", re.IGNORECASE)
+    LINE_TAG_REGEX = re.compile(r"^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\](.*)$")
+    # `[00:12.00][01:05.50] text`: one line repeated at several times (choruses)
+    EXTRA_TAG_REGEX = re.compile(r"^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]")
+    WORD_TAG_REGEX = re.compile(r"<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>\s*([^<]*)")
+    META_TAG_REGEX = re.compile(r"^\[([a-z]{2,8}):([^\]]*)\]\s*$", re.IGNORECASE)
 
     def __init__(self, interpolator: Optional[SyllableInterpolator] = None):
         self.interpolator = interpolator or SyllableInterpolator()
@@ -63,6 +65,44 @@ class LRCParser:
             entry["start_time"] = t
             t += span + 0.3
 
+    def _split_stamps(self, raw_line: str):
+        """`[00:12.00][01:05.50] text` -> ([12.0, 65.5], "text"); ([], line) when untimed."""
+        stamps, rest = [], raw_line
+        while True:
+            m = self.EXTRA_TAG_REGEX.match(rest)
+            if not m:
+                break
+            stamps.append(self._parse_timestamp(m.group(1), m.group(2), m.group(3)))
+            rest = rest[m.end():]
+        return stamps, rest.strip()
+
+    def _read_offset(self, raw_lrc: str) -> float:
+        """The `[offset:+500]` header, in seconds. Positive means the lyrics should show earlier."""
+        m = re.search(r"^\s*\[offset:\s*([+-]?\d+)\s*\]", raw_lrc, re.IGNORECASE | re.MULTILINE)
+        if not m:
+            return 0.0
+        return max(-30.0, min(30.0, int(m.group(1)) / 1000.0))
+
+    def _enhanced_words(self, content: str, start_sec: float, offset: float = 0.0):
+        """Word tags -> [(start, text, explicit_end_or_None)], or None when the line has none."""
+        matches = list(self.WORD_TAG_REGEX.finditer(content))
+        if not matches:
+            return None
+        words = []
+        prefix = content[:matches[0].start()].strip()
+        if prefix:
+            words.append([start_sec, prefix, None])
+        for wm in matches:
+            t = max(0.0, self._parse_timestamp(wm.group(1), wm.group(2), wm.group(3)) - offset)
+            text = wm.group(4).strip()
+            if not text:
+                # a bare `<mm:ss>` after a word marks where that word stops
+                if words and words[-1][2] is None and t > words[-1][0]:
+                    words[-1][2] = t
+                continue
+            words.append([t, text, None])
+        return [tuple(w) for w in words] or None
+
     def parse(self, raw_lrc: str, title: str = "", artist: str = "") -> LyricsDocument:
         """Parses LRC string into a LyricsDocument with word timestamps."""
         lines_raw = raw_lrc.strip().splitlines()
@@ -71,13 +111,14 @@ class LRCParser:
         has_word_sync = False
         meta_title = title
         meta_artist = artist
+        offset = self._read_offset(raw_lrc)
 
         for raw_line in lines_raw:
             raw_line = raw_line.strip()
             if not raw_line:
                 continue
 
-            # Check metadata tags
+            # Header tags ([ti:], [ar:], [offset:], and any other [xx:...] credit line)
             meta_match = self.META_TAG_REGEX.match(raw_line)
             if meta_match:
                 tag, val = meta_match.group(1).lower(), meta_match.group(2).strip()
@@ -87,55 +128,29 @@ class LRCParser:
                     meta_artist = val
                 continue
 
-            # Check line timestamp [mm:ss.xx]
-            line_match = self.LINE_TAG_REGEX.match(raw_line)
-            if line_match:
-                is_synced = True
-                start_sec = self._parse_timestamp(
-                    line_match.group(1),
-                    line_match.group(2),
-                    line_match.group(3)
-                )
-                content = line_match.group(4).strip()
-                
-                # Check for enhanced word-level tags <mm:ss.xx> word
-                word_matches = list(self.WORD_TAG_REGEX.finditer(content))
-                if word_matches:
-                    has_word_sync = True
-                    enhanced_words = []
-                    prefix = content[:word_matches[0].start()].strip()
-                    if prefix:
-                        enhanced_words.append((start_sec, prefix))
-                    for wm in word_matches:
-                        w_start = self._parse_timestamp(wm.group(1), wm.group(2), wm.group(3))
-                        w_text = wm.group(4).strip()
-                        if not w_text:
-                            continue
-                        enhanced_words.append((w_start, w_text))
-
-                    # Reconstruct clean line text
-                    clean_line_text = " ".join(w[1] for w in enhanced_words)
-                    parsed_entries.append({
-                        "start_time": start_sec,
-                        "text": clean_line_text,
-                        "enhanced_words": enhanced_words
-                    })
-                else:
-                    # Standard line LRC
-                    if content:  # ignore empty placeholder sync lines
-                        parsed_entries.append({
-                            "start_time": start_sec,
-                            "text": content,
-                            "enhanced_words": None
-                        })
-            else:
+            stamps, content = self._split_stamps(raw_line)
+            if not stamps:
                 # Non-timestamped line (unsynced plain text)
-                if raw_line:
-                    parsed_entries.append({
-                        "start_time": None,
-                        "text": raw_line,
-                        "enhanced_words": None
-                    })
+                parsed_entries.append({"start_time": None, "text": raw_line, "enhanced_words": None})
+                continue
+
+            is_synced = True
+            if not content:
+                continue                      # empty placeholder sync line
+            first_stamp = max(0.0, stamps[0] - offset)
+            enhanced = self._enhanced_words(content, first_stamp, offset)
+            if enhanced:
+                has_word_sync = True
+            for stamp in stamps:
+                start_sec = max(0.0, stamp - offset)
+                if enhanced:
+                    # a repeated line reuses the first stamp's word tags, moved to its own time
+                    shift = start_sec - first_stamp
+                    words = [(t + shift, w, (e + shift) if e is not None else None) for t, w, e in enhanced]
+                    parsed_entries.append({"start_time": start_sec, "text": " ".join(w[1] for w in words),
+                                           "enhanced_words": words})
+                else:
+                    parsed_entries.append({"start_time": start_sec, "text": content, "enhanced_words": None})
 
         # Fully timestamped files can be sorted; mixed files keep source order
         # and get the gaps filled. Plain text gets a syllable-based estimate so
@@ -179,13 +194,17 @@ class LRCParser:
                 line_end = line_start + 4.5
 
             if enhanced_words:
-                # Build words from enhanced word tags
+                # Build words from enhanced word tags; a bare end tag beats guessing from the next word
                 words = []
-                for w_idx, (w_start, w_text) in enumerate(enhanced_words):
-                    if w_idx + 1 < len(enhanced_words):
+                for w_idx, (w_start, w_text, w_explicit_end) in enumerate(enhanced_words):
+                    if w_explicit_end is not None:
+                        w_end = w_explicit_end
+                    elif w_idx + 1 < len(enhanced_words):
                         w_end = enhanced_words[w_idx + 1][0]
                     else:
                         w_end = line_end
+                    if w_idx + 1 < len(enhanced_words):
+                        w_end = min(w_end, max(enhanced_words[w_idx + 1][0], w_start + 0.1))
                     words.append(LyricWord(
                         text=w_text,
                         start_time=round(w_start, 3),
