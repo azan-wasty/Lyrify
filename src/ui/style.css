@@ -3,6 +3,8 @@
    Three colour tokens: --hl (green), --lyric (white), --secondary (grey)
    ═══════════════════════════════════════════════════════════════ */
 :root {
+  min-width: 300px;
+  min-height: 200px;
   --hl: #1DB954;
   --hl2: #1ed760;
   --lyric: #ffffff;
@@ -10,7 +12,7 @@
   --bg: #121212;
   --surface: #181818;
   --border: #282828;
-  --nb-h: 90px;
+  --nb-h: min(90px, 8vh);
   /* now-bar height */
   --u: min(9vw, 15vh);
   /* base word unit */
@@ -2688,3 +2690,12 @@ body.idle .idle-msg {
   border-radius: 100px;
   pointer-events: none;
 }
+@media (max-width: 400px) {
+  .lyric-stage {
+    inset: 0 0 calc(var(--nb-h) + 8px) 0;
+  }
+  .now-bar {
+    height: calc(var(--nb-h) + 8px);
+  }
+}
+
