@@ -12,7 +12,7 @@
   --bg: #121212;
   --surface: #181818;
   --border: #282828;
-  --nb-h: min(90px, 8vh);
+--nb-h: min(90px, 8vh);
   /* now-bar height */
   --u: min(9vw, 15vh);
   /* base word unit */
@@ -2699,3 +2699,43 @@ body.idle .idle-msg {
   }
 }
 
+
+@media (max-width: 400px) {
+  .lyric-stage {
+    inset: 0 0 calc(var(--nb-h) + 8px) 0;
+  }
+  .now-bar {
+    height: calc(var(--nb-h) + 8px);
+  }
+}
+
+/* Miniplayer layout: compact player view */
+body.miniplayer .lyric-stage {
+  inset: 0 0 calc(var(--nb-h) + 4px) 0;
+}
+body.miniplayer .now-bar {
+  height: calc(var(--nb-h) + 4px);
+}
+body.miniplayer .cover-view {
+  display: none;
+}
+body.miniplayer .nb-progress-row {
+  display: none;
+}
+body.miniplayer .nb-time {
+  display: none;
+}
+body.miniplayer .nb-art-wrap {
+  width: 48px;
+  height: 48px;
+}
+body.miniplayer .nb-title,
+body.miniplayer .nb-artist {
+  font-size: .75rem;
+}
+body.miniplayer .nb-fill {
+  height: 2px;
+}
+body.miniplayer .nb-thumb {
+  display: none;
+}

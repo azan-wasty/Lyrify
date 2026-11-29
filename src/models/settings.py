@@ -39,7 +39,7 @@ FULLSCREEN_BG = ["black", "wallpaper", "album"]
 DEFAULT_MOOD_STYLES = {"NEON": ["SQUEEZE", "POP", "STAMP", "INKBLOT", "CODE_VISUAL"], "BRIGHT": ["POP", "LINE", "VISUAL", "ORBIT", "WEB"], "HEAVY": ["STAMP", "SQUEEZE", "SHIP", "CODE"], "SMOOTH": ["REMOLD", "ORBIT", "LINE", "FISHEYE", "WEB", "BRANCHES"], "SOFT": ["FISHEYE", "LINE", "REMOLD", "SHIP", "CONSTELLATION", "BRANCHES"]}
 VARIETY = ["off", "subtle", "lively"]
 FRAME_RATES = ["battery", "balanced", "smooth"]
-FULLSCREEN_LAYOUTS = ["lyrics", "player", "art"]
+FULLSCREEN_LAYOUTS = ["lyrics", "player", "art", "miniplayer"]
 
 
 @dataclass

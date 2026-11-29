@@ -394,10 +394,11 @@
     if (want && STYLE_CLASS[want] && want !== style) setStyle(want, false);
   }
 
-  // ---------- Fullscreen views: lyrics / cover art ----------
+  // ---------- Fullscreen views: lyrics / cover art / miniplayer ----------
   let layout = 'lyrics';
   function setLayout(next, animate) {
     if (next === 'player') next = 'art';
+    if (next === 'miniplayer') next = 'lyrics'; // miniplayer reuses lyrics layout structure
     if (next !== 'lyrics' && next !== 'art') next = 'lyrics';
     if (next === layout) return;
     layout = next;
@@ -411,7 +412,7 @@
     call('set_setting', 'fullscreen_layout', b.dataset.layoutPick);
   }));
   function cycleLayout() {
-    const next = layout === 'lyrics' ? 'art' : 'lyrics';
+    const next = layout === 'lyrics' ? 'art' : layout === 'art' ? 'miniplayer' : 'lyrics';
     setLayout(next, true);
     call('set_setting', 'fullscreen_layout', next);
   }
