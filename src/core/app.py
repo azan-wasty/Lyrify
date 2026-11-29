@@ -710,7 +710,9 @@ class AppCoordinator:
         return self.update_status()
 
     def _await_update_helper(self, proc, started: Path):
-        deadline = time.time() + 8.0
+        # The helper can take up to ~30s (Wait-ForApp) + a few seconds to stamp and launch.
+        # Wait long enough for it to finish its startup sequence.
+        deadline = time.time() + 60.0
         while time.time() < deadline:
             try:
                 if started.is_file():
@@ -718,9 +720,17 @@ class AppCoordinator:
                     return
             except OSError:
                 pass
+            # If the helper process has already exited, stop polling
             if proc.poll() is not None:
                 break
-            time.sleep(0.1)
+            time.sleep(0.5)
+        # Final check after the loop
+        try:
+            if started.is_file():
+                threading.Timer(0.6, self.quit).start()
+                return
+        except OSError:
+            pass
         log.error("Update helper did not start (exit code %s)", proc.poll())
         self._set_update(state="error",
                          error="The update helper didn't start. Lyrify is still open, try again.")
