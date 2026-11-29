@@ -143,3 +143,10 @@ def test_real_player_controls_are_queued_for_the_media_thread():
     c.toggle_playback(); c.next_track(); c.prev_track()
     got = [c._commands.get_nowait() for _ in range(3)]
     assert got == ["play_pause", "next", "previous"]
+
+
+def test_miniplayer_is_a_display_mode(tmp_path):
+    assert coerce("display_mode", "MINIPLAYER", DisplayMode.FULLSCREEN_AMBIENT) == DisplayMode.MINIPLAYER
+    store = ConfigStore(tmp_path)
+    store.save(AppSettings(display_mode=DisplayMode.MINIPLAYER))
+    assert store.load().display_mode == DisplayMode.MINIPLAYER

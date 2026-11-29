@@ -27,6 +27,7 @@ Each word lights up the moment it's sung. On Windows it works with Spotify, Appl
 - **16 styles + Artist Themes.** Ship, Fisheye, Fisheye Visual, Visual, Pop, Stamp, Line, Orbit, Inkblot, Squeeze, Remold, Constellation, Branches, Web, Code and Code Visual — plus bespoke artist-reactive lyric animations (Arctic Monkeys, The Neighbourhood, The Weeknd, Frank Ocean, Billie Eilish, Tame Impala, Daft Punk, Kendrick Lamar, Radiohead, and more).
 - **Mood that follows the music.** It listens to the beat (on your PC only) and reads the song's speed and genre, then picks a look: Neon for rap and EDM, Bright for pop, Heavy for rock, Smooth for R&B, Soft for ballads. Words pulse on the beat.
 - **Never the same twice.** Variety gives every song its own style, colour shift, tilt and motion, and Lively gives the chorus a look of its own.
+- **Miniplayer.** A small always-on-top window with the cover, controls, a seekable song bar and the line being sung. Pick it under Settings › Mode, in the tray menu, or press <kbd>M</kbd>.
 - **Fullscreen views.** Lyrics, a now-playing card, or the album cover filling the screen with the lyrics on top. Real play, pause and skip controls for your music app.
 - **Gets out of the way.** The lyrics fade out 10 seconds after you pause or close your music app (adjustable), and come back when you press play.
 - **Light enough to leave on.** About 3% of one CPU core when music is paused. It steps aside during games and fullscreen video, and has a frame-rate setting for laptops.
@@ -101,7 +102,7 @@ Click the **tray icon** (by the clock) for Settings: style, mood, colours, fonts
 
 On a Mac the same shortcuts use <kbd>⌘</kbd>+<kbd>⌥</kbd> (Command + Option).
 
-In fullscreen or the floating window: <kbd>Space</kbd> play/pause, <kbd>←</kbd>/<kbd>→</kbd> previous/next, <kbd>L</kbd> switch view, <kbd>F11</kbd> change mode, <kbd>1</kbd>–<kbd>9</kbd> styles.
+In fullscreen, the floating window or the miniplayer: <kbd>Space</kbd> play/pause, <kbd>←</kbd>/<kbd>→</kbd> previous/next, <kbd>L</kbd> switch view, <kbd>M</kbd> miniplayer on/off, <kbd>F11</kbd> change mode, <kbd>1</kbd>–<kbd>9</kbd> styles. Click or drag the song bar to jump to a point in the song (<kbd>←</kbd>/<kbd>→</kbd> on the focused bar skip 5 s).
 
 **Lyrics wrong or out of sync?** Settings › This song lets you pick another version, paste your own, or open tap-to-sync: press <kbd>Space</kbd> on every word as it's sung.
 

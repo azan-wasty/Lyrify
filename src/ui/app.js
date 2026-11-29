@@ -32,14 +32,23 @@
   const body = document.getElementById('appBody');
   const stageEl = document.getElementById('stage');
   const stageW = () => (stageEl && stageEl.clientWidth) || innerWidth;
+  // the lyrics live above the now-bar, so everything is sized from the height that is really left
+  const stageH = () => (stageEl && stageEl.clientHeight) || innerHeight;
   const stack = document.getElementById('stack');
   const drift = document.getElementById('drift');
   const trackTitle = document.getElementById('nowTitle');
   const trackArtist = document.getElementById('nowArtist');
   const albumArt = document.getElementById('nowArt');
-  const progressFill = document.getElementById('nowProgressFill');
-  const progressThumb = document.getElementById('nowProgressThumb');
-  const progressBarWrap = document.getElementById('nowProgressWrap');
+  const nowBar = document.getElementById('nowBar');
+  const miniTitle = document.getElementById('miniTitle');
+  const miniArtist = document.getElementById('miniArtist');
+  const miniArt = document.getElementById('miniArt');
+  const miniLyricText = document.getElementById('miniLyricText');
+  // every seek bar (the now-bar's and the miniplayer's) is driven by the same code
+  const seekTracks = Array.from(document.querySelectorAll('.nb-track')).map(el => ({
+    el, fill: el.querySelector('.nb-fill'), thumb: el.querySelector('.nb-thumb'),
+    cur: el.parentElement.querySelector('.t-cur'), tot: el.parentElement.querySelector('.t-tot'),
+  }));
   const segs = document.querySelectorAll('.seg');            // (older builds had one button per style)
   const styleSelect = document.getElementById('styleSelect');
   const coverView = document.getElementById('coverView');
@@ -90,11 +99,24 @@
   function computeUnit() {
     const floating = mode === 'DESKTOP_OVERLAY';
     const w = stageW();
-    unit = Math.min(w * (floating ? 0.13 : 0.105), innerHeight * (floating ? 0.22 : 0.16)) * (cfg.font_scale || 1);
+    unit = Math.min(w * (floating ? 0.13 : 0.105), stageH() * (floating ? 0.22 : 0.16)) * (cfg.font_scale || 1);
     document.documentElement.style.setProperty('--u', unit + 'px');
     layoutKey = '';
   }
   addEventListener('resize', computeUnit);
+
+  // The now-bar changes height as the window narrows (it wraps onto two rows). Measure it and
+  // hand the number to CSS, so the lyrics, cover and idle message never slide underneath it.
+  function syncBarHeight() {
+    const h = body.classList.contains('mode-wallpaper') || body.classList.contains('mode-mini') || !nowBar
+      ? 0 : Math.ceil(nowBar.getBoundingClientRect().height);
+    if (h === lastBarH) return;
+    lastBarH = h;
+    document.documentElement.style.setProperty('--nb-h', h + 'px');
+    computeUnit();
+  }
+  let lastBarH = -1;
+  if (window.ResizeObserver && nowBar) new ResizeObserver(syncBarHeight).observe(nowBar);
 
   // ---------- Style / mode ----------
   const STYLE_CLASS = {
@@ -117,7 +139,8 @@
     if (notify) call('set_display_style', s);
   }
 
-  const MODES = ['DESKTOP_WALLPAPER', 'FULLSCREEN_AMBIENT', 'DESKTOP_OVERLAY'];
+  const MODES = ['DESKTOP_WALLPAPER', 'FULLSCREEN_AMBIENT', 'DESKTOP_OVERLAY', 'MINIPLAYER'];
+  let modeBeforeMini = 'FULLSCREEN_AMBIENT';
   let wallpaperLoaded = false;
   let wallpaperRev = 0;
 
@@ -135,11 +158,16 @@
 
   function setMode(m, notify = true) {
     if (!MODES.includes(m)) m = 'DESKTOP_WALLPAPER';
+    if (m === 'MINIPLAYER' && mode !== 'MINIPLAYER') modeBeforeMini = mode;
     mode = m;
     body.classList.toggle('mode-wallpaper', m === 'DESKTOP_WALLPAPER');
     body.classList.toggle('mode-fullscreen', m === 'FULLSCREEN_AMBIENT');
     body.classList.toggle('mode-floating', m === 'DESKTOP_OVERLAY');
+    body.classList.toggle('mode-mini', m === 'MINIPLAYER');
     if (m === 'DESKTOP_WALLPAPER' || cfg.fullscreen_bg === 'wallpaper') loadWallpaper();
+    if (m === 'MINIPLAYER') miniLine = -2;           // redraw the current line in the new view
+    lastBarKey = '';
+    syncBarHeight();
     computeUnit();
     if (notify) call('set_display_mode', m);
   }
@@ -147,6 +175,8 @@
   function setPin(on, notify = true) {
     alwaysOnTop = on;
     btnPin.classList.toggle('active', on);
+    const miniPin = document.getElementById('miniPin');
+    if (miniPin) miniPin.classList.toggle('on', on);
     if (notify) call('toggle_always_on_top', on);
   }
 
@@ -398,7 +428,6 @@
   let layout = 'lyrics';
   function setLayout(next, animate) {
     if (next === 'player') next = 'art';
-    if (next === 'miniplayer') next = 'lyrics'; // miniplayer reuses lyrics layout structure
     if (next !== 'lyrics' && next !== 'art') next = 'lyrics';
     if (next === layout) return;
     layout = next;
@@ -412,9 +441,53 @@
     call('set_setting', 'fullscreen_layout', b.dataset.layoutPick);
   }));
   function cycleLayout() {
-    const next = layout === 'lyrics' ? 'art' : layout === 'art' ? 'miniplayer' : 'lyrics';
+    const next = layout === 'lyrics' ? 'art' : 'lyrics';
     setLayout(next, true);
     call('set_setting', 'fullscreen_layout', next);
+  }
+  // Two stacked background layers: the new cover fades in on top of the old one, which stays
+  // opaque underneath until the fade has finished (so a song change never dips to black).
+  const bgLayers = [document.getElementById('bgBlur'), document.getElementById('bgBlur2')].filter(Boolean);
+  let bgFront = 0, bgSrc = '', bgSeq = 0, bgTimer = 0;
+  function setBackground(src) {
+    if (!bgLayers.length || src === bgSrc) return;
+    bgSrc = src;
+    const seq = ++bgSeq;
+    if (!src) { bgLayers.forEach(l => l.classList.remove('show')); return; }
+    const pre = new Image();
+    let done = false;
+    const commit = () => {
+      if (done || seq !== bgSeq) return;               // once only; and not if a newer cover arrived meanwhile
+      done = true;
+      const front = bgLayers[bgFront], back = bgLayers[(bgFront + 1) % bgLayers.length];
+      if (back === front) { front.src = src; front.classList.add('show'); return; }
+      back.classList.add('instant');
+      back.classList.remove('show');
+      back.src = src;
+      back.style.zIndex = '1'; front.style.zIndex = '0';
+      void back.offsetWidth;                           // start the fade from the hidden state
+      back.classList.remove('instant');
+      back.classList.add('show');
+      bgFront = (bgFront + 1) % bgLayers.length;
+      clearTimeout(bgTimer);
+      bgTimer = setTimeout(() => {                     // the old cover is fully covered now
+        if (seq !== bgSeq) return;
+        front.classList.add('instant'); front.classList.remove('show');
+      }, 1800);
+    };
+    pre.onload = commit; pre.onerror = commit;
+    pre.src = src;
+    if (pre.decode) pre.decode().then(commit, commit);
+  }
+  // a cover that changes in place (thumbnail, then the sharp one) fades in instead of popping
+  function swapImage(img, src) {
+    if (!img) return;
+    if (!src) { img.removeAttribute('src'); img.dataset.src = ''; return; }
+    if (img.dataset.src === src) return;
+    const had = !!img.dataset.src;
+    img.dataset.src = src;
+    img.src = src;
+    if (had) { img.classList.remove('art-swap'); void img.offsetWidth; img.classList.add('art-swap'); }
   }
   function applyArt() {
     const sharp = cfg.art_hd || '';
@@ -422,12 +495,9 @@
     const src = sharp || thumb;
     if (src) document.documentElement.style.setProperty('--art', `url("${src}")`);
     else document.documentElement.style.removeProperty('--art');
-    const bgBlur = document.getElementById('bgBlur');
     body.classList.toggle('has-art', !!src);
-    for (const img of [albumArt, coverFull, bgBlur].filter(Boolean)) {
-      if (src && img.dataset.src !== src) { img.dataset.src = src; img.src = src; }
-      if (!src) { img.removeAttribute('src'); img.dataset.src = ''; }
-    }
+    setBackground(src);
+    for (const img of [albumArt, coverFull, miniArt]) swapImage(img, src);
     body.classList.toggle('art-soft', !sharp);
   }
   document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => {
@@ -464,6 +534,8 @@
     const artistStr = t.display_artist || t.artist || '';
     if (trackTitle) trackTitle.textContent = titleStr;
     if (trackArtist) trackArtist.textContent = artistStr;
+    if (miniTitle) miniTitle.textContent = titleStr;
+    if (miniArtist) miniArtist.textContent = artistStr;
     if (coverTitle) coverTitle.textContent = titleStr;
     if (coverArtist) coverArtist.textContent = artistStr;
     duration = t.duration || 0;
@@ -608,7 +680,7 @@
   // Visible area in stack coordinates (0 = screen centre): above the taskbar on the
   // desktop, and inside the lens box for the fisheye styles (the filter clips outside it).
   function safeArea() {
-    const H = innerHeight;
+    const H = stageH();
     let top = -H / 2, bottom = H / 2;
     if (mode === 'DESKTOP_WALLPAPER' && screen.height && screen.availHeight < screen.height) {
       const r = H / screen.height;
@@ -1502,7 +1574,7 @@
     // every 15th frame: how far does any settled, visible word stick out of the safe area?
     if (perfFrames % 15 === 0) {
       const { top, bottom, centre } = safeArea();
-      const cy = innerHeight / 2;
+      const cy = stageH() / 2;
       if (remold.el && remold.txt.children.length && remold.letters.length) {
         // Remold draws loose letters: measure the settled word as a whole
         const rs = remold.letters.map(L => L.el.getBoundingClientRect());
@@ -1578,17 +1650,13 @@
     // never tick backwards on tiny corrections (that is what makes words flicker)
     if (playing && pos < lastPos && lastPos - pos < 0.6) pos = lastPos;
     lastPos = pos;
-    if (duration > 0 && !seeking) {
-      const pct = Math.max(0, Math.min(100, (pos / duration) * 100)) + '%';
-      if (progressFill) progressFill.style.width = pct;
-      if (progressThumb) progressThumb.style.setProperty('--pct', pct);
-      const curEl = document.getElementById('nowTimeCur'), totEl = document.getElementById('nowTimeTot');
-      if (curEl) curEl.textContent = fmtClock(Math.max(0, pos));
-      if (totEl) totEl.textContent = fmtClock(duration);
-    }
+    if (duration > 0 && !seeking) paintBars(pos);
     const now = performance.now();
     let loc = null, drifting = false;
-    if (!cfg.hidden) {
+    if (mode === 'MINIPLAYER') {
+      loc = locate(pos);
+      miniFrame(loc, pos);
+    } else if (!cfg.hidden) {
       loc = update(pos);
       stepMotion(now);
       beatFrame(now);
@@ -1596,7 +1664,7 @@
       progressFrame(loc);
     }
     if (cfg.debug) perfSample();
-    const wake = nextWake(loc, pos, drifting);
+    const wake = mode === 'MINIPLAYER' ? (playing || standalone ? 66 : 250) : nextWake(loc, pos, drifting);
     body.classList.toggle('idle', wake > 0 && !playing);
     return wake;
   }
@@ -1634,23 +1702,47 @@
   btnMode.addEventListener('click', () => setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]));
   btnDemo.addEventListener('click', () => { setDemo(!demoMode); call('toggle_mock_mode', demoMode); });
 
-  // ---------- Progress bar: click, drag or arrow keys to seek ----------
-  let seeking = false;
-  const fmtClock = s => { const m = Math.floor(s / 60), sec = Math.floor(s % 60); return `${m}:${sec < 10 ? '0' : ''}${sec}`; };
-  function timeAt(clientX) {
-    const r = progressBarWrap.getBoundingClientRect();
-    if (!r.width || !duration) return 0;
-    const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-    return f * duration;
+  // ---------- Miniplayer: the current line, filling in as it is sung ----------
+  let miniLine = -2, miniShown = '';
+  function miniFrame(loc, pos) {
+    if (!miniLyricText) return;
+    let text = '', idx = -1, prog = 0;
+    if (loc && loc.kind === 'word') {
+      const line = lyrics.lines[loc.li];
+      text = caps((line && line.text) || loc.words.map(w => w.text).join(' '));
+      idx = loc.li;
+      const start = loc.words[0].start_time;
+      const end = Math.max(loc.words[loc.words.length - 1].end_time || 0, start + 0.5);
+      prog = Math.max(0, Math.min(1, (pos - start) / (end - start)));
+    } else if (loc && loc.kind === 'gap') { text = '\u266a'; idx = -1; }
+    else if (loc && loc.kind === 'status') { text = loc.text; idx = -3; }
+    if (idx !== miniLine || text !== miniShown) {
+      miniLine = idx; miniShown = text;
+      miniLyricText.textContent = text;
+      miniLyricText.classList.remove('in'); void miniLyricText.offsetWidth; miniLyricText.classList.add('in');
+    }
+    miniLyricText.style.setProperty('--lp', idx >= 0 ? prog.toFixed(3) : '1');
   }
-  function paintSeek(sec) {
+
+  // ---------- Seek bars: click, drag or arrow keys ----------
+  let seeking = false;
+  let lastBarKey = '';
+  const fmtClock = s => { const m = Math.floor(s / 60), sec = Math.floor(s % 60); return `${m}:${sec < 10 ? '0' : ''}${sec}`; };
+  function paintBars(sec) {
     if (!duration) return;
     const pct = Math.max(0, Math.min(100, (sec / duration) * 100)) + '%';
-    if (progressFill) progressFill.style.width = pct;
-    if (progressThumb) progressThumb.style.setProperty('--pct', pct);
-    const cur = document.getElementById('nowTimeCur');
-    if (cur) cur.textContent = fmtClock(sec);
-    if (progressBarWrap) progressBarWrap.setAttribute('aria-valuenow', Math.round(sec));
+    const cur = fmtClock(Math.max(0, sec)), tot = fmtClock(duration);
+    const key = pct + '|' + cur + '|' + tot + '|' + seekTracks.length;
+    if (key === lastBarKey) return;
+    lastBarKey = key;
+    for (const t of seekTracks) {
+      if (t.fill) t.fill.style.width = pct;
+      if (t.thumb) t.thumb.style.setProperty('--pct', pct);
+      if (t.cur) t.cur.textContent = cur;
+      if (t.tot) t.tot.textContent = tot;
+      t.el.setAttribute('aria-valuemax', Math.round(duration));
+      t.el.setAttribute('aria-valuenow', Math.round(sec));
+    }
   }
   function commitSeek(sec) {
     if (!duration) return;
@@ -1658,44 +1750,70 @@
     baseTime = performance.now();
     lastPos = 0;
     snapUntil = performance.now() + 500;
-    seekUntil = performance.now() + 1200;
-    paintSeek(basePos);
+    seekUntil = performance.now() + 1500;
+    paintBars(basePos);
     call('seek', basePos);
   }
-  if (progressBarWrap) {
-    progressBarWrap.addEventListener('pointerdown', e => {
-      if (!duration || e.button !== 0) return;
-      seeking = true;
-      try { progressBarWrap.setPointerCapture(e.pointerId); } catch (_) { }
-      paintSeek(timeAt(e.clientX));
-      e.preventDefault();
-    });
-    progressBarWrap.addEventListener('pointermove', e => {
-      if (!seeking) return;
-      paintSeek(timeAt(e.clientX));
-    });
-    const end = e => {
-      if (!seeking) return;
-      seeking = false;
-      try { progressBarWrap.releasePointerCapture(e.pointerId); } catch (_) { }
-      commitSeek(timeAt(e.clientX));
+  for (const t of seekTracks) {
+    const el = t.el;
+    const timeAt = x => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !duration) return 0;
+      return Math.max(0, Math.min(1, (x - r.left) / r.width)) * duration;
     };
-    progressBarWrap.addEventListener('pointerup', end);
-    progressBarWrap.addEventListener('pointercancel', () => { seeking = false; });
-    progressBarWrap.addEventListener('keydown', e => {
+    let pid = null;
+    el.addEventListener('pointerdown', e => {
+      if (!duration || e.button !== 0) return;
+      pid = e.pointerId;
+      seeking = true;
+      el.classList.add('dragging');
+      try { el.setPointerCapture(e.pointerId); } catch (_) { }
+      paintBars(timeAt(e.clientX));
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    el.addEventListener('pointermove', e => {
+      if (!seeking || e.pointerId !== pid) return;
+      paintBars(timeAt(e.clientX));
+    });
+    const finish = (e, commit) => {
+      if (!seeking || e.pointerId !== pid) return;
+      seeking = false; pid = null;
+      el.classList.remove('dragging');
+      try { el.releasePointerCapture(e.pointerId); } catch (_) { }
+      if (commit) commitSeek(timeAt(e.clientX));
+      else lastBarKey = '';
+    };
+    el.addEventListener('pointerup', e => finish(e, true));
+    el.addEventListener('pointercancel', e => finish(e, false));
+    el.addEventListener('lostpointercapture', e => { if (seeking && e.pointerId === pid) finish(e, true); });
+    el.addEventListener('keydown', e => {
       if (!duration) return;
       const step = e.shiftKey ? 15 : 5;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        e.stopPropagation();
-        commitSeek(basePos + (e.key === 'ArrowRight' ? step : -step));
+        e.preventDefault(); e.stopPropagation();
+        commitSeek(basePos + (playing ? (performance.now() - baseTime) / 1000 : 0) + (e.key === 'ArrowRight' ? step : -step));
       } else if (e.key === 'Home' || e.key === 'End') {
-        e.preventDefault();
-        e.stopPropagation();
+        e.preventDefault(); e.stopPropagation();
         commitSeek(e.key === 'Home' ? 0 : duration);
       }
     });
   }
+
+  // The window is frameless with "easy drag": pressing anywhere starts moving the whole window.
+  // Controls must keep their own presses, or dragging a seek bar would drag the window instead.
+  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button';
+  ['mousedown', 'touchstart'].forEach(type => addEventListener(type, e => {
+    if (e.target && e.target.closest && e.target.closest(NO_WINDOW_DRAG)) e.stopImmediatePropagation();
+  }, { capture: true }));
+
+  // miniplayer buttons
+  const miniPinBtn = document.getElementById('miniPin');
+  if (miniPinBtn) miniPinBtn.addEventListener('click', () => setPin(!alwaysOnTop));
+  const miniSettingsBtn = document.getElementById('miniSettings');
+  if (miniSettingsBtn) miniSettingsBtn.addEventListener('click', () => call('open_settings'));
+  const miniExpandBtn = document.getElementById('miniExpand');
+  if (miniExpandBtn) miniExpandBtn.addEventListener('click', () => setMode(modeBeforeMini === 'MINIPLAYER' ? 'FULLSCREEN_AMBIENT' : modeBeforeMini));
 
   addEventListener('keydown', e => {
     const k = e.key;
@@ -1713,6 +1831,7 @@
     else if (k === 'F11' || k === 'Tab') { e.preventDefault(); btnMode.click(); }
     else if (k === 't' || k === 'T') btnPin.click();
     else if (k === 'l' || k === 'L') cycleLayout();
+    else if (k === 'm' || k === 'M') setMode(mode === 'MINIPLAYER' ? (modeBeforeMini === 'MINIPLAYER' ? 'FULLSCREEN_AMBIENT' : modeBeforeMini) : 'MINIPLAYER');
     else if (k === 'd' || k === 'D') btnDemo.click();
     else if (e.code === 'Space') {
       e.preventDefault();

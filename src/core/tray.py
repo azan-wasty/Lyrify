@@ -102,6 +102,8 @@ class TrayApp:
                  checked=lambda i: c.settings.display_mode == DisplayMode.FULLSCREEN_AMBIENT, radio=True),
             self._item("Floating Window", self._on_mode_selected(DisplayMode.DESKTOP_OVERLAY),
                  checked=lambda i: c.settings.display_mode == DisplayMode.DESKTOP_OVERLAY, radio=True),
+            self._item("Miniplayer", self._on_mode_selected(DisplayMode.MINIPLAYER),
+                 checked=lambda i: c.settings.display_mode == DisplayMode.MINIPLAYER, radio=True),
         )
 
         offset_menu = Menu(

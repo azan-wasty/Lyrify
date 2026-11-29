@@ -300,3 +300,51 @@ def test_package_version_matches_app_version():
     import src
     from src.version import APP_VERSION
     assert src.__version__ == APP_VERSION
+
+
+def test_cmd_fallback_helper_is_plain_batch(tmp_path):
+    helper = updates.write_helper(tmp_path, windows=True, flavor="cmd")
+    assert helper.name == "apply-update.cmd"
+    text = helper.read_text(encoding="utf-8")
+    assert "powershell" not in text.lower()                 # the point of the fallback
+    assert "STARTED" in text and "applied.txt" in text       # reports in and leaves the success stamp
+    assert "/VERYSILENT" in text and "copy /y" in text       # both update kinds
+    cmd = updates.install_command(tmp_path / "a.exe", tmp_path / "Lyrify.exe", "replace", 7,
+                                  helper, tmp_path / "err.txt", tmp_path / "started.txt")
+    assert cmd[:3] == ["cmd.exe", "/d", "/c"] and cmd[3] == str(helper) and cmd[-1].endswith("started.txt")
+
+
+def test_powershell_helper_is_not_started_detached():
+    # DETACHED_PROCESS + CREATE_NO_WINDOW contradict each other and let the console host
+    # exit without running the script (the "update helper didn't start, exit code 0" report).
+    detached = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+    for breakaway in (True, False):
+        flags = updates._windows_flags(breakaway)
+        assert not flags & detached
+        assert flags & 0x08000000                           # CREATE_NO_WINDOW
+        assert bool(flags & 0x01000000) is breakaway
+
+
+def test_helper_output_is_kept_for_diagnosis(tmp_path):
+    assert updates.read_helper_output(tmp_path) == ""
+    updates.helper_log_path(tmp_path).write_text("powershell: file is blocked\n", encoding="utf-8")
+    assert "blocked" in updates.read_helper_output(tmp_path)
+
+
+class _Proc:
+    def __init__(self, code=None):
+        self.code = code
+
+    def poll(self):
+        return self.code
+
+
+def test_wait_for_helper_sees_the_started_file(tmp_path):
+    started = tmp_path / "helper-started.txt"
+    started.write_text("x")
+    assert AppCoordinator._wait_for_helper(_Proc(None), started, timeout=2) is True
+
+
+def test_wait_for_helper_gives_up_when_it_exits_silently(tmp_path):
+    # exit code 0 and no stamp: the helper never ran its script
+    assert AppCoordinator._wait_for_helper(_Proc(0), tmp_path / "helper-started.txt", timeout=10) is False

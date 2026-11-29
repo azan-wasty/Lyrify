@@ -462,11 +462,80 @@ else
 fi
 '''
 
+# Fallback for machines where PowerShell cannot be started hidden/detached (policy, antivirus,
+# or a console host that exits at once). Plain cmd.exe, no PowerShell involved.
+HELPER_CMD = r"""@echo off
+setlocal enableextensions
+set "PAYLOAD=%~1"
+set "TARGET=%~2"
+set "PIDW=%~3"
+set "MODE=%~4"
+set "ERRF=%~5"
+set "STARTED=%~6"
+set "WORKDIR=%~dp5"
+set "LOGF=%WORKDIR%apply-update.log"
+echo %date% %time%  cmd helper started: mode=%MODE% pid=%PIDW% >>"%LOGF%"
+if not "%STARTED%"=="" echo started>"%STARTED%"
+rem wait (90 s at most) until the running Lyrify has exited
+for /l %%i in (1,1,90) do (
+  tasklist /FI "PID eq %PIDW%" /NH /FO CSV 2>nul | find ",""%PIDW%"","  >nul
+  if errorlevel 1 goto gone
+  ping -n 2 127.0.0.1 >nul
+)
+:gone
+ping -n 2 127.0.0.1 >nul
+set "LAUNCH=%TARGET%"
+if /i "%MODE%"=="installer" goto installer
+if /i "%MODE%"=="replace" goto replace
+echo Unknown update mode %MODE%>"%ERRF%"
+goto failed
+:installer
+"%PAYLOAD%" /VERYSILENT /NORESTART /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /LOG="%WORKDIR%installer.log"
+if errorlevel 1 goto installfail
+set "INST="
+for /f "tokens=2,*" %%a in ('reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1E5B7A-3C2F-4B8E-9A41-5F2C8D7E0A13}_is1" /v InstallLocation 2^>nul') do set "INST=%%b"
+if "%INST%"=="" set "INST=%LOCALAPPDATA%\Programs\Lyrify\"
+if exist "%INST%Lyrify.exe" set "LAUNCH=%INST%Lyrify.exe"
+goto done
+:installfail
+echo The installer reported an error. See installer.log in the updates folder.>"%ERRF%"
+goto failed
+:replace
+set "TRIES=0"
+:retry
+copy /y "%PAYLOAD%" "%TARGET%" >nul 2>&1
+if not errorlevel 1 goto copied
+set /a TRIES+=1
+if %TRIES% GEQ 30 goto replacefail
+ping -n 2 127.0.0.1 >nul
+goto retry
+:replacefail
+echo Could not replace Lyrify.exe because the file is in use.>"%ERRF%"
+goto failed
+:copied
+for %%f in ("%TARGET%") do if exist "%%~dpfLyrify.scr" copy /y "%PAYLOAD%" "%%~dpfLyrify.scr" >nul 2>&1
+:done
+echo done>"%WORKDIR%applied.txt"
+echo %date% %time%  launching %LAUNCH% >>"%LOGF%"
+start "" "%LAUNCH%"
+del /f /q "%PAYLOAD%" >nul 2>&1
+if exist "%ERRF%" del /f /q "%ERRF%" >nul 2>&1
+exit /b 0
+:failed
+echo %date% %time%  FAILED >>"%LOGF%"
+if exist "%TARGET%" start "" "%TARGET%"
+exit /b 1
+"""
 
-def write_helper(directory: Path, windows: Optional[bool] = None) -> Path:
+
+def write_helper(directory: Path, windows: Optional[bool] = None, flavor: str = "ps1") -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     if windows is None:
         windows = sys.platform == "win32"
+    if windows and flavor == "cmd":
+        path = directory / "apply-update.cmd"
+        path.write_text(HELPER_CMD, encoding="utf-8", newline="\r\n")
+        return path
     if windows:
         path = directory / "apply-update.ps1"
         # Windows PowerShell 5.1 reads a script without a BOM as ANSI; the BOM keeps any
@@ -488,9 +557,12 @@ def started_path(base: Optional[Path] = None) -> Path:
 
 def install_command(payload: Path, target: Path, mode: str, pid: int, helper: Path,
                     error_file: Path, started_file: Optional[Path] = None) -> list:
+    if helper.suffix.lower() == ".cmd":
+        return ["cmd.exe", "/d", "/c", str(helper), str(payload), str(target), str(pid), mode,
+                str(error_file), str(started_file) if started_file is not None else ""]
     if helper.suffix.lower() == ".ps1":
         cmd = [
-            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-WindowStyle", "Hidden", "-File", str(helper),
             "-Payload", str(payload),
             "-Target", str(target),
@@ -523,10 +595,37 @@ def clean_child_env(env: Optional[dict] = None) -> dict:
     return out
 
 
+def helper_log_path(base: Optional[Path] = None) -> Path:
+    return updates_dir(base) / "helper-output.log"
+
+
+def read_helper_output(base: Optional[Path] = None, limit: int = 600) -> str:
+    """What the helper process printed (PowerShell reports its own startup errors there)."""
+    try:
+        text = helper_log_path(base).read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+    return text[-limit:]
+
+
+def _windows_flags(breakaway: bool) -> int:
+    # CREATE_NO_WINDOW and DETACHED_PROCESS contradict each other (the first is ignored when the
+    # second is set), and a console host that has neither window nor console can exit at once
+    # without running the script. CREATE_NO_WINDOW alone gives it a hidden console.
+    flags = (getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+             | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200))
+    if breakaway:
+        flags |= 0x01000000   # CREATE_BREAKAWAY_FROM_JOB: survive Lyrify's own job object
+    return flags
+
+
 def spawn_installer(payload: Path, target: Path, mode: str, directory: Path,
-                    pid: Optional[int] = None) -> subprocess.Popen:
-    """Start the helper that waits for this process, applies the update, and relaunches."""
-    helper = write_helper(directory, windows=sys.platform == "win32")
+                    pid: Optional[int] = None, flavor: str = "ps1") -> subprocess.Popen:
+    """Start the helper that waits for this process, applies the update, and relaunches.
+
+    flavor "ps1" uses PowerShell, "cmd" the plain batch fallback (Windows only).
+    """
+    helper = write_helper(directory, windows=sys.platform == "win32", flavor=flavor)
     base = directory.parent if directory.name == "updates" else directory
     error_file = last_error_path(base)
     started_file = started_path(base)
@@ -536,18 +635,33 @@ def spawn_installer(payload: Path, target: Path, mode: str, directory: Path,
         pass
     cmd = install_command(payload, target, mode, pid or os.getpid(), helper, error_file, started_file)
     kwargs: dict[str, Any] = {"close_fds": True, "env": clean_child_env()}
+    log_handle = None
+    try:
+        log_handle = open(helper_log_path(base), "ab")
+        log_handle.write(f"--- {flavor} helper: {' '.join(cmd[:6])} ...\n".encode("utf-8", "replace"))
+        log_handle.flush()
+    except OSError:
+        log_handle = None
     if sys.platform == "win32":
-        kwargs["creationflags"] = (
-            getattr(subprocess, "DETACHED_PROCESS", 0)
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        )
         kwargs["stdin"] = subprocess.DEVNULL
-        kwargs["stdout"] = subprocess.DEVNULL
-        kwargs["stderr"] = subprocess.DEVNULL
-    else:
-        kwargs["start_new_session"] = True
-    return subprocess.Popen(cmd, **kwargs)
+        kwargs["stdout"] = log_handle or subprocess.DEVNULL
+        kwargs["stderr"] = subprocess.STDOUT if log_handle else subprocess.DEVNULL
+        try:
+            kwargs["creationflags"] = _windows_flags(True)
+            return subprocess.Popen(cmd, **kwargs)
+        except OSError:
+            # the job object forbids breaking away: start inside it instead
+            kwargs["creationflags"] = _windows_flags(False)
+            return subprocess.Popen(cmd, **kwargs)
+        finally:
+            if log_handle:
+                log_handle.close()
+    kwargs["start_new_session"] = True
+    try:
+        return subprocess.Popen(cmd, **kwargs)
+    finally:
+        if log_handle:
+            log_handle.close()
 
 
 def idle_status(current: str = APP_VERSION, extra: Optional[dict] = None) -> dict:

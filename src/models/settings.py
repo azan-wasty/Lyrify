@@ -27,6 +27,7 @@ class DisplayMode(Enum):
     DESKTOP_WALLPAPER = "DESKTOP_WALLPAPER"   # Lyrics live on the desktop, behind the icons
     FULLSCREEN_AMBIENT = "FULLSCREEN_AMBIENT" # Fullscreen ambient lock-screen / screensaver
     DESKTOP_OVERLAY = "DESKTOP_OVERLAY"       # Transparent floating desktop HUD
+    MINIPLAYER = "MINIPLAYER"                 # Small always-on-top player: cover, controls, seek bar, current line
 
 
 POSITIONS = ["center", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right", "custom"]

@@ -1,15 +1,19 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lyrify</title>
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body id="appBody" class="mode-fullscreen style-line" data-layout="lyrics">
 
   <!-- full-screen blurred album art background -->
+  <!-- two layers so one cover can fade into the next without a dip -->
   <img class="bg-blur" id="bgBlur" alt="" aria-hidden="true">
+  <img class="bg-blur" id="bgBlur2" alt="" aria-hidden="true">
   <div class="bg-overlay" aria-hidden="true"></div>
 
   <!-- ───────── Lyrics Stage ───────── -->
@@ -29,6 +33,72 @@
       <div class="cover-artist" id="coverArtist"></div>
     </div>
   </div>
+
+  <!-- ───────── Miniplayer (compact mode) ───────── -->
+  <section class="mini" id="mini" aria-label="Miniplayer">
+    <div class="mini-art">
+      <img id="miniArt" alt="">
+      <div class="mini-art-ph">♫</div>
+    </div>
+    <div class="mini-main">
+      <div class="mini-head">
+        <div class="mini-meta">
+          <div class="mini-title" id="miniTitle">Waiting for music</div>
+          <div class="mini-artist" id="miniArtist">Play something in Spotify</div>
+        </div>
+        <div class="mini-tools">
+          <button class="nb-icon" id="miniPin" title="Always on top (T)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 17v5" />
+              <path d="M5 17h14v-2l-3-3V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v7l-3 3z" />
+            </svg>
+          </button>
+          <button class="nb-icon" id="miniSettings" title="Settings (,)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+            </svg>
+          </button>
+          <button class="nb-icon" id="miniExpand" title="Back to the full view (M)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="mini-lyric" id="miniLyric" aria-live="off"><span id="miniLyricText"></span></div>
+      <div class="mini-ctl">
+        <button class="nb-btn" data-cmd="prev_track" title="Previous (←)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 5h2v14H6zM20 5v14L9 12z" />
+          </svg>
+        </button>
+        <button class="nb-play play-btn" data-cmd="toggle_playback" title="Play / Pause (Space)">
+          <svg class="i-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 4v16l13-8z" />
+          </svg>
+          <svg class="i-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+          </svg>
+        </button>
+        <button class="nb-btn" data-cmd="next_track" title="Next (→)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M16 5h2v14h-2zM4 5v14l11-7z" />
+          </svg>
+        </button>
+      </div>
+      <div class="nb-progress-row mini-seek">
+        <span class="nb-time t-cur">0:00</span>
+        <div class="nb-track" role="slider" tabindex="0" aria-label="Song position" aria-valuemin="0"
+          aria-valuemax="100" aria-valuenow="0" title="Click or drag to jump">
+          <div class="nb-fill"></div>
+          <div class="nb-thumb"></div>
+        </div>
+        <span class="nb-time t-tot">0:00</span>
+      </div>
+    </div>
+  </section>
 
   <!-- ───────── Now-Bar (Spotify bottom bar) ───────── -->
   <div class="now-bar" id="nowBar">
@@ -53,25 +123,32 @@
     <div class="nb-centre">
       <div class="nb-transport">
         <button class="nb-btn" data-cmd="prev_track" title="Previous (←)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 5h2v14H6zM20 5v14L9 12z" />
+          </svg>
         </button>
         <button class="nb-play play-btn" data-cmd="toggle_playback" title="Play / Pause (Space)">
-          <svg class="i-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>
-          <svg class="i-pause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+          <svg class="i-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 4v16l13-8z" />
+          </svg>
+          <svg class="i-pause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+          </svg>
         </button>
         <button class="nb-btn" data-cmd="next_track" title="Next (→)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M16 5h2v14h-2zM4 5v14l11-7z" />
+          </svg>
         </button>
       </div>
       <div class="nb-progress-row">
-        <span class="nb-time" id="nowTimeCur">0:00</span>
-        <div class="nb-track" id="nowProgressWrap" role="slider" tabindex="0"
-             aria-label="Song position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
-             title="Click or drag to jump (←/→ when focused)">
+        <span class="nb-time t-cur" id="nowTimeCur">0:00</span>
+        <div class="nb-track" id="nowProgressWrap" role="slider" tabindex="0" aria-label="Song position"
+          aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="Click or drag to jump (←/→ when focused)">
           <div class="nb-fill" id="nowProgressFill"></div>
           <div class="nb-thumb" id="nowProgressThumb"></div>
         </div>
-        <span class="nb-time" id="nowTimeTot">0:00</span>
+        <span class="nb-time t-tot" id="nowTimeTot">0:00</span>
       </div>
     </div>
 
@@ -86,13 +163,22 @@
           <select id="styleSelect" aria-label="Lyric style"></select>
         </label>
         <button class="nb-icon" id="btnPinToggle" title="Always on top (T)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5"/><path d="M5 17h14v-2l-3-3V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v7l-3 3z"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 17v5" />
+            <path d="M5 17h14v-2l-3-3V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v7l-3 3z" />
+          </svg>
         </button>
-        <button class="nb-icon" id="btnModeToggle" title="Change display mode (F11)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        <button class="nb-icon" id="btnModeToggle" title="Change display mode (F11) · Miniplayer (M)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+          </svg>
         </button>
         <button class="nb-icon" id="btnSettings" title="Settings (,)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
         </button>
       </div>
     </div>
@@ -105,12 +191,13 @@
   <!-- SVG filter (goo effect for inkblot style) -->
   <svg class="lens-defs" width="0" height="0" aria-hidden="true">
     <filter id="gooFilter" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-      <feGaussianBlur id="gooBlur" in="SourceGraphic" stdDeviation="0" result="b"/>
-      <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8"/>
+      <feGaussianBlur id="gooBlur" in="SourceGraphic" stdDeviation="0" result="b" />
+      <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8" />
     </filter>
   </svg>
 
   <script src="util.js"></script>
   <script src="app.js"></script>
 </body>
+
 </html>

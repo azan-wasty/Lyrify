@@ -59,7 +59,7 @@ class _Session:
         return self.timeline
 
     async def try_change_playback_position_async(self, position):
-        self.seeked = position.total_seconds()
+        self.seeked = position / 10_000_000   # Windows takes 100 ns ticks
         return self.accepts_seek
 
 

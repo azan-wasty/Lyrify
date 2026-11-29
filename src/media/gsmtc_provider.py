@@ -1,6 +1,7 @@
 """Windows Global System Media Transport Controls (GSMTC) provider."""
 import asyncio
 import base64
+import logging
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
@@ -24,6 +25,8 @@ except ImportError:
         HAS_WINSDK = True
     except ImportError:
         HAS_WINSDK = False
+
+log = logging.getLogger(__name__)
 
 
 class GSMTCMediaProvider(BaseMediaProvider):
@@ -106,12 +109,17 @@ class GSMTCMediaProvider(BaseMediaProvider):
             pos = max(0.0, float(position_sec))
         except (TypeError, ValueError):
             return False
+        # Windows wants the position as a count of 100 ns ticks (an Int64), not a timedelta:
+        # handing it a timedelta raises, and the jump silently never happens.
+        ticks = int(round(pos * 10_000_000))
         try:
             ok = bool(await asyncio.wait_for(
-                session.try_change_playback_position_async(timedelta(seconds=pos)), timeout=2.0))
-        except Exception:
+                session.try_change_playback_position_async(ticks), timeout=2.0))
+        except Exception as e:
+            log.warning("Seek to %.1fs failed: %s: %s", pos, e.__class__.__name__, e)
             return False
         if not ok:
+            log.info("The player refused to seek to %.1fs", pos)
             return False
         now = time.time()
         played = now - self._last_update_time if self._last_status == PlaybackStatus.PLAYING else 0.0

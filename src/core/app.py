@@ -269,6 +269,33 @@ class AppCoordinator:
                 return user32.FindWindowW(None, getattr(win, "title", "")) or 0
         return native
 
+    # window size (in DIPs) and the smallest it may be shrunk to, per mode
+    MINI_SIZE = (440, 176)
+    MINI_MIN = (340, 150)
+    FLOAT_SIZE = (1000, 520)
+    WINDOW_MIN = (360, 260)
+
+    def _set_min_size(self, size):
+        """Smallest size the user may drag the window to (Windows only; set on the window's own thread)."""
+        if sys.platform != "win32":
+            return
+        form = getattr(self.window, "native", None) if self.window else None
+        if form is None:
+            return
+        k = self._dpi_scale()
+
+        def _apply():
+            from System.Drawing import Size
+            form.MinimumSize = Size(int(size[0] * k), int(size[1] * k))
+        try:
+            if form.InvokeRequired:
+                from System import Action
+                form.Invoke(Action(_apply))
+            else:
+                _apply()
+        except Exception:
+            log.exception("Setting the minimum window size failed")
+
     def _monitor_rect(self):
         return system.monitor_rect(self.settings.monitor)
 
@@ -299,6 +326,11 @@ class AppCoordinator:
             if mode == DisplayMode.FULLSCREEN_AMBIENT:
                 self.window.move(int(x / k) + 40, int(y / k) + 40)
                 self.window.toggle_fullscreen()
+            elif mode == DisplayMode.MINIPLAYER:
+                # tucked into the bottom-right corner, clear of the taskbar
+                mw, mh = self.MINI_SIZE
+                self.window.move(max(int(x / k), int((x + w) / k) - mw - 24),
+                                 max(int(y / k), int((y + h) / k) - mh - 72))
             else:
                 self.window.move(int((x + w / 2) / k) - 500, int((y + h / 2) / k) - 260)
         except Exception:
@@ -321,12 +353,18 @@ class AppCoordinator:
                 self.pinner.detach()
             self._sync_extra_windows()
             want_fullscreen = (mode == DisplayMode.FULLSCREEN_AMBIENT)
+            mini = (mode == DisplayMode.MINIPLAYER)
             if not want_fullscreen:
                 if self.window.fullscreen:
                     self.window.toggle_fullscreen()
-                self.window.resize(1000, 520)
+                # lower the floor before shrinking, raise it after growing
+                self._set_min_size(self.MINI_MIN if mini else self.WINDOW_MIN)
+                self.window.resize(*(self.MINI_SIZE if mini else self.FLOAT_SIZE))
+            else:
+                self._set_min_size(self.WINDOW_MIN)
             self._reposition()
-            self._set_on_top(self.settings.always_on_top)
+            # a miniplayer is only useful if it stays visible
+            self._set_on_top(True if mini else self.settings.always_on_top)
         except Exception:
             log.exception("Display mode switch failed")
 
@@ -688,7 +726,7 @@ class AppCoordinator:
         return self._set_update(state="idle", error="", progress=0.0, bytes=0)
 
     def apply_update(self):
-        from src.core.updates import frozen_app_path, spawn_installer, started_path, updates_dir
+        from src.core.updates import frozen_app_path, updates_dir
         payload = self._update_payload
         target = frozen_app_path()
         info = self.update_status()
@@ -697,48 +735,70 @@ class AppCoordinator:
         kind = info.get("kind") or "installer"
         base = self.config.dir if self.config else None
         directory = updates_dir(base)
-        started = started_path(base)
         self._set_update(state="installing", error="")
-        try:
-            proc = spawn_installer(payload, target, kind, directory)
-        except Exception as e:
-            log.exception("Could not start the update helper")
-            return self._set_update(state="error", error=f"Could not start the installer ({e.__class__.__name__}).")
-        # Close only once the helper has reported in, so a helper that Windows refuses to run
-        # (policy, antivirus) can't leave the user with neither the app nor the update.
-        threading.Thread(target=self._await_update_helper, args=(proc, started), daemon=True).start()
+        threading.Thread(target=self._launch_update_helper,
+                         args=(payload, target, kind, directory, base), daemon=True).start()
         return self.update_status()
 
-    def _await_update_helper(self, proc, started: Path):
-        # The helper can take up to ~45s (Wait-ForApp + stamp + launch).
-        # Wait long enough for it to finish its startup sequence.
-        deadline = time.time() + 45.0
-        started_found = False
+    def _launch_update_helper(self, payload: Path, target: Path, kind: str, directory: Path, base):
+        """Start the helper (PowerShell first, then a plain cmd.exe script) and close once it is running.
+
+        Lyrify only closes after a helper has reported in, so a helper that Windows refuses to run
+        (policy, antivirus, a console host that exits at once) can never leave the user with neither
+        the app nor the update.
+        """
+        from src.core.updates import read_helper_output, spawn_installer, started_path
+        started = started_path(base)
+        flavors = ["ps1", "cmd"] if sys.platform == "win32" else ["ps1"]
+        problem = ""
+        for flavor in flavors:
+            try:
+                proc = spawn_installer(payload, target, kind, directory, flavor=flavor)
+            except Exception as e:
+                log.exception("Could not start the %s update helper", flavor)
+                problem = f"{e.__class__.__name__}: {e}"
+                continue
+            if self._wait_for_helper(proc, started):
+                log.info("Update helper (%s) is running; closing Lyrify", flavor)
+                threading.Timer(0.6, self.quit).start()
+                return
+            output = read_helper_output(base)
+            code = proc.poll()
+            log.error("Update helper (%s) did not start (exit code %s)%s", flavor, code,
+                      f": {output}" if output else "")
+            problem = f"{flavor} helper exited with code {code}" if code is not None else f"{flavor} helper never answered"
+            if output:
+                problem += f" ({output.splitlines()[-1][:160]})"
+            try:
+                if code is None:
+                    proc.kill()
+            except Exception:
+                pass
+        self._set_update(state="error",
+                         error=f"The update helper didn't start ({problem}). Lyrify is still open, so you can try again. "
+                               f"Details are in {directory}.")
+
+    @staticmethod
+    def _wait_for_helper(proc, started: Path, timeout: float = 15.0) -> bool:
+        """True once the helper has written its 'I am running' file."""
+        deadline = time.time() + timeout
+        exited_at = None
         while time.time() < deadline:
             try:
                 if started.is_file():
-                    started_found = True
-                    threading.Timer(0.6, self.quit).start()
-                    return
+                    return True
             except OSError:
                 pass
-            # If the helper process has already exited, stop polling
             if proc.poll() is not None:
-                break
-            time.sleep(0.5)
-        # Final check after the loop -- the helper may have written the stamp
-        # after we stopped polling but before we checked
+                # exited without reporting: give the file system a moment, then give up on it
+                exited_at = exited_at or time.time()
+                if time.time() - exited_at > 1.5:
+                    return False
+            time.sleep(0.2)
         try:
-            if started.is_file():
-                started_found = True
-                threading.Timer(0.6, self.quit).start()
-                return
+            return started.is_file()
         except OSError:
-            pass
-        if not started_found:
-            log.error("Update helper did not start (exit code %s)", proc.poll())
-            self._set_update(state="error",
-                             error="The update helper didn't start. Lyrify is still open, try again.")
+            return False
 
     def _open_release_page(self, info: Optional[dict] = None):
         import webbrowser
@@ -1370,17 +1430,20 @@ class AppCoordinator:
             size = dict(width=screen_w, height=screen_h, x=0, y=0)
         elif is_fullscreen:
             size = dict(width=1280, height=720)
+        elif mode == DisplayMode.MINIPLAYER:
+            size = dict(width=self.MINI_SIZE[0], height=self.MINI_SIZE[1])
         else:
-            size = dict(width=1000, height=520)
+            size = dict(width=self.FLOAT_SIZE[0], height=self.FLOAT_SIZE[1])
         self.window = webview.create_window(
             title="Lyrify",
             url=self._ui("index.html"),
             js_api=self.bridge,
             fullscreen=is_fullscreen,
-            on_top=self.screensaver or (self.settings.always_on_top and not on_desktop),  # screensaver covers the taskbar
+            on_top=self.screensaver or ((self.settings.always_on_top or mode == DisplayMode.MINIPLAYER) and not on_desktop),  # screensaver covers the taskbar
             frameless=True,
             easy_drag=not on_desktop,
             resizable=True,
+            min_size=self.MINI_MIN if mode == DisplayMode.MINIPLAYER else self.WINDOW_MIN,
             # see-through only for the floating window; it costs smoothness elsewhere.
             # macOS keeps it transparent everywhere so desktop mode can be switched on
             # later without recreating the window (the page paints its own background).
@@ -1400,7 +1463,7 @@ class AppCoordinator:
                 # pywebview's fullscreen stops at the taskbar; cover the whole monitor ourselves
                 from src.core.desktop import cover_monitor
                 cover_monitor(self._window_hwnd(), self._monitor_rect(), topmost=self.screensaver)
-            elif self.settings.monitor:
+            elif self.settings.monitor or self.settings.display_mode == DisplayMode.MINIPLAYER:
                 self._reposition()
             open_on_start = getattr(self, "_open_on_start", None)
             if open_on_start == "settings":
