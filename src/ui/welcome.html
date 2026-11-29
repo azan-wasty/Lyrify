@@ -6,258 +6,354 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Welcome to Lyrify</title>
   <style>
+    /* First-run tour. Same tokens and components as Settings: graphite ramp, one accent,
+       three text roles, cards with rows. Nothing here introduces a new colour. */
     :root {
       color-scheme: dark;
-      --hl: #ff2d6f;
-      --hl2: #8b5cf6;
-      --bg: #08070d;
-      --card: #13111d;
-      --line: rgba(255, 255, 255, .09);
-      --text: #f5f4f8;
-      --dim: rgba(245, 244, 248, .62);
-      --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-      --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+      --hl: #1DB954;
+      --on-hl: #0b0b0c;
+      --deep: #0f0f10;
+      --bg: #121212;
+      --card: #19191b;
+      --raised: #232325;
+      --raised-2: #2c2c2f;
+      --line: rgba(237, 237, 237, .08);
+      --line-2: rgba(237, 237, 237, .14);
+      --text: #ededed;
+      --dim: #a1a1a6;
+      --faint: #85858b;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --ui: "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", system-ui, sans-serif;
+      --display: "Segoe UI Variable Display", "Segoe UI", "SF Pro Display", system-ui, sans-serif;
+      --mono: "Cascadia Mono", "SF Mono", ui-monospace, Consolas, monospace;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    [hidden] { display: none !important; }
 
     html, body {
       height: 100%;
       background: var(--bg);
       color: var(--text);
-      font: 14px/1.5 var(--ui);
+      font: 400 14px/20px var(--ui);
     }
 
-    body {
+    body { display: grid; grid-template-rows: auto 1fr auto; }
+
+    button, input { font: inherit; color: inherit; }
+
+    /* header: the same brand mark the settings window uses */
+    header {
       display: flex;
-      flex-direction: column;
-      padding: 22px 28px 18px;
-      gap: 14px;
-      overflow: hidden;
-      background: var(--bg);
+      align-items: center;
+      gap: 12px;
+      padding: 0 24px;
+      height: 52px;
+      background: var(--deep);
+      border-bottom: 1px solid var(--line);
     }
 
-    .hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-
-    .hero h1 {
-      font: 500 28px/32px var(--display);
+    .brand {
+      font: 600 16px/1 var(--display);
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
 
-    .hero em {
-      font-style: normal;
+    .brand i {
+      width: 8px;
+      height: 16px;
+      border-radius: 2px;
       background: var(--hl);
-      color: #0b0b0c;
-      padding: 2px .24em;
-      border-radius: .22em;
+      display: inline-block;
     }
 
-    .dots { display: flex; gap: 6px; }
-    .dots i {
-      width: 7px; height: 7px; border-radius: 50%;
-      background: rgba(255, 255, 255, .18);
+    .step-count {
+      margin-left: auto;
+      font: 400 12px/16px var(--mono);
+      color: var(--faint);
+      font-variant-numeric: tabular-nums;
     }
-    .dots i.on { background: var(--hl); }
 
-    p.lead { color: var(--dim); font-size: 14.5px; }
+    /* page */
+    main { overflow: auto; padding: 28px 32px 24px; }
 
-    .step { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 12px; overflow: hidden; }
-    .step.on { display: flex; }
+    .step { display: none; max-width: 600px; margin: 0 auto; }
+    .step.on { display: block; animation: rise 260ms var(--ease) both; }
 
-    ul.feats { list-style: none; display: grid; gap: 8px; }
-    ul.feats li {
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    h1 { font: 500 26px/32px var(--display); margin-bottom: 6px; }
+    .lead { color: var(--dim); margin-bottom: 22px; }
+
+    .card {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 11px 13px;
-      display: grid;
-      grid-template-columns: 28px 1fr;
-      gap: 10px;
-      align-items: start;
+      border-radius: 12px;
+      padding: 2px 16px;
     }
-    ul.feats b { display: block; }
-    ul.feats span.d { color: var(--dim); font-size: 13px; }
 
-    .ic {
-      width: 28px; height: 28px; border-radius: 8px;
-      background: rgba(237, 237, 237, .08);
-      color: var(--text); display: grid; place-items: center; font-weight: 500;
+    .row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--line);
     }
+
+    .row:last-child { border-bottom: 0; }
+    .row .lbl { min-width: 0; }
+    .row .lbl b { display: block; font-weight: 500; }
+    .row .lbl span { color: var(--dim); font-size: 13px; line-height: 20px; }
 
     kbd {
-      font: 600 11.5px var(--ui);
-      padding: 1px 6px;
-      border-radius: 5px;
-      background: rgba(255, 255, 255, .1);
-      border-bottom: 1px solid rgba(255, 255, 255, .2);
+      font: 500 11px/16px var(--mono);
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--raised-2);
+      border: 1px solid var(--line-2);
+      white-space: nowrap;
     }
 
-    .styles, .themes {
-      display: grid;
-      gap: 8px;
-      overflow: auto;
-      min-height: 0;
-    }
-    .styles { grid-template-columns: repeat(4, 1fr); }
-    .themes { grid-template-columns: repeat(3, 1fr); }
+    /* style picker */
+    .styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 
-    .style, .theme {
+    .style {
+      position: relative;
       border: 1px solid var(--line);
       background: var(--card);
-      border-radius: 12px;
-      padding: 10px 8px;
-      cursor: pointer;
-      text-align: center;
-      color: var(--text);
-    }
-    .style:hover, .theme:hover { background: rgba(255, 255, 255, .06); }
-    .style.on { border-color: var(--hl); box-shadow: 0 0 0 1px var(--hl); }
-    .style .demo {
-      font: 600 13px var(--display);
-      margin-bottom: 4px;
-    }
-    .style label { color: var(--dim); font-size: 11.5px; cursor: pointer; }
-    .theme { display: flex; align-items: center; gap: 8px; text-align: left; cursor: default; }
-    .theme i {
-      width: 12px; height: 12px; border-radius: 50%; flex: none;
-      background: var(--c);
-    }
-    .theme b { font-size: 12.5px; font-weight: 500; }
-    .theme span { display: block; color: var(--dim); font-size: 11px; }
-
-    @keyframes pulse {
-      0%, 100% { opacity: .55; transform: translateY(0); }
-      50% { opacity: 1; transform: translateY(-2px); }
-    }
-
-    .pref {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
-    }
-    .pref span { color: var(--dim); font-size: 13px; display: block; }
-
-    .sw { position: relative; width: 42px; height: 24px; flex: none; }
-    .sw input { opacity: 0; width: 100%; height: 100%; position: absolute; cursor: pointer; margin: 0; }
-    .sw i { position: absolute; inset: 0; border-radius: 999px; background: #333; transition: .15s; }
-    .sw i::after {
-      content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%;
-      background: #fff; top: 3px; left: 3px; transition: .15s;
-    }
-    .sw input:checked + i { background: var(--hl); }
-    .sw input:checked + i::after { transform: translateX(18px); }
-
-    .note { color: var(--dim); font-size: 13px; }
-
-    .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
-    .actions .spacer { flex: 1; }
-
-    button {
-      font: 600 13.5px var(--ui);
-      border: 1px solid rgba(255, 255, 255, .08);
       border-radius: 10px;
-      padding: 10px 16px;
+      padding: 12px 10px;
       cursor: pointer;
-      color: var(--text);
-      background: rgba(255, 255, 255, .07);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
     }
-    button:hover { background: rgba(255, 255, 255, .14); }
-    button.primary {
+
+    .style:hover { border-color: var(--line-2); background: var(--raised); }
+    .style.on { border-color: var(--hl); box-shadow: 0 0 0 1px var(--hl) inset; }
+
+    .style .name {
+      font: 500 13px/18px var(--display);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .style .mark {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
       background: var(--hl);
-      border-color: transparent; color: #0b0b0c;
+      opacity: 0;
+      transition: opacity 150ms var(--ease);
     }
-    button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    button:disabled { opacity: .4; cursor: default; }
+
+    .style.on .mark { opacity: 1; }
+
+    /* artist themes */
+    .themes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      max-height: 252px;
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    .chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--card);
+      font-size: 13px;
+    }
+
+    .chip i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--c, var(--faint));
+      flex: none;
+    }
+
+    .chip b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip span { color: var(--faint); font-size: 12px; white-space: nowrap; margin-left: auto; }
+
+    .note { color: var(--faint); font-size: 12px; margin-top: 12px; }
+
+    /* switch, same as Settings */
+    .sw { position: relative; width: 40px; height: 24px; flex: none; margin-top: 2px; }
+    .sw input { opacity: 0; width: 100%; height: 100%; position: absolute; cursor: pointer; margin: 0; }
+    .sw i {
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      background: var(--raised-2);
+      box-shadow: inset 0 0 0 1px var(--line-2);
+      transition: background-color 150ms var(--ease);
+      pointer-events: none;
+    }
+    .sw i::after {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 4px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--text);
+      transition: transform 150ms var(--ease), background-color 150ms var(--ease);
+    }
+    .sw input:checked + i { background: var(--hl); box-shadow: none; }
+    .sw input:checked + i::after { transform: translateX(16px); background: var(--on-hl); }
+
+    /* footer */
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 24px;
+      background: var(--deep);
+      border-top: 1px solid var(--line);
+    }
+
+    .spacer { flex: 1; }
+
+    .btn {
+      border: 1px solid var(--line-2);
+      border-radius: 8px;
+      height: 32px;
+      padding: 0 16px;
+      background: var(--raised);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 500;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+    }
+
+    .btn:hover { background: var(--raised-2); }
+    .btn:active { transform: scale(.98); }
+
+    .btn.primary {
+      background: var(--hl);
+      border-color: transparent;
+      color: var(--on-hl);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+    }
+
+    .btn.primary:hover { filter: brightness(1.08); }
+    .btn.ghost { background: none; }
+    .btn.ghost:hover { background: var(--raised); }
+    .btn:disabled { opacity: .4; cursor: default; }
+    .btn:disabled:active { transform: none; }
+
+    :is(button, .style, label):focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+    .sw input:focus-visible + i { outline: 2px solid var(--hl); outline-offset: 2px; }
   </style>
 </head>
 
 <body>
-  <div class="hero">
-    <h1 id="title">Lyrics, <em>word by word</em></h1>
-    <div class="dots" id="dots" aria-hidden="true"></div>
-  </div>
-  <p class="lead" id="lead"></p>
+  <header>
+    <div class="brand"><i></i>Lyrify</div>
+    <div class="step-count" id="count">1 / 3</div>
+  </header>
 
-  <div class="step on" id="s0">
-    <ul class="feats">
-      <li>
-        <div class="ic">1</div>
-        <div><b>Just press play</b><span class="d">Spotify, Apple Music, YouTube Music, Tidal or a browser. No login.</span></div>
-      </li>
-      <li>
-        <div class="ic">2</div>
-        <div><b>It lives in the <span id="trayName">tray</span></b><span class="d">Open settings for styles, colours, position and mood.</span></div>
-      </li>
-      <li>
-        <div class="ic">3</div>
-        <div><b>Shortcuts that work anywhere</b><span class="d"><kbd id="hk">Ctrl+Alt</kbd>+<kbd>L</kbd> hide ·
-            <kbd id="hk2">Ctrl+Alt</kbd>+<kbd>S</kbd> next style ·
-            <kbd id="hk3">Ctrl+Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> timing</span></div>
-      </li>
-      <li>
-        <div class="ic">4</div>
-        <div><b>Words a bit off?</b><span class="d">Sync Words for This Song lets you tap along. Timing is remembered.</span></div>
-      </li>
-    </ul>
-  </div>
+  <main>
+    <section class="step on" id="s0" aria-live="polite">
+      <h1>Lyrify</h1>
+      <p class="lead" id="lead0"></p>
+      <div class="card">
+        <div class="row">
+          <div class="lbl"><b>Start a song</b><span id="sources"></span></div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>It runs from the <span id="trayName">tray</span></b>
+            <span>Closing the lyrics window leaves Lyrify running. Right-click the icon for settings.</span>
+          </div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Shortcuts</b>
+            <span><kbd id="hk">Ctrl+Alt</kbd>+<kbd>L</kbd> shows or hides the lyrics ·
+              <kbd id="hk2">Ctrl+Alt</kbd>+<kbd>S</kbd> changes the style ·
+              <kbd id="hk3">Ctrl+Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> move the timing</span>
+          </div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Words out of time?</b>
+            <span>Open Sync Words for This Song and tap each word as it's sung. The timing is kept for that song.</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
-  <div class="step" id="s1">
-    <div class="styles" id="styles"></div>
-  </div>
+    <section class="step" id="s1">
+      <h1>Pick a style</h1>
+      <p class="lead">Start with one. Switch any time from the <span class="trayWord">tray</span> icon or with the shortcut.</p>
+      <div class="styles" id="styles" role="group" aria-label="Lyric styles"></div>
+    </section>
 
-  <div class="step" id="s2">
-    <div class="pref">
-      <div><b>Automatic artist themes</b><span>Known artists get their own colour, type and motion.</span></div>
-      <label class="sw"><input type="checkbox" id="artistThemes" checked><i></i></label>
-    </div>
-    <div class="themes" id="themes"></div>
-    <p class="note" id="themeCount"></p>
-  </div>
+    <section class="step" id="s2">
+      <h1>Artist themes</h1>
+      <p class="lead">Some artists get their own colours, type and motion while they play.</p>
+      <div class="card">
+        <div class="row">
+          <div class="lbl"><b>Use artist themes</b>
+            <span>On by default. Turn it off to keep the style you picked, unchanged.</span>
+          </div>
+          <label class="sw"><input type="checkbox" id="artistThemes" checked aria-label="Use artist themes"><i></i></label>
+        </div>
+      </div>
+      <div class="themes" id="themes" style="margin-top:12px"></div>
+      <p class="note" id="themeCount"></p>
+    </section>
+  </main>
 
-  <div class="step" id="s3">
-    <ul class="feats">
-      <li>
-        <div class="ic">✓</div>
-        <div><b>You’re set</b><span class="d">Play a song and lyrics appear on the desktop. Change anything later in Settings.</span></div>
-      </li>
-      <li>
-        <div class="ic">♪</div>
-        <div><b>Try the demo</b><span class="d">Built-in songs if nothing is playing right now.</span></div>
-      </li>
-    </ul>
-  </div>
-
-  <div class="actions">
-    <button id="back" disabled>Back</button>
+  <footer>
+    <button class="btn ghost" id="back" disabled>Back</button>
     <span class="spacer"></span>
-    <button id="demo" hidden>Try demo songs</button>
-    <button id="settings" hidden>Open settings</button>
-    <button class="primary" id="next" autofocus>Next</button>
-  </div>
+    <button class="btn ghost" id="demo" hidden>Try the demo</button>
+    <button class="btn primary" id="next" autofocus>Next</button>
+  </footer>
 
   <script>
     (function () {
       const api = () => (window.pywebview && window.pywebview.api) || null;
       const $ = id => document.getElementById(id);
       const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-      const STEPS = [
-        { title: 'Lyrics, <em>word by word</em>', lead: 'Lyrify lights up whatever you play, one word at a time, on your desktop.' },
-        { title: 'Visualization styles', lead: 'Pick a starting look. You can shuffle or switch anytime with the shortcut.' },
-        { title: 'Artist themes', lead: 'When a known artist plays, Lyrify switches colour, type and motion to match them.' },
-        { title: 'Ready when you are', lead: 'These choices are saved. Replay this tour anytime from Settings › About.' },
-      ];
+      const LAST = 2;
       let step = 0, info = {};
 
-      function paintDots() {
-        $('dots').innerHTML = STEPS.map((_, i) => `<i class="${i === step ? 'on' : ''}"></i>`).join('');
-      }
-      function show() {
-        STEPS.forEach((_, i) => $('s' + i).classList.toggle('on', i === step));
-        $('title').innerHTML = STEPS[step].title;
-        $('lead').textContent = STEPS[step].lead;
+      function paint() {
+        for (let i = 0; i <= LAST; i++) $('s' + i).classList.toggle('on', i === step);
+        $('count').textContent = (step + 1) + ' / ' + (LAST + 1);
         $('back').disabled = step === 0;
-        $('next').textContent = step === STEPS.length - 1 ? 'Got it' : 'Next';
-        $('demo').hidden = step !== STEPS.length - 1;
-        $('settings').hidden = step !== STEPS.length - 1;
-        paintDots();
+        $('next').textContent = step === LAST ? 'Done' : 'Next';
+        $('demo').hidden = step !== LAST;
+        document.querySelector('main').scrollTop = 0;
+      }
+      function go(delta) {
+        const next = Math.min(LAST, Math.max(0, step + delta));
+        if (next === step) return;
+        step = next;
+        paint();
       }
       async function set(name, value) {
         const a = api(); if (!a || !a.set_setting) return;
@@ -267,50 +363,63 @@
         const a = api(); if (a) await a.welcome_action(name);
       }
 
-      $('back').addEventListener('click', () => { if (step > 0) { step--; show(); } });
-      $('next').addEventListener('click', () => {
-        if (step < STEPS.length - 1) { step++; show(); }
-        else act('done');
-      });
+      $('back').addEventListener('click', () => go(-1));
+      $('next').addEventListener('click', () => { if (step < LAST) go(1); else act('done'); });
       $('demo').addEventListener('click', () => act('demo'));
-      $('settings').addEventListener('click', () => act('settings'));
       $('artistThemes').addEventListener('change', () => set('artist_themes', $('artistThemes').checked));
       addEventListener('keydown', e => {
         if (e.key === 'Escape') act('done');
-        if (e.key === 'ArrowRight' || e.key === 'Enter') $('next').click();
-        if (e.key === 'ArrowLeft') $('back').click();
+        else if (e.key === 'ArrowRight') { e.preventDefault(); $('next').click(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); $('back').click(); }
+        else if (e.key === 'Enter' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('next').click(); }
       });
 
       function fill(data) {
         info = data || {};
-        const mods = info.hotkey_mods || 'Ctrl+Alt';
-        ['hk', 'hk2', 'hk3'].forEach(id => { const el = $(id); if (el) el.textContent = mods; });
-        if (info.tray_name) $('trayName').textContent = info.tray_name;
+        const mac = info.platform === 'macos';
+        const tray = info.tray_name || 'tray';
+        $('trayName').textContent = tray;
+        document.querySelectorAll('.trayWord').forEach(el => { el.textContent = tray; });
+        $('lead0').textContent = mac
+          ? 'Word-by-word lyrics for whatever is playing in Spotify or Apple Music.'
+          : 'Word-by-word lyrics for whatever is playing in Spotify, Apple Music, YouTube Music, Tidal or a browser tab.';
+        $('sources').textContent = 'Play it in your usual app. There is nothing to connect and no account to make.';
+        ['hk', 'hk2', 'hk3'].forEach(id => { const el = $(id); if (el) el.textContent = info.hotkey_mods || 'Ctrl+Alt'; });
         $('artistThemes').checked = info.artist_themes !== false;
-        $('styles').innerHTML = (info.styles || []).map(st => `
-          <button type="button" class="style${st.id === info.style ? ' on' : ''}" data-style="${esc(st.id)}">
-            <div class="demo">${esc(st.label)}</div>
-            <label>${esc(st.label)}</label>
+
+        const styles = info.styles || [];
+        $('styles').innerHTML = styles.map(st => `
+          <button type="button" class="style${st.id === info.style ? ' on' : ''}" data-style="${esc(st.id)}"
+                  aria-pressed="${st.id === info.style}">
+            <span class="mark"></span>
+            <span class="name">${esc(st.label)}</span>
           </button>`).join('');
         $('styles').querySelectorAll('.style').forEach(el => {
           el.addEventListener('click', () => {
-            $('styles').querySelectorAll('.style').forEach(x => x.classList.toggle('on', x === el));
+            $('styles').querySelectorAll('.style').forEach(x => {
+              const on = x === el;
+              x.classList.toggle('on', on);
+              x.setAttribute('aria-pressed', on);
+            });
             set('display_style', el.dataset.style);
           });
         });
-        $('themes').innerHTML = (info.themes || []).map(t => `
-          <div class="theme" style="--c:${esc(t.hl)}">
-            <i></i>
-            <div><b>${esc(t.label)}</b><span>${esc(t.mood || '')}</span></div>
+
+        const themes = (info.themes || []).slice(0, 9);
+        $('themes').innerHTML = themes.map(t => `
+          <div class="chip" style="--c:${esc(t.hl)}">
+            <i></i><b>${esc(t.label)}</b><span>${esc(t.mood || '')}</span>
           </div>`).join('');
-        const n = info.theme_count || (info.themes || []).length;
-        $('themeCount').textContent = n ? `${n} artist looks are built in. Here are a few.` : '';
+        const total = info.theme_count || (info.themes || []).length;
+        $('themeCount').textContent = total > themes.length
+          ? `${total} looks are built in. The rest are in Settings, under Look.`
+          : '';
       }
 
       async function boot() {
         const a = api();
         if (a && a.welcome_info) fill(await a.welcome_info());
-        show();
+        paint();
       }
       addEventListener('pywebviewready', boot);
       if (api()) boot();

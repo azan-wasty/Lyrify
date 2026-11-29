@@ -40,6 +40,8 @@ class _Session:
         self.props = SimpleNamespace(title=title, artist=artist, album_title="", thumbnail=None)
         self.status = _Status.PLAYING
         self.timeline = SimpleNamespace(position=timedelta(0), end_time=timedelta(0), last_updated_time=None)
+        self.accepts_seek = True
+        self.seeked = None
 
     def report(self, position, duration):
         """What the player tells Windows (and when)."""
@@ -55,6 +57,10 @@ class _Session:
 
     def get_timeline_properties(self):
         return self.timeline
+
+    async def try_change_playback_position_async(self, position):
+        self.seeked = position.total_seconds()
+        return self.accepts_seek
 
 
 class _Manager:
@@ -161,3 +167,42 @@ def test_duration_arriving_late_is_picked_up(monkeypatch):
     s.report(position=1.0, duration=187.0)
     later = _play(p, clock, 1)[-1][1]
     assert later.duration == 187.0
+
+
+def test_seek_jumps_and_ignores_a_report_from_before_the_jump(monkeypatch):
+    """Clicking the now-bar must move the lyrics, not snap back on the next poll."""
+    clock = _Clock()
+    s = _Session(clock)
+    s.report(position=10.0, duration=200.0)
+    p = _provider(monkeypatch, clock, s)
+    _play(p, clock, 2)                                    # settles around 12 s
+    loop = asyncio.new_event_loop()
+    try:
+        assert loop.run_until_complete(p.seek(120.0)) is True
+        assert s.seeked == 120.0
+        # the player had a report in flight describing the old position
+        s.report(position=12.5, duration=200.0)
+        track = loop.run_until_complete(p.get_current_track())
+        assert abs(track.position - 120.0) < 1.0
+        # then it agrees with the seek and we follow it again
+        s.report(position=121.0, duration=200.0)
+        track = loop.run_until_complete(p.get_current_track())
+        assert abs(track.position - 121.0) < 1.0
+    finally:
+        loop.close()
+
+
+def test_seek_returns_false_when_the_player_refuses(monkeypatch):
+    clock = _Clock()
+    s = _Session(clock)
+    s.accepts_seek = False
+    s.report(position=10.0, duration=200.0)
+    p = _provider(monkeypatch, clock, s)
+    _play(p, clock, 1)
+    loop = asyncio.new_event_loop()
+    try:
+        assert loop.run_until_complete(p.seek(120.0)) is False
+        track = loop.run_until_complete(p.get_current_track())
+        assert track.position < 20.0                    # still the real position
+    finally:
+        loop.close()

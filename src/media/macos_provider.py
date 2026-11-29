@@ -176,6 +176,27 @@ class MacOSMediaProvider(BaseMediaProvider):
         ok, _ = await asyncio.to_thread(_run_osascript, f'tell application "{app}" to {as_cmd}')
         return ok
 
+    async def seek(self, position_sec: float) -> bool:
+        """Jump to a point in the song (Spotify and Music both accept player position)."""
+        app = self._active_app
+        if not app:
+            players = await self.list_players()
+            app = players[0] if players else ""
+        if not app:
+            return False
+        try:
+            pos = max(0.0, float(position_sec))
+        except (TypeError, ValueError):
+            return False
+        ok, _ = await asyncio.to_thread(
+            _run_osascript, f'tell application "{app}" to set player position to {pos:.3f}')
+        if ok:
+            self._reported_at = time.monotonic()
+            with self._lock:
+                if self._last is not None:
+                    self._last = replace(self._last, position=pos)
+        return ok
+
     # ------------------------------------------------------------------ polling
     async def get_current_track(self) -> Optional[TrackInfo]:
         now = time.monotonic()

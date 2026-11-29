@@ -75,6 +75,16 @@ body.has-art .bg-blur {
   opacity: 1;
 }
 
+/* Dim the wallpaper behind the lyrics */
+body.wall-dim .bg-blur {
+  filter: brightness(var(--wall-dim, 0.35));
+}
+
+/* Blur the wallpaper behind the lyrics */
+body.wall-blur .bg-blur {
+  filter: blur(12px);
+}
+
 body.mode-fullscreen[data-fsbg="black"] .bg-blur,
 body.mode-fullscreen[data-fsbg="wallpaper"] .bg-blur,
 body.mode-wallpaper:not(.album-bg) .bg-blur {
@@ -487,11 +497,28 @@ body.is-playing .nb-btn .i-pause {
   border-radius: 2px;
   position: relative;
   cursor: pointer;
-  transition: height .18s ease;
+  transition: height .18s ease, background-color .18s ease;
+  touch-action: none;
+}
+
+/* a taller hit area, without moving the 4px bar itself */
+.nb-track::before {
+  content: "";
+  position: absolute;
+  inset: -9px 0;
 }
 
 .nb-track:hover {
   height: 6px;
+}
+
+.nb-track:active {
+  cursor: grabbing;
+}
+
+.nb-track:focus-visible {
+  outline: 2px solid var(--hl);
+  outline-offset: 4px;
 }
 
 .nb-fill {
@@ -516,7 +543,8 @@ body.is-playing .nb-btn .i-pause {
   pointer-events: none;
 }
 
-.nb-track:hover .nb-thumb {
+.nb-track:hover .nb-thumb,
+.nb-track:focus-visible .nb-thumb {
   opacity: 1;
 }
 

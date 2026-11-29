@@ -102,7 +102,7 @@ class AppCoordinator:
         self.audio = AudioAnalyzer()
         self.genre = GenreTags(config.dir / "genre_tags.json" if config else None)
         self.artwork = ArtworkFinder(config.dir / "artwork.json" if config else None)
-        self._commands: "queue.Queue[str]" = queue.Queue()
+        self._commands: "queue.Queue[object]" = queue.Queue()
         self._mood_started = 0.0
         self._tags: list = []
         self.bridge.beat_source = self._beat_snapshot
@@ -336,8 +336,18 @@ class AppCoordinator:
         self.current_track = None  # Force refresh
 
     def seek(self, position_sec: float):
+        try:
+            pos = max(0.0, float(position_sec))
+        except (TypeError, ValueError):
+            return
+        t = self.current_track
+        if t and t.duration > 0:
+            pos = min(pos, t.duration)
         if self.settings.mock_mode:
-            self.mock_provider.seek(position_sec)
+            self.mock_provider.seek(pos)
+        else:
+            # The media session only exists on the polling thread, so hand the jump over to it.
+            self._commands.put(("seek", pos))
 
     # playback controls: the demo player directly, real apps through Windows' media controls
     # (run on the polling thread, where the media session lives)
@@ -489,7 +499,7 @@ class AppCoordinator:
             return
         self.welcome_window = webview.create_window(
             "Welcome to Lyrify", self._ui("welcome.html"), js_api=self.bridge,
-            width=720, height=760, resizable=False, background_color="#08070d", on_top=True,
+            width=720, height=700, resizable=False, background_color="#121212", on_top=True,
         )
         self.welcome_window.events.closed += lambda: setattr(self, "welcome_window", None)
 
@@ -527,7 +537,7 @@ class AppCoordinator:
 
     def _daily_update_check(self):
         """At most once a day, when enabled: a tray notification if a newer release is out."""
-        self._report_failed_update()
+        self._report_update_result()
         if not self.settings.check_updates or time.time() - self.settings.last_update_check < 86400:
             return
         self.settings.last_update_check = time.time()
@@ -604,14 +614,20 @@ class AppCoordinator:
             self._update.update(fields)
             return dict(self._update)
 
-    def _report_failed_update(self):
-        from src.core.updates import read_last_error
+    def _report_update_result(self):
+        """After an update: say whether it landed (and why not) instead of staying silent."""
+        from src.core.updates import read_applied, read_last_error
         base = self.config.dir if self.config else None
         err = read_last_error(base)
         if err:
             self._set_update(state="error", error=err)
             if self.on_notify:
                 self.on_notify("Update failed", err)
+            return
+        if read_applied(base):
+            self._set_update(state="idle", error="")
+            if self.on_notify:
+                self.on_notify("Lyrify updated", f"You're on version {APP_VERSION}.")
 
     def check_updates(self, notify: bool = False):
         from src.core.updates import check_for_update, frozen_app_path
@@ -672,22 +688,42 @@ class AppCoordinator:
         return self._set_update(state="idle", error="", progress=0.0, bytes=0)
 
     def apply_update(self):
-        from src.core.updates import frozen_app_path, spawn_installer, updates_dir
+        from src.core.updates import frozen_app_path, spawn_installer, started_path, updates_dir
         payload = self._update_payload
         target = frozen_app_path()
         info = self.update_status()
         if not payload or not payload.is_file() or not target:
             return self._open_release_page(info)
         kind = info.get("kind") or "installer"
-        directory = updates_dir(self.config.dir if self.config else None)
+        base = self.config.dir if self.config else None
+        directory = updates_dir(base)
+        started = started_path(base)
         self._set_update(state="installing", error="")
         try:
-            spawn_installer(payload, target, kind, directory)
+            proc = spawn_installer(payload, target, kind, directory)
         except Exception as e:
             log.exception("Could not start the update helper")
             return self._set_update(state="error", error=f"Could not start the installer ({e.__class__.__name__}).")
-        threading.Timer(0.5, self.quit).start()
+        # Close only once the helper has reported in, so a helper that Windows refuses to run
+        # (policy, antivirus) can't leave the user with neither the app nor the update.
+        threading.Thread(target=self._await_update_helper, args=(proc, started), daemon=True).start()
         return self.update_status()
+
+    def _await_update_helper(self, proc, started: Path):
+        deadline = time.time() + 8.0
+        while time.time() < deadline:
+            try:
+                if started.is_file():
+                    threading.Timer(0.6, self.quit).start()
+                    return
+            except OSError:
+                pass
+            if proc.poll() is not None:
+                break
+            time.sleep(0.1)
+        log.error("Update helper did not start (exit code %s)", proc.poll())
+        self._set_update(state="error",
+                         error="The update helper didn't start. Lyrify is still open, try again.")
 
     def _open_release_page(self, info: Optional[dict] = None):
         import webbrowser
@@ -1221,7 +1257,11 @@ class AppCoordinator:
             last_turn = time.time()
             while not self._commands.empty():
                 try:
-                    loop.run_until_complete(self.gsmtc_provider.control(self._commands.get_nowait()))
+                    cmd = self._commands.get_nowait()
+                    if isinstance(cmd, tuple) and cmd[0] == "seek":
+                        loop.run_until_complete(self.gsmtc_provider.seek(float(cmd[1])))
+                    else:
+                        loop.run_until_complete(self.gsmtc_provider.control(str(cmd)))
                 except Exception:
                     log.exception("Media control failed")
             try:

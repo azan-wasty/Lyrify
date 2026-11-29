@@ -2,7 +2,7 @@
 import asyncio
 import base64
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 from src.media.base import BaseMediaProvider
 from src.models.track import PlaybackStatus, TrackInfo
@@ -37,6 +37,7 @@ class GSMTCMediaProvider(BaseMediaProvider):
         self._last_status = PlaybackStatus.STOPPED
         self._cached_thumbnail_b64 = ""
         self._last_raw = None            # the last timeline report we saw, to tell new reports from repeats
+        self._seek = None                # (position we jumped from, where to, when) until the player agrees
         self._thumb_tries = 0
         self._thumb_retry_at = 0.0
         self._on_track_change: Optional[Callable[[TrackInfo], None]] = None
@@ -91,6 +92,36 @@ class GSMTCMediaProvider(BaseMediaProvider):
             return bool(await asyncio.wait_for(fn(), timeout=2.0))
         except Exception:
             return False
+
+    async def seek(self, position_sec: float) -> bool:
+        """Jump to a point in the song through Windows' media controls.
+
+        Not every player implements this (Spotify and most browsers do); when the session
+        refuses, the UI keeps following the player instead of pretending it moved.
+        """
+        session = getattr(self, "_session", None)
+        if not session:
+            return False
+        try:
+            pos = max(0.0, float(position_sec))
+        except (TypeError, ValueError):
+            return False
+        try:
+            ok = bool(await asyncio.wait_for(
+                session.try_change_playback_position_async(timedelta(seconds=pos)), timeout=2.0))
+        except Exception:
+            return False
+        if not ok:
+            return False
+        now = time.time()
+        played = now - self._last_update_time if self._last_status == PlaybackStatus.PLAYING else 0.0
+        from_pos = self._last_position + played
+        self._seek = (from_pos, pos, now)
+        # Move our own clock at once, so the next poll already reports the new position.
+        self._last_position = pos
+        self._last_update_time = now
+        self._last_raw = None
+        return True
 
     async def list_players(self) -> list:
         """App ids that currently have a media session (for the settings window)."""
@@ -215,12 +246,25 @@ class GSMTCMediaProvider(BaseMediaProvider):
             now = time.time()
             track_id = f"{artist} - {title}"
 
+            # A seek we asked for is pending until the player's own report agrees with it.
+            # Reports that were already in flight when we jumped still describe the old spot.
+            if self._seek is not None:
+                from_pos, target, asked_at = self._seek
+                if abs(reported_pos - target) <= 1.5:
+                    self._seek = None
+                elif now - asked_at > 3.0:
+                    self._seek = None                      # never moved: follow the player again
+                    if has_timeline:
+                        self._last_position = reported_pos
+                        self._last_update_time = now
+
             # Check if track changed
             if track_id != self._last_track_id:
                 self._last_track_id = track_id
                 self._last_position = reported_pos
                 self._last_update_time = now
                 self._last_status = status
+                self._seek = None
                 # Fetch new thumbnail (browsers often publish the art a moment after the title)
                 self._cached_thumbnail_b64 = await self._read_thumbnail_base64(props.thumbnail)
                 self._thumb_tries = 1
@@ -243,7 +287,10 @@ class GSMTCMediaProvider(BaseMediaProvider):
             # Re-anchor only on a *new* report that disagrees with our clock (seek, buffering).
             # A repeated, stale report must never drag the position back.
             predicted = self._last_position + (now - self._last_update_time if self._last_status == PlaybackStatus.PLAYING else 0)
-            if fresh_report and has_timeline:
+            stale_after_seek = (
+                self._seek is not None and abs(reported_pos - self._seek[0]) < 2.5
+            )
+            if fresh_report and has_timeline and not stale_after_seek:
                 if abs(reported_pos - predicted) > 0.35 or status != self._last_status:
                     self._last_position = reported_pos
                     self._last_update_time = now

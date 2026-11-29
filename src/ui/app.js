@@ -272,6 +272,7 @@
     body.dataset.slab = (s.artist_style && s.artist_slab) || s.slab_shape || 'sharp';
     root.setProperty('--wall-dim', s.wall_dim ?? 0.35);
     body.classList.toggle('wall-blur', !!s.wall_blur);
+    body.classList.toggle('wall-dim', !!s.wall_dim);
     body.classList.toggle('album-bg', !!s.album_background);
     body.dataset.fsbg = s.fullscreen_bg || 'black';
     setLayout(s.fullscreen_layout || 'lyrics');
@@ -487,6 +488,13 @@
     const now = performance.now();
     const predicted = basePos + (playing ? (now - baseTime) / 1000 : 0);
     const drift = reported - predicted;
+    if (now < seekUntil) {
+      // Right after a seek the player still reports where we jumped from. Hold our own
+      // position until it agrees, then go back to normal corrections.
+      if (Math.abs(drift) < 0.75) { seekUntil = 0; basePos = predicted; baseTime = now; }
+      playing = isPlaying;
+      return;
+    }
     if (!isPlaying || !playing || Math.abs(drift) > 0.6) {
       basePos = reported;
       if (Math.abs(drift) > 0.6) lastPos = 0; // allow a backwards seek
@@ -1415,6 +1423,7 @@
   }
 
   let snapUntil = 0;       // after a seek, words jump to their place instead of gliding from the old line
+  let seekUntil = 0;       // just seeked: ignore the player's old position until it catches up
   let lastActiveKey = '';
   function render(slots) {
     const snap = performance.now() < snapUntil;
@@ -1568,15 +1577,13 @@
     // never tick backwards on tiny corrections (that is what makes words flicker)
     if (playing && pos < lastPos && lastPos - pos < 0.6) pos = lastPos;
     lastPos = pos;
-    if (duration > 0) {
+    if (duration > 0 && !seeking) {
       const pct = Math.max(0, Math.min(100, (pos / duration) * 100)) + '%';
       if (progressFill) progressFill.style.width = pct;
       if (progressThumb) progressThumb.style.setProperty('--pct', pct);
-      const fmtT = s => { const m = Math.floor(s / 60), sec = Math.floor(s % 60); return `${m}:${sec < 10 ? '0' : ''}${sec}`; };
-      const curStr = fmtT(Math.max(0, pos)), totStr = fmtT(duration);
       const curEl = document.getElementById('nowTimeCur'), totEl = document.getElementById('nowTimeTot');
-      if (curEl) curEl.textContent = curStr;
-      if (totEl) totEl.textContent = totStr;
+      if (curEl) curEl.textContent = fmtClock(Math.max(0, pos));
+      if (totEl) totEl.textContent = fmtClock(duration);
     }
     const now = performance.now();
     let loc = null, drifting = false;
@@ -1626,13 +1633,68 @@
   btnMode.addEventListener('click', () => setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]));
   btnDemo.addEventListener('click', () => { setDemo(!demoMode); call('toggle_mock_mode', demoMode); });
 
-  if (progressBarWrap) progressBarWrap.addEventListener('click', e => {
-    if (!duration) return;
+  // ---------- Progress bar: click, drag or arrow keys to seek ----------
+  let seeking = false;
+  const fmtClock = s => { const m = Math.floor(s / 60), sec = Math.floor(s % 60); return `${m}:${sec < 10 ? '0' : ''}${sec}`; };
+  function timeAt(clientX) {
     const r = progressBarWrap.getBoundingClientRect();
-    basePos = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * duration;
+    if (!r.width || !duration) return 0;
+    const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    return f * duration;
+  }
+  function paintSeek(sec) {
+    if (!duration) return;
+    const pct = Math.max(0, Math.min(100, (sec / duration) * 100)) + '%';
+    if (progressFill) progressFill.style.width = pct;
+    if (progressThumb) progressThumb.style.setProperty('--pct', pct);
+    const cur = document.getElementById('nowTimeCur');
+    if (cur) cur.textContent = fmtClock(sec);
+    if (progressBarWrap) progressBarWrap.setAttribute('aria-valuenow', Math.round(sec));
+  }
+  function commitSeek(sec) {
+    if (!duration) return;
+    basePos = Math.max(0, Math.min(duration, sec));
     baseTime = performance.now();
+    lastPos = 0;
+    snapUntil = performance.now() + 500;
+    seekUntil = performance.now() + 1200;
+    paintSeek(basePos);
     call('seek', basePos);
-  });
+  }
+  if (progressBarWrap) {
+    progressBarWrap.addEventListener('pointerdown', e => {
+      if (!duration || e.button !== 0) return;
+      seeking = true;
+      try { progressBarWrap.setPointerCapture(e.pointerId); } catch (_) { }
+      paintSeek(timeAt(e.clientX));
+      e.preventDefault();
+    });
+    progressBarWrap.addEventListener('pointermove', e => {
+      if (!seeking) return;
+      paintSeek(timeAt(e.clientX));
+    });
+    const end = e => {
+      if (!seeking) return;
+      seeking = false;
+      try { progressBarWrap.releasePointerCapture(e.pointerId); } catch (_) { }
+      commitSeek(timeAt(e.clientX));
+    };
+    progressBarWrap.addEventListener('pointerup', end);
+    progressBarWrap.addEventListener('pointercancel', () => { seeking = false; });
+    progressBarWrap.addEventListener('keydown', e => {
+      if (!duration) return;
+      const step = e.shiftKey ? 15 : 5;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        commitSeek(basePos + (e.key === 'ArrowRight' ? step : -step));
+      } else if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        e.stopPropagation();
+        commitSeek(e.key === 'Home' ? 0 : duration);
+      }
+    });
+  }
 
   addEventListener('keydown', e => {
     const k = e.key;

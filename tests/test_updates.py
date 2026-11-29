@@ -2,6 +2,8 @@
 import hashlib
 import io
 import json
+import subprocess
+import sys
 import threading
 
 import pytest
@@ -245,9 +247,53 @@ def test_helper_env_resets_pyinstaller_state():
 
 
 def test_helper_waits_for_all_lyrify_processes(tmp_path):
-    text = updates.write_helper(tmp_path, windows=True).read_text(encoding="utf-8")
-    assert 'Get-Process -Name "Lyrify"' in text
+    text = updates.write_helper(tmp_path, windows=True).read_text(encoding="utf-8-sig")
+    assert "Wait-ForApp" in text
     assert "installer.log" in text
+
+
+def test_helper_never_throws_when_the_app_is_already_gone(tmp_path):
+    """Regression: `Get-Process -Name Lyrify` throws when nothing matches, and
+    $ErrorActionPreference = "Stop" turned that into "the update never applies"."""
+    text = updates.write_helper(tmp_path, windows=True).read_text(encoding="utf-8-sig")
+    assert "Get-Process -Name $name -ErrorAction SilentlyContinue" in text
+    assert 'Get-Process -Name "Lyrify")' not in text
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the update helper is Windows-only")
+def test_helper_replaces_the_exe_when_no_process_is_running(tmp_path):
+    """End to end: the real PowerShell helper, with Lyrify already closed, must swap the
+    binary, stamp applied.txt, clear the payload and leave no error behind."""
+    work = tmp_path / "updates"
+    work.mkdir()
+    payload = work / "Lyrify.exe"
+    target = tmp_path / "UpdateTarget.exe"
+    payload.write_bytes(b"MZ" + b"new-build" * 4096)
+    target.write_bytes(b"MZ" + b"old-build" * 4096)
+    expected = payload.read_bytes()
+    helper = updates.write_helper(work, windows=True)
+    error_file = work / "last-error.txt"
+    started_file = work / "helper-started.txt"
+
+    cmd = updates.install_command(payload, target, "replace", 0, helper, error_file, started_file)
+    cmd.append("-NoLaunch")
+    subprocess.run(cmd, timeout=180, check=True)
+
+    assert target.read_bytes() == expected
+    assert started_file.is_file()
+    assert not error_file.exists()
+    assert updates.read_applied(tmp_path)          # the stamp the next launch reads
+    assert not payload.exists()
+    log = (work / "apply-update.log").read_text(encoding="utf-8", errors="replace")
+    assert "FAILED" not in log
+    assert "replaced" in log
+
+
+def test_applied_stamp_is_read_once(tmp_path):
+    path = updates.applied_path(tmp_path)
+    path.write_text("2026-01-01T00:00:00\n", encoding="utf-8")
+    assert updates.read_applied(tmp_path).startswith("2026-01-01")
+    assert updates.read_applied(tmp_path) == ""
 
 
 def test_package_version_matches_app_version():

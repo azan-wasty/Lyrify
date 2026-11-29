@@ -309,17 +309,67 @@ def read_last_error(base: Optional[Path] = None) -> str:
         return ""
 
 
+def applied_path(base: Optional[Path] = None) -> Path:
+    return updates_dir(base) / "applied.txt"
+
+
+def read_applied(base: Optional[Path] = None) -> str:
+    """When the helper finished an update, the stamp it left behind (empty otherwise)."""
+    path = applied_path(base)
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+        path.unlink()
+        return text
+    except OSError:
+        return ""
+
+
 HELPER_PS1 = r'''param(
   [Parameter(Mandatory=$true)][string]$Payload,
   [Parameter(Mandatory=$true)][string]$Target,
   [Parameter(Mandatory=$true)][int]$PidToWait,
   [Parameter(Mandatory=$true)][string]$Mode,
-  [Parameter(Mandatory=$true)][string]$ErrorFile
+  [Parameter(Mandatory=$true)][string]$ErrorFile,
+  [string]$StartedFile = "",
+  [switch]$NoLaunch
 )
 $ErrorActionPreference = "Stop"
 $LogFile = Join-Path (Split-Path -Parent $Payload) "apply-update.log"
 function Log([string]$msg) {
   try { Add-Content -LiteralPath $LogFile -Value ("{0}  {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $msg) -Encoding utf8 } catch {}
+}
+# Get-Process writes an error when nothing matches, and $ErrorActionPreference = "Stop" turns
+# that into a script-ending failure. Always read "no such process" as "not running": asking
+# this question while Lyrify is already gone used to abort the whole update.
+function Running([string]$name) {
+  if (-not $name) { return @() }
+  try { return @(Get-Process -Name $name -ErrorAction SilentlyContinue) } catch { return @() }
+}
+function Fail([string]$msg) {
+  Log "FAILED: $msg"
+  try { Set-Content -LiteralPath $ErrorFile -Value $msg -Encoding utf8 } catch {}
+  if (-not $NoLaunch -and (Test-Path -LiteralPath $Target)) {
+    Start-Process -FilePath $Target -ErrorAction SilentlyContinue
+  }
+  exit 1
+}
+function Wait-ForApp([int]$procId, [string]$target) {
+  if ($procId -gt 0) {
+    try {
+      if (Get-Process -Id $procId -ErrorAction SilentlyContinue) {
+        Wait-Process -Id $procId -Timeout 90 -ErrorAction SilentlyContinue
+      }
+    } catch {}
+  }
+  # A one-file build keeps its bootloader around for a moment and that keeps Lyrify.exe
+  # locked. Wait until nothing named like the app is left (30 s at most) before touching it.
+  $base = ""
+  try { $base = [IO.Path]::GetFileNameWithoutExtension($target) } catch {}
+  for ($n = 0; $n -lt 120; $n++) {
+    if ((Running $base).Count -eq 0) { return }
+    Start-Sleep -Milliseconds 250
+  }
+  throw "Lyrify was still running after 30 seconds."
 }
 function Get-InstalledExe([string]$Fallback) {
   # The installer always writes to its own folder, which may not be where the running copy
@@ -334,25 +384,26 @@ function Get-InstalledExe([string]$Fallback) {
   if (Test-Path -LiteralPath $exe) { return $exe }
   return $Fallback
 }
-function Fail([string]$msg) {
-  Log "FAILED: $msg"
-  Set-Content -LiteralPath $ErrorFile -Value $msg -Encoding utf8
-  if (Test-Path -LiteralPath $Target) {
-    Start-Process -FilePath $Target
+function Replace-File([string]$from, [string]$to) {
+  $want = (Get-Item -LiteralPath $from).Length
+  for ($n = 0; $n -lt 30; $n++) {
+    try {
+      Copy-Item -LiteralPath $from -Destination $to -Force
+      if ((Get-Item -LiteralPath $to).Length -eq $want) { return $true }
+    } catch {}
+    Start-Sleep -Milliseconds 500
   }
-  exit 1
+  return $false
 }
 try {
   Log "helper started: mode=$Mode payload=$Payload target=$Target pid=$PidToWait"
-  $proc = Get-Process -Id $PidToWait -ErrorAction SilentlyContinue
-  if ($proc) { Wait-Process -Id $PidToWait -Timeout 90 -ErrorAction SilentlyContinue }
-  # A single-file build also has a bootloader process that outlives the app for a moment and
-  # keeps Lyrify.exe locked. Wait until no Lyrify process is left (up to 30 s) before installing.
-  for ($n = 0; $n -lt 60; $n++) {
-    if (-not (Get-Process -Name "Lyrify" -ErrorAction SilentlyContinue)) { break }
-    Start-Sleep -Milliseconds 500
+  # Lyrify watches for this before closing itself, so a helper that cannot run leaves the
+  # app open (and says why) instead of closing into nothing.
+  if ($StartedFile) {
+    try { Set-Content -LiteralPath $StartedFile -Value (Get-Date -Format "s") -Encoding utf8 } catch {}
   }
-  Start-Sleep -Seconds 1
+  Wait-ForApp $PidToWait $Target
+  Start-Sleep -Milliseconds 400
   $Launch = $Target
   if ($Mode -eq "installer") {
     $InstallLog = Join-Path (Split-Path -Parent $Payload) "installer.log"
@@ -361,18 +412,23 @@ try {
     Log "installer exit code $($p.ExitCode)"
     $Launch = Get-InstalledExe $Target
   } elseif ($Mode -eq "replace") {
-    $copied = $false
-    for ($n = 0; $n -lt 20; $n++) {
-      try { Copy-Item -LiteralPath $Payload -Destination $Target -Force; $copied = $true; break }
-      catch { Start-Sleep -Seconds 1 }
+    if (-not (Replace-File $Payload $Target)) { Fail "Could not replace Lyrify.exe (file in use)." }
+    Log "replaced $Target"
+    # The screensaver is the same program under another name; keep the pair in step.
+    $scr = Join-Path (Split-Path -Parent $Target) "Lyrify.scr"
+    if (Test-Path -LiteralPath $scr) {
+      try { Copy-Item -LiteralPath $Payload -Destination $scr -Force } catch { Log "could not refresh Lyrify.scr: $($_.Exception.Message)" }
     }
-    if (-not $copied) { Fail "Could not replace Lyrify.exe (file in use)." }
   } else {
     Fail "Unknown update mode $Mode"
   }
+  # Stamp the update so the next launch can confirm it worked instead of staying silent.
+  try {
+    Set-Content -LiteralPath (Join-Path (Split-Path -Parent $ErrorFile) "applied.txt") -Value (Get-Date -Format "s") -Encoding utf8
+  } catch {}
   Log "launching $Launch"
-  if (Test-Path -LiteralPath $Launch) {
-    Start-Process -FilePath $Launch
+  if (-not $NoLaunch -and (Test-Path -LiteralPath $Launch)) {
+    Start-Process -FilePath $Launch -ErrorAction SilentlyContinue
   }
   Remove-Item -LiteralPath $Payload -Force -ErrorAction SilentlyContinue
   if (Test-Path -LiteralPath $ErrorFile) { Remove-Item -LiteralPath $ErrorFile -Force -ErrorAction SilentlyContinue }
@@ -388,11 +444,13 @@ TARGET="$2"
 PID_TO_WAIT="$3"
 MODE="$4"
 ERROR_FILE="$5"
+STARTED_FILE="${6:-}"
 fail() {
   printf '%s\n' "$1" > "$ERROR_FILE"
   open -a "$TARGET" 2>/dev/null || true
   exit 1
 }
+[ -n "$STARTED_FILE" ] && printf '%s\n' "$(date -u +%FT%TZ)" > "$STARTED_FILE" 2>/dev/null || true
 if kill -0 "$PID_TO_WAIT" 2>/dev/null; then
   while kill -0 "$PID_TO_WAIT" 2>/dev/null; do sleep 1; done
 fi
@@ -411,7 +469,9 @@ def write_helper(directory: Path, windows: Optional[bool] = None) -> Path:
         windows = sys.platform == "win32"
     if windows:
         path = directory / "apply-update.ps1"
-        path.write_text(HELPER_PS1, encoding="utf-8")
+        # Windows PowerShell 5.1 reads a script without a BOM as ANSI; the BOM keeps any
+        # non-ASCII text in the script from being mangled on a non-English machine.
+        path.write_text(HELPER_PS1, encoding="utf-8-sig", newline="\r\n")
         return path
     path = directory / "apply-update.sh"
     path.write_text(HELPER_SH, encoding="utf-8", newline="\n")
@@ -422,10 +482,14 @@ def write_helper(directory: Path, windows: Optional[bool] = None) -> Path:
     return path
 
 
+def started_path(base: Optional[Path] = None) -> Path:
+    return updates_dir(base) / "helper-started.txt"
+
+
 def install_command(payload: Path, target: Path, mode: str, pid: int, helper: Path,
-                    error_file: Path) -> list:
+                    error_file: Path, started_file: Optional[Path] = None) -> list:
     if helper.suffix.lower() == ".ps1":
-        return [
+        cmd = [
             "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
             "-WindowStyle", "Hidden", "-File", str(helper),
             "-Payload", str(payload),
@@ -434,7 +498,13 @@ def install_command(payload: Path, target: Path, mode: str, pid: int, helper: Pa
             "-Mode", mode,
             "-ErrorFile", str(error_file),
         ]
-    return ["bash", str(helper), str(payload), str(target), str(pid), mode, str(error_file)]
+        if started_file is not None:
+            cmd += ["-StartedFile", str(started_file)]
+        return cmd
+    cmd = ["bash", str(helper), str(payload), str(target), str(pid), mode, str(error_file)]
+    if started_file is not None:
+        cmd.append(str(started_file))
+    return cmd
 
 
 def clean_child_env(env: Optional[dict] = None) -> dict:
@@ -454,11 +524,17 @@ def clean_child_env(env: Optional[dict] = None) -> dict:
 
 
 def spawn_installer(payload: Path, target: Path, mode: str, directory: Path,
-                    pid: Optional[int] = None) -> list:
+                    pid: Optional[int] = None) -> subprocess.Popen:
     """Start the helper that waits for this process, applies the update, and relaunches."""
     helper = write_helper(directory, windows=sys.platform == "win32")
-    error_file = last_error_path(directory.parent if directory.name == "updates" else directory)
-    cmd = install_command(payload, target, mode, pid or os.getpid(), helper, error_file)
+    base = directory.parent if directory.name == "updates" else directory
+    error_file = last_error_path(base)
+    started_file = started_path(base)
+    try:
+        started_file.unlink()
+    except OSError:
+        pass
+    cmd = install_command(payload, target, mode, pid or os.getpid(), helper, error_file, started_file)
     kwargs: dict[str, Any] = {"close_fds": True, "env": clean_child_env()}
     if sys.platform == "win32":
         kwargs["creationflags"] = (
@@ -471,8 +547,7 @@ def spawn_installer(payload: Path, target: Path, mode: str, directory: Path,
         kwargs["stderr"] = subprocess.DEVNULL
     else:
         kwargs["start_new_session"] = True
-    subprocess.Popen(cmd, **kwargs)
-    return cmd
+    return subprocess.Popen(cmd, **kwargs)
 
 
 def idle_status(current: str = APP_VERSION, extra: Optional[dict] = None) -> dict:

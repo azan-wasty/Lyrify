@@ -68,3 +68,25 @@ def test_app_coordinator_cycle_mock():
     
     asyncio.run(_test())
 
+
+
+def test_seek_moves_the_demo_player():
+    coordinator = AppCoordinator(settings=AppSettings(mock_mode=True))
+    coordinator.seek(42.0)
+    assert abs(coordinator.mock_provider.position - 42.0) < 0.01
+
+
+def test_seek_goes_through_the_media_session_for_real_players():
+    """A real player only exposes seek on the polling thread, so the call is queued."""
+    coordinator = AppCoordinator(settings=AppSettings(mock_mode=False))
+    coordinator.seek(42.0)
+    assert coordinator._commands.get_nowait() == ("seek", 42.0)
+
+
+def test_seek_ignores_junk_and_clamps_to_the_song():
+    coordinator = AppCoordinator(settings=AppSettings(mock_mode=True))
+    coordinator.seek("not a number")
+    coordinator.seek(-30.0)
+    assert coordinator.mock_provider.position == 0.0
+    coordinator.seek(10 ** 6)
+    assert coordinator.mock_provider.position <= coordinator.mock_provider.tracks[0]["duration"]

@@ -65,7 +65,9 @@
       </div>
       <div class="nb-progress-row">
         <span class="nb-time" id="nowTimeCur">0:00</span>
-        <div class="nb-track" id="nowProgressWrap">
+        <div class="nb-track" id="nowProgressWrap" role="slider" tabindex="0"
+             aria-label="Song position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+             title="Click or drag to jump (←/→ when focused)">
           <div class="nb-fill" id="nowProgressFill"></div>
           <div class="nb-thumb" id="nowProgressThumb"></div>
         </div>
