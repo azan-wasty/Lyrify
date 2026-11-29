@@ -710,12 +710,14 @@ class AppCoordinator:
         return self.update_status()
 
     def _await_update_helper(self, proc, started: Path):
-        # The helper can take up to ~30s (Wait-ForApp) + a few seconds to stamp and launch.
+        # The helper can take up to ~45s (Wait-ForApp + stamp + launch).
         # Wait long enough for it to finish its startup sequence.
-        deadline = time.time() + 60.0
+        deadline = time.time() + 45.0
+        started_found = False
         while time.time() < deadline:
             try:
                 if started.is_file():
+                    started_found = True
                     threading.Timer(0.6, self.quit).start()
                     return
             except OSError:
@@ -724,16 +726,19 @@ class AppCoordinator:
             if proc.poll() is not None:
                 break
             time.sleep(0.5)
-        # Final check after the loop
+        # Final check after the loop -- the helper may have written the stamp
+        # after we stopped polling but before we checked
         try:
             if started.is_file():
+                started_found = True
                 threading.Timer(0.6, self.quit).start()
                 return
         except OSError:
             pass
-        log.error("Update helper did not start (exit code %s)", proc.poll())
-        self._set_update(state="error",
-                         error="The update helper didn't start. Lyrify is still open, try again.")
+        if not started_found:
+            log.error("Update helper did not start (exit code %s)", proc.poll())
+            self._set_update(state="error",
+                             error="The update helper didn't start. Lyrify is still open, try again.")
 
     def _open_release_page(self, info: Optional[dict] = None):
         import webbrowser
