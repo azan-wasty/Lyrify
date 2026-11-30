@@ -74,24 +74,39 @@
       </div>
       <div class="mini-lyric" id="miniLyric" aria-live="off"><span id="miniLyricText"></span></div>
       <div class="mini-ctl">
-        <button class="nb-btn" data-cmd="prev_track" title="Previous (←)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M6 5h2v14H6zM20 5v14L9 12z" />
-          </svg>
-        </button>
-        <button class="nb-play play-btn" data-cmd="toggle_playback" title="Play / Pause (Space)">
-          <svg class="i-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 4v16l13-8z" />
-          </svg>
-          <svg class="i-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
-          </svg>
-        </button>
-        <button class="nb-btn" data-cmd="next_track" title="Next (→)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M16 5h2v14h-2zM4 5v14l11-7z" />
-          </svg>
-        </button>
+        <div class="mini-transport">
+          <button class="nb-btn" data-cmd="prev_track" title="Previous (←)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 5h2v14H6zM20 5v14L9 12z" />
+            </svg>
+          </button>
+          <button class="nb-play play-btn" data-cmd="toggle_playback" title="Play / Pause (Space)">
+            <svg class="i-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 4v16l13-8z" />
+            </svg>
+            <svg class="i-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+            </svg>
+          </button>
+          <button class="nb-btn" data-cmd="next_track" title="Next (→)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M16 5h2v14h-2zM4 5v14l11-7z" />
+            </svg>
+          </button>
+        </div>
+        <div class="mini-vol" id="miniVolWrap" data-level="2" hidden>
+          <button class="nb-icon" id="miniMute" title="Mute / unmute">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" />
+              <path class="vol-w1" d="M15.5 9.5a3.5 3.5 0 0 1 0 5" />
+              <path class="vol-w2" d="M18.5 7a7 7 0 0 1 0 10" />
+              <path class="vol-x" d="M16 9l5 6M21 9l-5 6" />
+            </svg>
+          </button>
+          <input type="range" id="miniVol" min="0" max="100" step="1" value="50" aria-label="Volume"
+            title="Volume">
+        </div>
       </div>
       <div class="nb-progress-row mini-seek">
         <span class="nb-time t-cur">0:00</span>

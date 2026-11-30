@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
-from src.core import autostart
+from src.core import autostart, volume
 from src.core.bridge import UIBridge
 from src.core.config import ConfigStore, coerce, settings_to_dict
 from src.core.desktop import DesktopPinner, primary_screen_size
@@ -161,6 +161,8 @@ class AppCoordinator:
             "resize_window": self.resize_window,
             "resize_miniplayer": self.resize_miniplayer,
             "close_miniplayer": self.close_miniplayer_overlay,
+            "get_volume": volume.get_volume,
+            "set_volume": volume.set_volume,
         })
 
     def push(self):
@@ -260,6 +262,36 @@ class AppCoordinator:
                 _apply()
         except Exception:
             log.exception("Setting always-on-top failed")
+
+    def _raise_on_top(self, win):
+        """Puts a topmost window back above the other topmost windows. `form.TopMost = True` does nothing
+        when it is already set, so a miniplayer that another topmost window (or the taskbar, at sign-in)
+        has covered would stay covered until it was turned off and on again."""
+        if sys.platform != "win32" or win is None:
+            return
+        hwnd = self._native_window(win)
+        if not hwnd:
+            return
+        try:
+            from src.core.desktop import user32
+            # HWND_TOPMOST; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE (never steals focus)
+            user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+        except Exception:
+            log.debug("Raising a window failed", exc_info=True)
+
+    def _topmost_keeper(self):
+        """A miniplayer that is meant to be on top stays on top, however the stacking changes."""
+        while self.is_running:
+            time.sleep(2.0)
+            if self.runtime.get("hidden") or self.screensaver:
+                continue
+            try:
+                if self._mini_window is not None:
+                    self._raise_on_top(self._mini_window)
+                if self.settings.display_mode == DisplayMode.MINIPLAYER and self.window is not None:
+                    self._raise_on_top(self.window)
+            except Exception:
+                log.debug("Keeping the miniplayer on top failed", exc_info=True)
 
     def _window_hwnd(self):
         return self._native_window(self.window) if self.window else None
@@ -462,7 +494,7 @@ class AppCoordinator:
         return bool(self.settings.miniplayer_overlay) and not self.screensaver \
             and self.settings.display_mode != DisplayMode.MINIPLAYER
 
-    def _create_miniplayer_window(self):
+    def _create_miniplayer_window(self, attempt: int = 1):
         gx, gy, gw, gh = self._mini_rect()
         win = webview.create_window(
             "Lyrify Miniplayer", self._ui("index.html") + "#view=mini", js_api=self.bridge,
@@ -480,13 +512,39 @@ class AppCoordinator:
                     win.hide()
                 except Exception:
                     pass
+        loaded = threading.Event()
+
+        def _loaded():
+            loaded.set()
+            self._set_on_top(True, win)
+            self._raise_on_top(win)          # the page is up: make sure nothing sits on top of it
         win.events.shown += _shown
+        win.events.loaded += _loaded
         win.events.moved += lambda x, y: self._remember_geometry("mini", x=x, y=y)
         win.events.resized += lambda w, h: self._remember_geometry("mini", w=w, h=h)
-        win.events.closed += self._forget_miniplayer_window
+        win.events.closed += lambda w=win: self._forget_miniplayer_window(w)
+        # at sign-in the system is busy and the page can fail to come up: look again, and start over once or twice
+        timer = threading.Timer(12.0, self._check_miniplayer_loaded, args=(win, loaded, attempt))
+        timer.daemon = True
+        timer.start()
 
-    def _forget_miniplayer_window(self):
+    def _check_miniplayer_loaded(self, win, loaded, attempt):
+        if loaded.is_set() or self._mini_window is not win or not self._overlay_wanted():
+            return
+        log.warning("The miniplayer page did not load (attempt %d); creating it again", attempt)
         self._mini_window = None
+        threading.Thread(target=self._destroy_window, args=(win,), daemon=True, name="miniplayer-close").start()
+        if attempt < 3:
+            try:
+                self._create_miniplayer_window(attempt + 1)
+            except Exception:
+                log.exception("Re-creating the miniplayer overlay failed")
+                self._mini_window = None
+
+    def _forget_miniplayer_window(self, win=None):
+        # only the window that closed: a late 'closed' from an old window must not drop a newer one
+        if win is None or self._mini_window is win:
+            self._mini_window = None
 
     def _sync_miniplayer_window(self):
         """Shows, creates or closes the always-on-top miniplayer that floats over the other modes."""
@@ -1584,6 +1642,8 @@ class AppCoordinator:
             if self.settings.hotkeys_enabled:
                 self._start_hotkeys()
             self.audio.start()
+            if sys.platform == "win32":
+                threading.Thread(target=self._topmost_keeper, daemon=True, name="topmost-keeper").start()
             threading.Thread(target=self.lyrics_service.prune_cache, daemon=True).start()
             if not self.screensaver:
                 threading.Timer(20, self._daily_update_check).start()
@@ -1670,7 +1730,9 @@ class AppCoordinator:
                 cover_monitor(self._window_hwnd(), self._monitor_rect(), topmost=self.screensaver)
             elif self.settings.monitor or self.settings.display_mode in (DisplayMode.MINIPLAYER, DisplayMode.DESKTOP_OVERLAY):
                 self._reposition()
-            self._sync_miniplayer_window()
+            # not inside the main window's own 'shown' handler, and not while Windows is still busy signing
+            # in: a window created that early could come up blank or underneath
+            threading.Timer(1.2, self._sync_miniplayer_window).start()
             open_on_start = getattr(self, "_open_on_start", None)
             if open_on_start == "settings":
                 threading.Timer(0.4, self.open_settings_window).start()

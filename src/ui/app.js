@@ -628,12 +628,27 @@
     finally { syncing = false; }
   }
 
-  addEventListener('pywebviewready', async () => {
+  // The bridge can already be up when this script runs (a slow start, such as at sign-in), and then
+  // 'pywebviewready' has already fired and is never heard: so also look for it, once, as soon as it exists.
+  let bridgeStarted = false;
+  async function startBridge() {
+    if (bridgeStarted) return;
+    bridgeStarted = true;
     standalone = false;
     await syncFullState();
     // fast while playing (smooth timing), slow while paused or hidden
     (function loop() { pollPlayback().finally(() => setTimeout(loop, playing && !cfg.hidden ? 150 : 600)); })();
-  });
+  }
+  const bridgeUp = () => { const a = api(); return !!(a && a.get_playback); };
+  addEventListener('pywebviewready', startBridge);
+  if (bridgeUp()) startBridge();
+  else {
+    let tries = 0;
+    const waitForBridge = setInterval(() => {
+      if (bridgeUp()) { clearInterval(waitForBridge); startBridge(); }
+      else if (++tries > 240) clearInterval(waitForBridge);      // a plain browser tab: stay in the demo
+    }, 250);
+  }
 
   // ---------- Timeline lookup ----------
   function locate(pos) {
@@ -1913,6 +1928,52 @@
 
   // ---------- Standalone browser preview (no Python backend) ----------
   // (preview lyrics live in util.js)
+  // ---------- Miniplayer volume (system output volume) ----------
+  const volWrap = document.getElementById('miniVolWrap');
+  const volSlider = document.getElementById('miniVol');
+  const volMute = document.getElementById('miniMute');
+  if (volWrap && volSlider && volMute) {
+    let volDragging = false, volBeforeMute = 40, volSentAt = 0, volTimer = 0, volPending = null;
+    const paintVol = v => {
+      volSlider.value = v;
+      volSlider.style.setProperty('--v', v + '%');
+      volWrap.dataset.level = v === 0 ? '0' : v < 35 ? '1' : v < 70 ? '2' : '3';
+    };
+    const pushVol = () => { volTimer = 0; if (volPending !== null) { volSentAt = performance.now(); call('set_volume', volPending); volPending = null; } };
+    const sendVol = v => {                              // at most ~15 updates a second while dragging
+      paintVol(v); volPending = v;
+      if (performance.now() - volSentAt > 65) pushVol();
+      else if (!volTimer) volTimer = setTimeout(pushVol, 70);
+    };
+    const loadVol = async () => {
+      const a = api();
+      if (!a || !a.get_volume || volDragging) return;
+      try {
+        const v = await a.get_volume();
+        if (typeof v === 'number' && v >= 0) { volWrap.hidden = false; paintVol(Math.round(v)); }
+        else volWrap.hidden = true;                     // this system's volume can't be read: no slider
+      } catch (_) { /* try again on the next tick */ }
+    };
+    volSlider.addEventListener('input', () => sendVol(+volSlider.value));
+    volSlider.addEventListener('pointerdown', e => { volDragging = true; e.stopPropagation(); });
+    volWrap.addEventListener('mousedown', e => e.stopPropagation());   // dragging the slider must not drag the window
+    addEventListener('pointerup', () => { if (volDragging) { volDragging = false; pushVol(); } });
+    volMute.addEventListener('click', () => {
+      const cur = +volSlider.value;
+      if (cur > 0) { volBeforeMute = cur; sendVol(0); } else sendVol(volBeforeMute || 40);
+    });
+    // follows the volume keys and other apps while the miniplayer is on screen
+    let volPoll = 0;
+    const startVolPolling = () => {
+      if (volPoll || !bridgeUp()) return;
+      loadVol();
+      volPoll = setInterval(() => { if (body.classList.contains('mode-mini')) loadVol(); }, 2500);
+    };
+    addEventListener('pywebviewready', startVolPolling);
+    const volWait = setInterval(() => { if (bridgeUp()) { clearInterval(volWait); startVolPolling(); } }, 400);
+    setTimeout(() => clearInterval(volWait), 60000);
+  }
+
   if (forcedMini) setMode('MINIPLAYER', false);      // the overlay is usable before the first sync arrives
   setStyle('SHIP', false);
   computeUnit();

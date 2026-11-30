@@ -16,7 +16,7 @@ hiddenimports = [
     "winrt.windows.foundation.collections",
 ]
 
-for pkg in ("webview", "clr_loader", "pythonnet", "pyaudiowpatch"):
+for pkg in ("webview", "clr_loader", "pythonnet", "pyaudiowpatch", "pycaw", "comtypes"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b

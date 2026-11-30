@@ -1249,6 +1249,15 @@ body[data-slab="none"] .w.active .t {
     0 0 calc(20px + var(--beat, 0) * 30px) var(--hl);
 }
 
+/* Squeeze / Inkblot / Morph run through the goo filter, which turns anything faint into solid colour.
+   With no slab the glow above is the same colour as the text, so the filter filled it in as one flat
+   blob over the letters. These styles keep crisp text and let the squeeze / ink motion do the work. */
+body[data-slab="none"].style-squeeze .w.active .t,
+body[data-slab="none"].style-inkblot .w.active .t,
+body[data-slab="none"].style-morph .w.active .t {
+  text-shadow: none;
+}
+
 /* a drop (sudden jump in energy; NEON and HEAVY songs): one hard hit */
 body.drop .stack {
   animation: drop-hit .5s cubic-bezier(.2, .8, .2, 1);
@@ -2940,14 +2949,17 @@ body.mode-mini .bg-overlay {
 }
 
 body.mode-mini .mini {
+  --mini-pad: clamp(8px, 2.6vh, 14px);
+  /* the cover takes the full height of the window (never more than ~40% of its width) */
+  --mini-art: max(48px, min(calc(100vh - 2 * var(--mini-pad)), 40vw));
   display: grid;
   position: fixed;
   inset: 0;
   z-index: 12;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: var(--mini-art) minmax(0, 1fr);
   align-items: center;
-  gap: clamp(6px, 2.6vw, 16px);
-  padding: clamp(6px, 2.2vh, 14px) clamp(8px, 2.4vw, 16px);
+  gap: clamp(8px, 2.8vw, 18px);
+  padding: var(--mini-pad) clamp(10px, 2.8vw, 18px) var(--mini-pad) var(--mini-pad);
   border: 1px solid rgba(255, 255, 255, .1);
   overflow: hidden;
 }
@@ -2960,10 +2972,9 @@ body.mode-mini .mini {
 
 .mini-art {
   position: relative;
-  width: min(calc(100vh - 22px), 36vw);
-  max-width: 42%;
-  aspect-ratio: 1 / 1;
-  border-radius: 10px;
+  width: var(--mini-art);
+  height: var(--mini-art);
+  border-radius: 12px;
   overflow: hidden;
   background: #202024;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
@@ -2995,26 +3006,33 @@ body.mode-mini .mini {
 }
 
 .mini-main {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: clamp(2px, 1vh, 8px);
+  display: grid;
+  /* title / lyric (takes the spare room) / controls / seek: each in its own row, nothing overlaps */
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  align-content: stretch;
+  row-gap: clamp(2px, 1vh, 8px);
   min-width: 0;
   min-height: 0;
+  height: 100%;
   max-height: 100%;
   overflow: hidden;
-  height: 100%;
 }
 
-.mini-head,
-.mini-lyric,
-.mini-ctl,
-.mini-seek {
-  flex: 0 0 auto;
+/* fixed rows: when the lyric is hidden in a short window its row just stays empty */
+.mini-head {
+  grid-row: 1;
 }
 
 .mini-lyric {
-  flex: 0 1 auto;
+  grid-row: 2;
+}
+
+.mini-ctl {
+  grid-row: 3;
+}
+
+.mini-seek {
+  grid-row: 4;
 }
 
 .mini-head {
@@ -3066,7 +3084,10 @@ body.mode-mini .mini {
 }
 
 .mini-lyric {
-  min-height: 1.35em;
+  align-self: center;
+  min-height: 0;
+  max-height: 100%;
+  padding: .12em 0;               /* room for ascenders / descenders: the text is clipped to this row */
   font-size: clamp(.8rem, 3.3vh, 1rem);
   font-weight: 600;
   line-height: 1.35;
@@ -3107,13 +3128,87 @@ body.mode-mini .mini {
 .mini-ctl {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 18px;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.mini-transport {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2.4vw, 16px);
 }
 
 .mini-ctl .nb-play {
   width: 32px;
   height: 32px;
+}
+
+.mini-vol {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mini-vol[hidden] {
+  display: none;
+}
+
+.mini-vol .nb-icon {
+  padding: 4px;
+  opacity: .8;
+}
+
+.mini-vol .nb-icon:hover {
+  opacity: 1;
+}
+
+/* speaker icon: waves follow the level, a cross when muted */
+.mini-vol .vol-x {
+  display: none;
+}
+
+.mini-vol[data-level="0"] .vol-w1,
+.mini-vol[data-level="0"] .vol-w2,
+.mini-vol[data-level="1"] .vol-w1,
+.mini-vol[data-level="1"] .vol-w2 {
+  display: none;
+}
+
+.mini-vol[data-level="2"] .vol-w2 {
+  display: none;
+}
+
+.mini-vol[data-level="0"] .vol-x {
+  display: inline;
+}
+
+.mini-vol input[type="range"] {
+  --v: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: clamp(44px, 17vw, 92px);
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mini-vol input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--hl) var(--v), rgba(255, 255, 255, .22) var(--v));
+}
+
+.mini-vol input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
 }
 
 .mini-seek {
@@ -3127,6 +3222,12 @@ body.mode-mini .mini {
 
 @media (max-width: 400px) {
   .mini-tools #miniSettings {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .mini-vol input[type="range"] {
     display: none;
   }
 }
