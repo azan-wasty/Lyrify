@@ -183,7 +183,7 @@ def test_search_skips_results_for_other_songs(tmp_path, monkeypatch):
     results = [
         {"trackName": "Rain", "artistName": "Someone Else", "duration": 200, "syncedLyrics": "[00:01.00] wrong artist"},
         {"trackName": "Lantern", "artistName": "Low Harbor", "duration": 400, "syncedLyrics": "[00:01.00] wrong length"},
-        {"trackName": "Lantern (Live)", "artistName": "Low Harbor feat. Guest", "duration": 201,
+        {"trackName": "Lantern (Remastered 2011)", "artistName": "Low Harbor feat. Guest", "duration": 201,
          "syncedLyrics": "[00:01.00] right one"},
     ]
 
@@ -238,3 +238,45 @@ def test_memory_cache_skips_a_second_parse(tmp_path, monkeypatch):
     second = svc.get_cached_lyrics("Unlisted Song", "Nobody In Particular")
     assert parses["n"] == 0
     assert second is first
+
+
+# ---- remixes / alternate versions must not get the original's lyrics ----
+def test_version_tag_parsing():
+    svc = LyricsService(cache_dir=TEST_CACHE_DIR)
+    assert svc._parse_title("Blinding Lights") == ("Blinding Lights", "")
+    assert svc._parse_title("Song (Remastered 2011)") == ("Song", "")
+    assert svc._parse_title("Song - Radio Edit") == ("Song", "")
+    assert svc._parse_title("Song (feat. Live Nation)") == ("Song", "")
+    assert svc._parse_title("Song - Sped Up") == ("Song", "sped")
+    assert svc._parse_title("Song (Skrillex Remix)") == ("Song", "remix")
+    assert svc._parse_title("Song [Slowed + Reverb]") == ("Song", "reverb+slowed")
+    assert svc._parse_title("Song - Live at Wembley") == ("Song", "live")
+    assert svc._parse_title("Alone - Pt. II") == ("Alone - Pt. II", "")
+    assert svc._parse_title("Love Story (Taylor's Version)")[1].startswith("ver:")
+
+
+def test_remix_has_its_own_cache_key():
+    svc = LyricsService(cache_dir=TEST_CACHE_DIR)
+    base = svc._normalize_key("Song", "Artist")
+    assert svc._normalize_key("Song (Remastered)", "Artist") == base
+    assert svc._normalize_key("Song - Sped Up", "Artist") != base
+    assert svc._normalize_key("Song (Remix)", "Artist") != svc._normalize_key("Song (Sped Up)", "Artist")
+
+
+def test_match_rejects_other_version_of_the_song():
+    svc = LyricsService(cache_dir=TEST_CACHE_DIR)
+    orig = {"trackName": "Song", "artistName": "Artist", "duration": 200}
+    remix = {"trackName": "Song (Club Remix)", "artistName": "Artist", "duration": 245}
+    assert not svc._is_match(orig, "Song - Remix", "Artist", 200)       # remix playing, original found
+    assert not svc._is_match(orig, "Song (Sped Up)", "Artist", 200)
+    assert not svc._is_match(remix, "Song", "Artist", 245)              # original playing, remix found
+    assert svc._is_match(remix, "Song - Club Remix", "Artist", 244)     # same remix: fine
+    assert svc._is_match(orig, "Song (Remastered 2011)", "Artist", 200)
+
+
+def test_remix_never_falls_back_to_original_via_other_sources(tmp_path, monkeypatch):
+    other = _Has(synced=SYNCED)
+    svc = _svc(tmp_path, monkeypatch, (None, None, True), [("NetEase", other)])
+    doc = svc.get_lyrics("Song - Sped Up", "Nobody")
+    assert doc.source == "None" and other.calls == 0
+    assert svc.get_lyrics("Song", "Nobody").source == "NetEase"          # the original still works

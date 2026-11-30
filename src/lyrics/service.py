@@ -67,10 +67,64 @@ class LyricsService:
         # accents are "marks", not letters, and dropping them would shred Hindi/Urdu titles.
         return c.isalnum() or unicodedata.category(c).startswith("M")
 
+    # ---- version tags: which *recording* is this? ----
+    # "(Remastered 2011)" or "- Radio Edit" don't change the words or timing, so they're dropped.
+    # "(Sped Up)", "- Remix", "(Live)" are a different recording: they must never borrow the
+    # original's lyrics or cache entry, so they're kept as a tag that has to match.
+    _BRACKETS = re.compile(r"[\(\[]([^\)\]]*)[\)\]]")
+    _DASH = re.compile(r"\s[-\u2013\u2014]\s")
+    _IGNORED_PHRASES = re.compile(
+        r"original (?:version|mix|release)|(?:single|album|radio|clean|explicit|mono|stereo) (?:version|edit)"
+        r"|radio edit|re ?master(?:ed)?|official (?:music |lyric |audio |hd )?(?:video|audio|visuali[sz]er)"
+        r"|lyric video|music video|lyrics?|visuali[sz]er|audio|video|explicit|deluxe(?: edition)?"
+        r"|bonus track|\b(?:19|20)\d{2}\b|\bhd\b|\bhq\b|\bmono\b|\bstereo\b"
+    )
+    _VERSION_WORDS = {
+        "remix": "remix", "remixed": "remix", "rmx": "remix", "mix": "remix", "rework": "remix",
+        "reworked": "remix", "bootleg": "remix", "flip": "remix", "vip": "vip", "edit": "edit",
+        "sped": "sped", "speed": "sped", "spedup": "sped", "slowed": "slowed", "reverb": "reverb",
+        "nightcore": "nightcore", "acoustic": "acoustic", "unplugged": "acoustic", "stripped": "acoustic",
+        "live": "live", "instrumental": "instrumental", "karaoke": "karaoke", "demo": "demo",
+        "cover": "cover", "extended": "extended", "piano": "piano", "orchestral": "orchestral",
+        "acapella": "acapella", "cappella": "acapella", "rerecorded": "rerecorded", "remake": "rerecorded",
+        "reimagined": "reimagined", "session": "session", "8d": "8d",
+    }
+
+    def _classify_segment(self, seg: str):
+        """('ignore' | 'version' | 'neutral', tags) for one bracketed or dash-separated title part."""
+        s = self._simple(seg)
+        if not s or re.match(r"(?:feat|ft|featuring|with|prod|from)\b", s):
+            return "ignore", set()
+        rest = self._IGNORED_PHRASES.sub(" ", s).split()
+        tags = {self._VERSION_WORDS[t] for t in rest if t in self._VERSION_WORDS}
+        if tags:
+            return "version", tags
+        if "version" in rest:                  # "Taylor's Version", "Deluxe Version"...
+            return "version", {"ver:" + s}
+        return ("neutral", set()) if rest else ("ignore", set())
+
+    def _parse_title(self, title: str):
+        """(clean_title, version_tag). The tag is "" for the normal studio recording."""
+        title = title or ""
+        tags = set()
+        for seg in self._BRACKETS.findall(title):
+            tags |= self._classify_segment(seg)[1]
+        parts = self._DASH.split(self._BRACKETS.sub(" ", title))
+        clean = parts[0]
+        for seg in parts[1:]:
+            kind, t = self._classify_segment(seg)
+            if kind == "version":
+                tags |= t
+            elif kind == "neutral":            # e.g. "Alone - Pt. II": part of the real title
+                clean += " - " + seg
+        clean = " ".join(clean.split()) or title.strip()
+        return clean, "+".join(sorted(tags))
+
     def _normalize_key(self, title: str, artist: str) -> str:
-        clean_title = re.sub(r"[\(\[].*?[\)\]]", "", title)  # Strip (Remastered), [Live], etc.
+        clean_title, tag = self._parse_title(title)
         clean = unicodedata.normalize("NFC", f"{artist} - {clean_title}").lower()
-        return "".join(c for c in clean if self._is_word_char(c) or c.isspace()).strip()
+        key = "".join(c for c in clean if self._is_word_char(c) or c.isspace()).strip()
+        return f"{key} ~{tag}" if tag else key     # a remix gets its own cache entry
 
     def _get_cache_path(self, norm_key: str) -> Path:
         safe_filename = "".join(c if self._is_word_char(c) or c in "-_" else "_" for c in norm_key)[:120]
@@ -105,8 +159,11 @@ class LyricsService:
         """True when a search result is plausibly this song (not just the first hit)."""
         if r.get("instrumental"):
             return False
-        want_t = self._simple(title)
-        got_t = self._simple(re.sub(r"[\(\[].*?[\)\]]", "", r.get("trackName") or ""))
+        want_clean, want_tag = self._parse_title(title)
+        got_clean, got_tag = self._parse_title(r.get("trackName") or "")
+        if want_tag != got_tag:                 # remix vs original, live vs studio...: other lyrics/timing
+            return False
+        want_t, got_t = self._simple(want_clean), self._simple(got_clean)
         if not want_t or not got_t:
             return False
         relation = self._title_relation(want_t, got_t)
@@ -119,7 +176,7 @@ class LyricsService:
         r_dur = float(r.get("duration") or 0)
         if duration <= 0 or r_dur <= 0:
             return relation == "same"      # nothing to check a loose title against
-        return abs(r_dur - duration) <= (6.0 if relation == "same" else 3.0)
+        return abs(r_dur - duration) <= (6.0 if relation == "same" and not want_tag else 3.0)
 
     @staticmethod
     def fits_duration(raw_lrc: str, duration: float) -> bool:
@@ -136,7 +193,8 @@ class LyricsService:
 
     def _fetch_lrclib(self, title: str, artist: str, duration: float = 0.0):
         """LRCLIB exact lookup, then a checked search. Returns (synced, plain, reachable)."""
-        params = {"track_name": title, "artist_name": artist}
+        base, tag = self._parse_title(title)
+        params = {"track_name": base, "artist_name": artist}
         if duration > 0:
             params["duration"] = str(int(duration))
         plain, reached = None, False
@@ -144,6 +202,8 @@ class LyricsService:
         try:
             data = self._http_json(f"{self.LRCLIB_GET_URL}?{urllib.parse.urlencode(params)}", timeout=4)
             reached = True
+            if self._parse_title(data.get("trackName") or base)[1] != tag:
+                raise urllib.error.HTTPError(self.LRCLIB_GET_URL, 404, "other version", {}, None)
             if data.get("instrumental") and not data.get("syncedLyrics"):
                 self.last_fetch_instrumental = True       # LRCLIB knows this track has no words
                 return None, None, True
@@ -156,7 +216,8 @@ class LyricsService:
             pass                     # no connection, DNS failure, timeout...
 
         try:
-            q = urllib.parse.quote(f"{title} {artist}".strip())
+            words = f"{base} {tag.replace('+', ' ').replace('ver:', '')} {artist}"
+            q = urllib.parse.quote(" ".join(words.split()))
             results = self._http_json(f"{self.LRCLIB_SEARCH_URL}?q={q}", timeout=4)
             reached = True
             matches = [r for r in results if isinstance(r, dict) and self._is_match(r, title, artist, duration)] \
@@ -196,12 +257,12 @@ class LyricsService:
         Returns (raw_lrc, source). Sets last_fetch_offline when no source could be reached,
         and last_fetch_partial when some failed (so "not found" isn't remembered).
         """
-        clean_title = re.sub(r"[\(\[].*?[\)\]]", "", title).strip()
+        clean_title, tag = self._parse_title(title)
         self.last_fetch_offline = self.last_fetch_partial = self.last_fetch_instrumental = False
         plain = None
         unreachable = 0
 
-        synced, lr_plain, reached = self._fetch_lrclib(clean_title, artist, duration)
+        synced, lr_plain, reached = self._fetch_lrclib(title, artist, duration)
         if self.last_fetch_instrumental:
             return None, ""
         if synced:
@@ -211,7 +272,10 @@ class LyricsService:
         if not reached:
             unreachable += 1
 
-        providers = self._other_providers()
+        # The other sources return one unlabelled result for a text search, so for a remix / sped-up /
+        # live track they would hand back the original's lyrics. Only LRCLIB (which has the track
+        # name and length to check) is trusted for those; the user can still import or pick lyrics.
+        providers = [] if tag else self._other_providers()
         term = f"{clean_title} {artist}".strip()
         for name, provider in providers:
             try:
@@ -272,8 +336,8 @@ class LyricsService:
         if tapped:
             return tapped
 
-        # 1. Built-in instant matches
-        for b_key, raw_lrc in BUILTIN_LYRICS.items():
+        # 1. Built-in instant matches (plain recordings only, never a remix of a demo song)
+        for b_key, raw_lrc in ({} if self._parse_title(title)[1] else BUILTIN_LYRICS).items():
             if b_key in norm_key or norm_key in b_key:
                 doc = self.parser.parse(raw_lrc, title=title, artist=artist)
                 return self._remember(norm_key, self.icon_mapper.enrich_document(doc))
@@ -336,8 +400,9 @@ class LyricsService:
 
     def search_alternatives(self, title: str, artist: str, query: str = "") -> list:
         """Other lyric versions on LRCLIB for this song (or a custom search)."""
-        clean_title = re.sub(r"[\(\[].*?[\)\]]", "", title).strip()
-        q = query.strip() or f"{clean_title} {artist}".strip()
+        clean_title, tag = self._parse_title(title)
+        q = query.strip() or f"{clean_title} {tag.replace('+', ' ').replace('ver:', '')} {artist}".strip()
+        q = " ".join(q.split())
         try:
             results = self._http_json(f"{self.LRCLIB_SEARCH_URL}?q={urllib.parse.quote(q)}")
         except Exception:
