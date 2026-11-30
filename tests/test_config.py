@@ -150,3 +150,37 @@ def test_miniplayer_is_a_display_mode(tmp_path):
     store = ConfigStore(tmp_path)
     store.save(AppSettings(display_mode=DisplayMode.MINIPLAYER))
     assert store.load().display_mode == DisplayMode.MINIPLAYER
+
+
+def test_miniplayer_overlay_and_window_geometry_persist(tmp_path):
+    store = ConfigStore(tmp_path)
+    store.save(AppSettings(miniplayer_overlay=True, mini_x=120, mini_y=80, mini_w=520, mini_h=220,
+                           float_x=300, float_y=200, float_w=900, float_h=480))
+    loaded = ConfigStore(tmp_path).load()
+    assert loaded.miniplayer_overlay is True
+    assert (loaded.mini_x, loaded.mini_y, loaded.mini_w, loaded.mini_h) == (120, 80, 520, 220)
+    assert (loaded.float_x, loaded.float_y, loaded.float_w, loaded.float_h) == (300, 200, 900, 480)
+    # a size outside the usable range is clamped, not rejected
+    assert coerce("mini_w", 10, 440) == 260
+    assert coerce("float_h", 99999, 520) == 4000
+
+
+def test_miniplayer_overlay_hides_while_miniplayer_is_the_mode():
+    c = AppCoordinator(settings=AppSettings(mock_mode=True, miniplayer_overlay=True))
+    assert c._overlay_wanted() is True
+    c.settings.display_mode = DisplayMode.MINIPLAYER
+    assert c._overlay_wanted() is False           # the main window *is* the miniplayer then
+    c.settings.display_mode = DisplayMode.FULLSCREEN_AMBIENT
+    c.settings.miniplayer_overlay = False
+    assert c._overlay_wanted() is False
+
+
+def test_remembered_windows_are_kept_on_screen():
+    # far off the top-left with a tiny size: moved back in, raised to the minimum
+    x, y, w, h = AppCoordinator._fit_rect((-900, 5000, 10, 10), (0, 0, 1920, 1080), (280, 140))
+    assert (w, h) == (280, 140)
+    assert 0 - w + 90 <= x <= 1920 - 90
+    assert 0 <= y <= 1080 - 48
+    # a size larger than the monitor is capped to it
+    x, y, w, h = AppCoordinator._fit_rect((0, 0, 9999, 9999), (0, 0, 1920, 1080), (280, 140))
+    assert (w, h) == (1920, 1080)

@@ -30,6 +30,10 @@
   let lastPos = 0;
 
   const body = document.getElementById('appBody');
+  // The floating miniplayer window loads this same page with ?view=mini: it stays in the
+  // miniplayer look whatever the main window's display mode is.
+  const forcedMini = new URLSearchParams(location.search).get('view') === 'mini';
+  if (forcedMini) body.classList.add('mini-overlay');
   const stageEl = document.getElementById('stage');
   const stageW = () => (stageEl && stageEl.clientWidth) || innerWidth;
   // the lyrics live above the now-bar, so everything is sized from the height that is really left
@@ -157,6 +161,7 @@
   }
 
   function setMode(m, notify = true) {
+    if (forcedMini) { m = 'MINIPLAYER'; notify = false; }
     if (!MODES.includes(m)) m = 'DESKTOP_WALLPAPER';
     if (m === 'MINIPLAYER' && mode !== 'MINIPLAYER') modeBeforeMini = mode;
     mode = m;
@@ -307,7 +312,7 @@
     body.dataset.fsbg = s.fullscreen_bg || 'black';
     setLayout(s.fullscreen_layout || 'lyrics');
     applyArt();
-    if (s.fullscreen_bg === 'wallpaper' || mode === 'DESKTOP_WALLPAPER') loadWallpaper();
+    if (!forcedMini && (s.fullscreen_bg === 'wallpaper' || mode === 'DESKTOP_WALLPAPER')) loadWallpaper();
     root.setProperty('--motion', s.motion ?? 1);
     body.classList.toggle('reduce-motion', reduceMotion());
     body.classList.toggle('lowpower', !!(s.battery_saver && s.on_battery));
@@ -1800,9 +1805,62 @@
     });
   }
 
+  // ---------- Frameless window: resize from the edges ----------
+  // pywebview's frameless windows have no OS border to grab, so the page provides eight
+  // invisible edges. They resize the real window through Python.
+  const rzLayer = document.getElementById('rzLayer');
+  const RESIZE_MIN = { mini: [280, 140], float: [360, 260] };
+  let rzDrag = null, rzQueued = null, rzFrame = 0;
+  function flushResize() {
+    rzFrame = 0;
+    const want = rzQueued;
+    rzQueued = null;
+    if (!want) return;
+    call(forcedMini ? 'resize_miniplayer' : 'resize_window', want.w, want.h, want.anchor);
+  }
+  if (rzLayer) {
+    for (const zone of rzLayer.querySelectorAll('.rz')) {
+      const edge = zone.dataset.rz;
+      zone.addEventListener('pointerdown', e => {
+        const mini = body.classList.contains('mode-mini');
+        if (!(mini || body.classList.contains('mode-floating')) || e.button !== 0) return;
+        const [minW, minH] = RESIZE_MIN[mini ? 'mini' : 'float'];
+        rzDrag = { edge, minW, minH, sx: e.screenX, sy: e.screenY, w: innerWidth, h: innerHeight, pid: e.pointerId };
+        body.classList.add('resizing');
+        const cursor = /^(n|s)$/.test(edge) ? 'ns-resize' : /^(e|w)$/.test(edge) ? 'ew-resize'
+          : /^(nw|se)$/.test(edge) ? 'nwse-resize' : 'nesw-resize';
+        body.style.cursor = cursor;
+        try { zone.setPointerCapture(e.pointerId); } catch (_) { }
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      zone.addEventListener('pointermove', e => {
+        if (!rzDrag || e.pointerId !== rzDrag.pid) return;
+        const dx = e.screenX - rzDrag.sx;
+        const dy = e.screenY - rzDrag.sy;
+        const hasW = edge.includes('w'), hasE = edge.includes('e');
+        const hasN = edge.includes('n'), hasS = edge.includes('s');
+        const w = Math.round(Math.max(rzDrag.minW, rzDrag.w + (hasE ? dx : hasW ? -dx : 0)));
+        const h = Math.round(Math.max(rzDrag.minH, rzDrag.h + (hasS ? dy : hasN ? -dy : 0)));
+        // the side opposite the one being dragged is the corner that stays put
+        rzQueued = { w, h, anchor: (hasW ? 'e' : 'w') + (hasN ? 's' : 'n') };
+        if (!rzFrame) rzFrame = requestAnimationFrame(flushResize);
+      });
+      const end = e => {
+        if (!rzDrag || e.pointerId !== rzDrag.pid) return;
+        rzDrag = null;
+        body.classList.remove('resizing');
+        body.style.removeProperty('cursor');
+        try { zone.releasePointerCapture(e.pointerId); } catch (_) { }
+      };
+      zone.addEventListener('pointerup', end);
+      zone.addEventListener('pointercancel', end);
+    }
+  }
+
   // The window is frameless with "easy drag": pressing anywhere starts moving the whole window.
   // Controls must keep their own presses, or dragging a seek bar would drag the window instead.
-  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button';
+  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz';
   ['mousedown', 'touchstart'].forEach(type => addEventListener(type, e => {
     if (e.target && e.target.closest && e.target.closest(NO_WINDOW_DRAG)) e.stopImmediatePropagation();
   }, { capture: true }));
@@ -1814,6 +1872,14 @@
   if (miniSettingsBtn) miniSettingsBtn.addEventListener('click', () => call('open_settings'));
   const miniExpandBtn = document.getElementById('miniExpand');
   if (miniExpandBtn) miniExpandBtn.addEventListener('click', () => setMode(modeBeforeMini === 'MINIPLAYER' ? 'FULLSCREEN_AMBIENT' : modeBeforeMini));
+  const miniCloseBtn = document.getElementById('miniClose');
+  if (miniCloseBtn && forcedMini) {
+    miniCloseBtn.hidden = false;
+    miniCloseBtn.addEventListener('click', () => {
+      document.body.style.visibility = 'hidden';       // no flash while the window closes
+      call('close_miniplayer');
+    });
+  }
 
   addEventListener('keydown', e => {
     const k = e.key;
@@ -1846,6 +1912,7 @@
 
   // ---------- Standalone browser preview (no Python backend) ----------
   // (preview lyrics live in util.js)
+  if (forcedMini) setMode('MINIPLAYER', false);      // the overlay is usable before the first sync arrives
   setStyle('SHIP', false);
   computeUnit();
   requestAnimationFrame(tick);

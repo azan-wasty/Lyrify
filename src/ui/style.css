@@ -2900,15 +2900,22 @@ body.mode-mini .mini {
   z-index: 12;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: clamp(8px, 3vw, 16px);
-  padding: clamp(8px, 2.4vh, 14px) clamp(10px, 3vw, 16px);
+  gap: clamp(6px, 2.6vw, 16px);
+  padding: clamp(6px, 2.2vh, 14px) clamp(8px, 2.4vw, 16px);
   border: 1px solid rgba(255, 255, 255, .1);
   overflow: hidden;
 }
 
+/* the miniplayer is a window the user can drag any size: no fixed rows, nothing may spill out */
+.mini > * {
+  min-width: 0;
+  min-height: 0;
+}
+
 .mini-art {
   position: relative;
-  width: min(calc(100vh - 28px), 38vw);
+  width: min(calc(100vh - 22px), 36vw);
+  max-width: 42%;
   aspect-ratio: 1 / 1;
   border-radius: 10px;
   overflow: hidden;
@@ -2947,7 +2954,21 @@ body.mode-mini .mini {
   justify-content: center;
   gap: clamp(2px, 1vh, 8px);
   min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
   height: 100%;
+}
+
+.mini-head,
+.mini-lyric,
+.mini-ctl,
+.mini-seek {
+  flex: 0 0 auto;
+}
+
+.mini-lyric {
+  flex: 0 1 auto;
 }
 
 .mini-head {
@@ -3074,16 +3095,145 @@ body.mode-mini .mini {
   }
 }
 
-@media (max-height: 165px) {
+@media (max-height: 150px) {
   .mini-lyric {
     display: none;
   }
 }
 
-@media (max-height: 120px) {
+@media (max-height: 104px) {
   .mini-ctl {
     display: none;
   }
+}
+
+@media (max-height: 86px) {
+  .mini-seek {
+    display: none;
+  }
+}
+
+/* the floating overlay has no mode to go back to, and is always on top */
+body.mini-overlay #miniPin,
+body.mini-overlay #miniExpand {
+  display: none;
+}
+
+body.mini-overlay .mini {
+  border-color: transparent;
+  border-radius: 12px;
+}
+
+/* ══════════════════════════════════════════════
+   FRAMELESS WINDOW RESIZE GRIPS
+   The window has no OS border, so the page provides edges to drag.
+   ══════════════════════════════════════════════ */
+.rz-layer {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+body.mode-mini .rz-layer,
+body.mode-floating .rz-layer {
+  display: block;
+}
+
+.rz {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+
+.rz-n {
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.rz-s {
+  bottom: 0;
+  left: 10px;
+  right: 10px;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.rz-w {
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 5px;
+  cursor: ew-resize;
+}
+
+.rz-e {
+  top: 10px;
+  bottom: 10px;
+  right: 0;
+  width: 5px;
+  cursor: ew-resize;
+}
+
+.rz-nw,
+.rz-ne,
+.rz-sw,
+.rz-se {
+  width: 12px;
+  height: 12px;
+}
+
+.rz-nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.rz-ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.rz-sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+.rz-se {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+
+/* a small, quiet hint that the corner can be dragged */
+body.mode-mini .rz-se::after,
+body.mode-floating .rz-se::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid rgba(255, 255, 255, .4);
+  border-bottom: 2px solid rgba(255, 255, 255, .4);
+  border-radius: 0 0 2px 0;
+  transition: border-color .2s ease;
+}
+
+body.mode-mini .rz-se:hover::after,
+body.mode-floating .rz-se:hover::after {
+  border-color: var(--hl);
+}
+
+body.resizing {
+  user-select: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

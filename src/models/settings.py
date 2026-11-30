@@ -55,6 +55,17 @@ class AppSettings:
     font_scale: float = 1.0            # overall word size
     max_width_pct: int = 78            # widest a word may get, % of screen width
     always_on_top: bool = False
+    miniplayer_overlay: bool = False   # float the miniplayer above every other mode (and other apps)
+
+    # remembered window geometry (DIPs, top-left origin; -1 = let Lyrify place it)
+    mini_x: int = -1
+    mini_y: int = -1
+    mini_w: int = 440
+    mini_h: int = 176
+    float_x: int = -1
+    float_y: int = -1
+    float_w: int = 1000
+    float_h: int = 520
 
     # look
     auto_theme: bool = False           # colours from the album art ("Auto Sync")

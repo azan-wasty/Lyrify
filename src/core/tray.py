@@ -120,6 +120,8 @@ class TrayApp:
             Menu.SEPARATOR,
             self._item("Display Style", style_menu),
             self._item("Display Mode", mode_menu),
+            self._item("Miniplayer Over Everything", self._toggle("miniplayer_overlay"),
+                 checked=lambda i: c.settings.miniplayer_overlay),
             self._item("Timing", offset_menu),
             self._item("Sync Words for This Song…", lambda icon, it: c.open_sync_window(),
                  enabled=lambda i: c.current_track is not None),

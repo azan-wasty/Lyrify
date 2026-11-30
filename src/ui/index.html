@@ -65,6 +65,11 @@
               <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
             </svg>
           </button>
+          <button class="nb-icon" id="miniClose" title="Hide the miniplayer" hidden>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
         </div>
       </div>
       <div class="mini-lyric" id="miniLyric" aria-live="off"><span id="miniLyricText"></span></div>
@@ -187,6 +192,18 @@
 
   <!-- artist badge (hidden, populated by JS) -->
   <span class="artist-badge" id="artistBadge" hidden></span>
+
+  <!-- frameless window resize grips (miniplayer and floating window only) -->
+  <div class="rz-layer" id="rzLayer" aria-hidden="true">
+    <div class="rz rz-n" data-rz="n"></div>
+    <div class="rz rz-s" data-rz="s"></div>
+    <div class="rz rz-e" data-rz="e"></div>
+    <div class="rz rz-w" data-rz="w"></div>
+    <div class="rz rz-ne" data-rz="ne"></div>
+    <div class="rz rz-nw" data-rz="nw"></div>
+    <div class="rz rz-se" data-rz="se"></div>
+    <div class="rz rz-sw" data-rz="sw"></div>
+  </div>
 
   <!-- SVG filter (goo effect for inkblot style) -->
   <svg class="lens-defs" width="0" height="0" aria-hidden="true">

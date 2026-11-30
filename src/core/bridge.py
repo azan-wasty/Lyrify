@@ -243,6 +243,19 @@ class UIBridge:
             self._cached_settings["always_on_top"] = enable
         return True
 
+    def resize_window(self, width: int, height: int, anchor: str = "nw") -> bool:
+        """Frameless windows have no OS border to grab; the page's resize grips call this."""
+        return bool(self._act("resize_window", int(width), int(height), str(anchor)))
+
+    def resize_miniplayer(self, width: int, height: int, anchor: str = "nw") -> bool:
+        """The same, for the floating miniplayer window (which isn't the main window)."""
+        return bool(self._act("resize_miniplayer", int(width), int(height), str(anchor)))
+
+    def close_miniplayer(self) -> bool:
+        if self._cached_settings:
+            self._cached_settings["miniplayer_overlay"] = False
+        return bool(self._act("close_miniplayer"))
+
     def toggle_mock_mode(self, is_mock: bool) -> bool:
         if self._on_mock_toggle:
             self._on_mock_toggle(is_mock)

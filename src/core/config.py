@@ -95,7 +95,13 @@ def coerce(name: str, value: Any, current: Any) -> Any:
     if isinstance(current, int):
         v = int(value)
         limits = {"monitor": (-1, 16), "max_width_pct": (30, 95), "hide_when_paused_s": (0, 3600),
-                  "timing_offset_ms": (-5000, 5000)}
+                  "timing_offset_ms": (-5000, 5000),
+                  # remembered window rectangles (DIPs): a sane floor/ceiling, but the
+                  # screen decides the real maximum when the window is placed
+                  "mini_w": (260, 4000), "mini_h": (120, 4000),
+                  "mini_x": (-20000, 20000), "mini_y": (-20000, 20000),
+                  "float_w": (360, 4000), "float_h": (260, 4000),
+                  "float_x": (-20000, 20000), "float_y": (-20000, 20000)}
         lo, hi = limits.get(name, (-10**6, 10**6))
         return max(lo, min(hi, v))
     if isinstance(current, float):

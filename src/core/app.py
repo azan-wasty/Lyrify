@@ -99,6 +99,8 @@ class AppCoordinator:
         self._sync_window = None
         self.pinner = DesktopPinner()
         self.extra_windows: list = []      # (window, pinner) per extra monitor in "All displays"
+        self._mini_window = None           # floating miniplayer shown over the other modes
+        self._geom_saved_at = 0.0
         self.audio = AudioAnalyzer()
         self.genre = GenreTags(config.dir / "genre_tags.json" if config else None)
         self.artwork = ArtworkFinder(config.dir / "artwork.json" if config else None)
@@ -156,6 +158,9 @@ class AppCoordinator:
             "welcome": self.welcome_action,
             "welcome_info": self.welcome_info,
             "open_welcome": self.open_welcome_window,
+            "resize_window": self.resize_window,
+            "resize_miniplayer": self.resize_miniplayer,
+            "close_miniplayer": self.close_miniplayer_overlay,
         })
 
     def push(self):
@@ -193,6 +198,8 @@ class AppCoordinator:
             if name == "monitor":
                 self._reposition()
                 self._sync_extra_windows()
+            elif name == "miniplayer_overlay":
+                self._sync_miniplayer_window()
             elif name in ("preferred_player", "ignore_browsers"):
                 self._apply_player_prefs()
                 self.current_track = None          # re-pick the session on the next poll
@@ -228,16 +235,18 @@ class AppCoordinator:
         self.dnd = not self.dnd
         self._update_hidden()
 
-    def _set_on_top(self, enable: bool):
+    def _set_on_top(self, enable: bool, win=None):
         """Always-on-top, set on the window's own thread."""
-        if sys.platform == "darwin":
-            if self.window is not None:
-                try:
-                    self.window.on_top = bool(enable)
-                except Exception:
-                    log.exception("Setting always-on-top on macOS failed")
+        win = self.window if win is None else win
+        if win is None:
             return
-        form = getattr(self.window, "native", None) if self.window else None
+        if sys.platform == "darwin":
+            try:
+                win.on_top = bool(enable)
+            except Exception:
+                log.exception("Setting always-on-top on macOS failed")
+            return
+        form = getattr(win, "native", None)
         if form is None:
             return
 
@@ -271,15 +280,16 @@ class AppCoordinator:
 
     # window size (in DIPs) and the smallest it may be shrunk to, per mode
     MINI_SIZE = (440, 176)
-    MINI_MIN = (340, 150)
+    MINI_MIN = (280, 140)
     FLOAT_SIZE = (1000, 520)
     WINDOW_MIN = (360, 260)
 
-    def _set_min_size(self, size):
+    def _set_min_size(self, size, win=None):
         """Smallest size the user may drag the window to (Windows only; set on the window's own thread)."""
         if sys.platform != "win32":
             return
-        form = getattr(self.window, "native", None) if self.window else None
+        win = self.window if win is None else win
+        form = getattr(win, "native", None) if win else None
         if form is None:
             return
         k = self._dpi_scale()
@@ -309,8 +319,47 @@ class AppCoordinator:
         except Exception:
             return 1.0
 
+    def _monitor_rect_dip(self):
+        """The chosen monitor in pywebview's logical pixels, the space window.move/resize use."""
+        x, y, w, h = self._monitor_rect()
+        k = self._dpi_scale()
+        return int(x / k), int(y / k), int(w / k), int(h / k)
+
+    @staticmethod
+    def _fit_rect(rect, area, min_size):
+        """Keeps a remembered window rect usable: inside the screen, above the minimum, and
+        never so far off it that there's no way to drag the window back."""
+        x, y, w, h = (int(v) for v in rect)
+        ax, ay, aw, ah = area
+        min_w, min_h = min_size
+        w = max(min_w, min(w, aw))
+        h = max(min_h, min(h, ah))
+        x = min(max(x, ax - w + 90), ax + aw - 90)
+        y = min(max(y, ay), ay + ah - 48)
+        return x, y, w, h
+
+    def _mini_rect(self):
+        """Where the miniplayer goes: its remembered spot, or (first run) bottom-right, clear of the taskbar."""
+        s = self.settings
+        x, y, w, h = self._monitor_rect_dip()
+        if s.mini_x >= 0 and s.mini_y >= 0:
+            return self._fit_rect((s.mini_x, s.mini_y, s.mini_w, s.mini_h), (x, y, w, h), self.MINI_MIN)
+        mw = max(self.MINI_MIN[0], min(int(s.mini_w), w))
+        mh = max(self.MINI_MIN[1], min(int(s.mini_h), h - 72))
+        return max(x, x + w - mw - 24), max(y, y + h - mh - 72), mw, mh
+
+    def _float_rect(self):
+        """The floating window's saved size and position, or centred on first run."""
+        s = self.settings
+        x, y, w, h = self._monitor_rect_dip()
+        if s.float_x >= 0 and s.float_y >= 0:
+            return self._fit_rect((s.float_x, s.float_y, s.float_w, s.float_h), (x, y, w, h), self.WINDOW_MIN)
+        fw = max(self.WINDOW_MIN[0], min(int(s.float_w), w))
+        fh = max(self.WINDOW_MIN[1], min(int(s.float_h), h))
+        return x + (w - fw) // 2, y + (h - fh) // 2, fw, fh
+
     def _reposition(self):
-        """Moves the lyrics to the chosen monitor in whatever mode we're in."""
+        """Moves (and fits) the lyrics to the chosen monitor in whatever mode we're in."""
         if not (self.window and HAS_WEBVIEW):
             return
         mode = self.settings.display_mode
@@ -318,29 +367,181 @@ class AppCoordinator:
             if mode == DisplayMode.DESKTOP_WALLPAPER:
                 self.pinner.attach(self._window_hwnd(), self._monitor_rect())
                 return
-            x, y, w, h = self._monitor_rect()
-            k = self._dpi_scale()
+            x, y, w, h = self._monitor_rect_dip()
             was_full = bool(self.window.fullscreen)
             if was_full:
                 self.window.toggle_fullscreen()
             if mode == DisplayMode.FULLSCREEN_AMBIENT:
-                self.window.move(int(x / k) + 40, int(y / k) + 40)
+                self.window.move(x + 40, y + 40)
                 self.window.toggle_fullscreen()
             elif mode == DisplayMode.MINIPLAYER:
-                # tucked into the bottom-right corner, clear of the taskbar
-                mw, mh = self.MINI_SIZE
-                self.window.move(max(int(x / k), int((x + w) / k) - mw - 24),
-                                 max(int(y / k), int((y + h) / k) - mh - 72))
+                gx, gy, gw, gh = self._mini_rect()
+                self.window.resize(gw, gh)
+                self.window.move(gx, gy)
             else:
-                self.window.move(int((x + w / 2) / k) - 500, int((y + h / 2) / k) - 260)
+                gx, gy, gw, gh = self._float_rect()
+                self.window.resize(gw, gh)
+                self.window.move(gx, gy)
         except Exception:
             log.exception("Moving to monitor failed")
+
+    def _fix_point(self, anchor: str):
+        """Which corner of the window stays put while it is resized from the opposite edge."""
+        from webview.window import FixPoint
+        anchor = str(anchor or "nw").lower()
+        fix = FixPoint(0)
+        if "n" in anchor:
+            fix |= FixPoint.NORTH
+        if "s" in anchor:
+            fix |= FixPoint.SOUTH
+        if "w" in anchor:
+            fix |= FixPoint.WEST
+        if "e" in anchor:
+            fix |= FixPoint.EAST
+        return fix
+
+    def _resize_to(self, win, width, height, anchor="nw"):
+        """Sizes a frameless window from a drag on one of its edges (called from the page)."""
+        if win is None or not HAS_WEBVIEW:
+            return False
+        mini = win is self._mini_window or self.settings.display_mode == DisplayMode.MINIPLAYER
+        min_w, min_h = self.MINI_MIN if mini else self.WINDOW_MIN
+        _, _, max_w, max_h = self._monitor_rect_dip()
+        width = max(min_w, min(int(width), max_w))
+        height = max(min_h, min(int(height), max_h))
+        try:
+            win.resize(width, height, self._fix_point(anchor))
+        except Exception:
+            log.exception("Resizing the window failed")
+            return False
+        return True
+
+    def resize_window(self, width, height, anchor="nw"):
+        return self._resize_to(self.window, width, height, anchor)
+
+    def resize_miniplayer(self, width, height, anchor="nw"):
+        return self._resize_to(self._mini_window, width, height, anchor)
+
+    def _remember_geometry(self, kind: str, **values):
+        """Stores a window rectangle the user just dragged/resized (debounced save)."""
+        s = self.settings
+        fields = ("x", "y", "w", "h")
+        changed = False
+        for name in fields:
+            if name not in values:
+                continue
+            key = f"{kind}_{name}"
+            if not hasattr(s, key):
+                continue
+            v = int(values[name])
+            if getattr(s, key) != v:
+                setattr(s, key, v)
+                changed = True
+        if not changed:
+            return
+        now = time.monotonic()
+        if now - self._geom_saved_at > 1.0:      # don't rewrite the file on every drag pixel
+            self._geom_saved_at = now
+            self.save()
+
+    def _on_main_moved(self, x, y):
+        mode = self.settings.display_mode
+        if mode == DisplayMode.MINIPLAYER:
+            self._remember_geometry("mini", x=x, y=y)
+        elif mode == DisplayMode.DESKTOP_OVERLAY:
+            self._remember_geometry("float", x=x, y=y)
+
+    def _on_main_resized(self, w, h):
+        mode = self.settings.display_mode
+        if mode == DisplayMode.MINIPLAYER:
+            self._remember_geometry("mini", w=w, h=h)
+        elif mode == DisplayMode.DESKTOP_OVERLAY:
+            self._remember_geometry("float", w=w, h=h)
+
+    def _overlay_wanted(self) -> bool:
+        return bool(self.settings.miniplayer_overlay) and not self.screensaver \
+            and self.settings.display_mode != DisplayMode.MINIPLAYER
+
+    def _create_miniplayer_window(self):
+        gx, gy, gw, gh = self._mini_rect()
+        win = webview.create_window(
+            "Lyrify Miniplayer", self._ui("index.html") + "?view=mini", js_api=self.bridge,
+            frameless=True, easy_drag=True, resizable=True, on_top=True,
+            min_size=self.MINI_MIN, x=gx, y=gy, width=gw, height=gh,
+            background_color="#0b0b0d", transparent=(sys.platform == "darwin"),
+        )
+        self._mini_window = win
+
+        def _shown():
+            self._set_min_size(self.MINI_MIN, win)
+            self._set_on_top(True, win)
+            if self.runtime.get("hidden"):
+                try:
+                    win.hide()
+                except Exception:
+                    pass
+        win.events.shown += _shown
+        win.events.moved += lambda x, y: self._remember_geometry("mini", x=x, y=y)
+        win.events.resized += lambda w, h: self._remember_geometry("mini", w=w, h=h)
+        win.events.closed += self._forget_miniplayer_window
+
+    def _forget_miniplayer_window(self):
+        self._mini_window = None
+
+    def _sync_miniplayer_window(self):
+        """Shows, creates or closes the always-on-top miniplayer that floats over the other modes."""
+        if not (HAS_WEBVIEW and self.window):
+            return
+        if not self._overlay_wanted():
+            win, self._mini_window = self._mini_window, None
+            if win is not None:
+                # destroy() waits for the window to have been shown; never block a settings
+                # click or the tray on that, and never on a window that is still starting up
+                threading.Thread(target=self._destroy_window, args=(win,), daemon=True,
+                                 name="miniplayer-close").start()
+            return
+        if self._mini_window is None:
+            try:
+                self._create_miniplayer_window()
+            except Exception:
+                log.exception("Creating the miniplayer overlay failed")
+                self._mini_window = None
+        else:
+            try:
+                self._mini_window.show()
+            except Exception:
+                log.exception("Showing the miniplayer overlay failed")
+
+    @staticmethod
+    def _destroy_window(win):
+        try:
+            win.events.shown.wait(5)
+            win.destroy()
+        except Exception:
+            log.exception("Closing the miniplayer overlay failed")
+
+    def _sync_miniplayer_visibility(self):
+        win = self._mini_window
+        if win is None:
+            return
+        try:
+            win.hide() if self.runtime.get("hidden") else win.show()
+        except Exception:
+            log.exception("Hiding or showing the miniplayer overlay failed")
+
+    def close_miniplayer_overlay(self):
+        self.settings.miniplayer_overlay = False
+        self._sync_miniplayer_window()
+        self.push()
+        self.save()
+        return True
 
     def set_display_mode(self, mode: DisplayMode):
         self.settings.display_mode = mode
         self.push()
         self.save()
         if not (self.window and HAS_WEBVIEW):
+            self._sync_miniplayer_window()
             return
         try:
             if mode == DisplayMode.DESKTOP_WALLPAPER:
@@ -348,6 +549,7 @@ class AppCoordinator:
                     self.window.toggle_fullscreen()
                 self.pinner.attach(self._window_hwnd(), self._monitor_rect())
                 self._sync_extra_windows()
+                self._sync_miniplayer_window()
                 return
             if self.pinner.attached:
                 self.pinner.detach()
@@ -359,12 +561,12 @@ class AppCoordinator:
                     self.window.toggle_fullscreen()
                 # lower the floor before shrinking, raise it after growing
                 self._set_min_size(self.MINI_MIN if mini else self.WINDOW_MIN)
-                self.window.resize(*(self.MINI_SIZE if mini else self.FLOAT_SIZE))
             else:
                 self._set_min_size(self.WINDOW_MIN)
             self._reposition()
             # a miniplayer is only useful if it stays visible
             self._set_on_top(True if mini else self.settings.always_on_top)
+            self._sync_miniplayer_window()
         except Exception:
             log.exception("Display mode switch failed")
 
@@ -1223,6 +1425,7 @@ class AppCoordinator:
         if hidden != self.runtime["hidden"]:
             self.runtime["hidden"] = hidden
             self.push()
+            self._sync_miniplayer_visibility()
 
     def _refresh_palette(self):
         t = self.current_track
@@ -1408,7 +1611,7 @@ class AppCoordinator:
                 pin.detach()
         except Exception:
             pass
-        for w in [self.settings_window, self._sync_window, self.window] + [win for win, _ in self.extra_windows]:
+        for w in [self._mini_window, self.settings_window, self._sync_window, self.window] + [win for win, _ in self.extra_windows]:
             if w is not None:
                 try:
                     w.destroy()
@@ -1431,9 +1634,11 @@ class AppCoordinator:
         elif is_fullscreen:
             size = dict(width=1280, height=720)
         elif mode == DisplayMode.MINIPLAYER:
-            size = dict(width=self.MINI_SIZE[0], height=self.MINI_SIZE[1])
+            gx, gy, gw, gh = self._mini_rect()
+            size = dict(width=gw, height=gh, x=gx, y=gy)
         else:
-            size = dict(width=self.FLOAT_SIZE[0], height=self.FLOAT_SIZE[1])
+            gx, gy, gw, gh = self._float_rect()
+            size = dict(width=gw, height=gh, x=gx, y=gy)
         self.window = webview.create_window(
             title="Lyrify",
             url=self._ui("index.html"),
@@ -1463,8 +1668,9 @@ class AppCoordinator:
                 # pywebview's fullscreen stops at the taskbar; cover the whole monitor ourselves
                 from src.core.desktop import cover_monitor
                 cover_monitor(self._window_hwnd(), self._monitor_rect(), topmost=self.screensaver)
-            elif self.settings.monitor or self.settings.display_mode == DisplayMode.MINIPLAYER:
+            elif self.settings.monitor or self.settings.display_mode in (DisplayMode.MINIPLAYER, DisplayMode.DESKTOP_OVERLAY):
                 self._reposition()
+            self._sync_miniplayer_window()
             open_on_start = getattr(self, "_open_on_start", None)
             if open_on_start == "settings":
                 threading.Timer(0.4, self.open_settings_window).start()
@@ -1472,6 +1678,8 @@ class AppCoordinator:
                 threading.Timer(0.4, self.open_welcome_window).start()
 
         self.window.events.shown += _on_shown
+        self.window.events.moved += self._on_main_moved
+        self.window.events.resized += self._on_main_resized
         self.window.events.closed += lambda: self.pinner.detach()
         self.bridge.set_window(self.window)
 
