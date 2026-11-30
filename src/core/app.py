@@ -465,7 +465,7 @@ class AppCoordinator:
     def _create_miniplayer_window(self):
         gx, gy, gw, gh = self._mini_rect()
         win = webview.create_window(
-            "Lyrify Miniplayer", self._ui("index.html") + "?view=mini", js_api=self.bridge,
+            "Lyrify Miniplayer", self._ui("index.html") + "#view=mini", js_api=self.bridge,
             frameless=True, easy_drag=True, resizable=True, on_top=True,
             min_size=self.MINI_MIN, x=gx, y=gy, width=gw, height=gh,
             background_color="#0b0b0d", transparent=(sys.platform == "darwin"),

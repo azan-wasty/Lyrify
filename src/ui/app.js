@@ -30,9 +30,10 @@
   let lastPos = 0;
 
   const body = document.getElementById('appBody');
-  // The floating miniplayer window loads this same page with ?view=mini: it stays in the
+  // The floating miniplayer window loads this same page with #view=mini (a fragment: a ?query on a file:// URL can make WebView2 look for a file that does not exist): it stays in the
   // miniplayer look whatever the main window's display mode is.
-  const forcedMini = new URLSearchParams(location.search).get('view') === 'mini';
+  const forcedMini = new URLSearchParams(location.hash.replace(/^#/, '')).get('view') === 'mini'
+    || new URLSearchParams(location.search).get('view') === 'mini';
   if (forcedMini) body.classList.add('mini-overlay');
   const stageEl = document.getElementById('stage');
   const stageW = () => (stageEl && stageEl.clientWidth) || innerWidth;
