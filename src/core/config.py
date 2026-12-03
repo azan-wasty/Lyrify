@@ -161,6 +161,12 @@ class ConfigStore:
             if not saved.get("hide_when_paused_s"):
                 s.hide_when_paused_s = AppSettings().hide_when_paused_s
             s.settings_version = 2
+        if saved and int(saved.get("settings_version", 1) or 1) < 3:
+            # v2 and earlier shipped Spotify's own green (#1DB954) as the default highlight. Lyrify works with
+            # every music app, so the default is now neutral; a colour someone picked themselves is kept.
+            if str(saved.get("highlight_color", "")).strip().lower() == "#1db954":
+                s.highlight_color = AppSettings().highlight_color
+            s.settings_version = 3
         return s
 
     def save(self, s: AppSettings) -> bool:

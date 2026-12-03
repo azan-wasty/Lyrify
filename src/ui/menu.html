@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lyrify</title>
+  <style>
+    /* Lyrify quick menu: the panel the tray icon opens.
+       True black, lit at its edge by the song that is playing (the one colourful thing in it).
+       One type family, sentence case, controls grouped by what they change. */
+    :root {
+      color-scheme: dark;
+      --light-rgb: 222, 218, 212;      /* the song's colour; a soft white until something plays */
+      --light: rgb(var(--light-rgb));
+      --on-light: #000;                /* text on top of --light */
+      --text: #f4f4f3;
+      --dim: rgba(244, 244, 243, .64);
+      --faint: rgba(244, 244, 243, .42);
+      --fill: rgba(255, 255, 255, .07);
+      --fill-hi: rgba(255, 255, 255, .14);
+      --line: rgba(255, 255, 255, .1);
+      --display: "Segoe UI Variable Display", "Segoe UI", "SF Pro Display", system-ui, sans-serif;
+      --ui: "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", system-ui, sans-serif;
+      --ease: cubic-bezier(.22, 1, .36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: #000;
+      color: var(--text);
+      font: 400 13px/18px var(--ui);
+      overflow: hidden;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--light);
+      outline-offset: 2px;
+    }
+
+    /* the edge light: it blooms in once when the panel opens, then follows the song */
+    .rim {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      box-shadow: inset 0 0 0 1px rgba(var(--light-rgb), .38), inset 0 0 52px -8px rgba(var(--light-rgb), .34);
+      transition: box-shadow 1s var(--ease);
+      animation: bloom 900ms var(--ease) both;
+    }
+
+    @keyframes bloom {
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+
+    .panel {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 20px 14px;
+    }
+
+    /* the song */
+    .now {
+      display: grid;
+      grid-template-columns: 56px minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .cover {
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
+      background: var(--fill);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      color: var(--faint);
+    }
+
+    .cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .cover img[hidden] {
+      display: none;
+    }
+
+    .title {
+      font: 600 17px/22px var(--display);
+      letter-spacing: -.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .artist {
+      color: var(--dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: var(--dim);
+      transition: background-color .15s, color .15s;
+    }
+
+    .icon:hover {
+      background: var(--fill);
+      color: var(--text);
+    }
+
+    /* the line being sung */
+    .line {
+      margin: 18px 0 8px;
+      min-height: 56px;
+      font: 600 22px/28px var(--display);
+      letter-spacing: -.015em;
+      color: var(--light);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      transition: color 1s var(--ease);
+    }
+
+    .line.swap {
+      animation: lineIn 260ms ease-out both;
+    }
+
+    @keyframes lineIn {
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+
+    /* sliders (progress, volume, size, motion) share one look */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 20px;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, var(--light) var(--v, 0%), var(--fill-hi) var(--v, 0%));
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      margin-top: -5px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, .6);
+      transition: transform .18s var(--ease);
+    }
+
+    input[type="range"]:active::-webkit-slider-thumb {
+      transform: scale(1.25);
+    }
+
+    .seek {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr) 34px;
+      gap: 8px;
+      align-items: center;
+      color: var(--faint);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .seek span:last-child {
+      text-align: right;
+    }
+
+    .transport {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 4px 4px 0;
+    }
+
+    .tbtn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: var(--dim);
+      transition: background-color .15s, color .15s, transform .15s;
+    }
+
+    .tbtn:hover {
+      background: var(--fill);
+      color: var(--text);
+    }
+
+    .tbtn:active {
+      transform: scale(.92);
+    }
+
+    .tbtn.play {
+      width: 56px;
+      height: 56px;
+      background: var(--light);
+      color: var(--on-light);
+      transition: background-color 1s var(--ease), transform .15s;
+    }
+
+    .tbtn.play:hover {
+      background: var(--light);
+      color: var(--on-light);
+    }
+
+    .tbtn .i-pause,
+    .tbtn.playing .i-play {
+      display: none;
+    }
+
+    .tbtn.playing .i-pause {
+      display: block;
+    }
+
+    .vol {
+      display: grid;
+      grid-template-columns: 20px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+      margin: 6px 4px 0;
+      color: var(--faint);
+    }
+
+    .vol[hidden] {
+      display: none;
+    }
+
+    /* settings, grouped by what they change */
+    .rows {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      margin: 14px -6px 0;
+      padding: 8px 6px 4px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--fill-hi) transparent;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 62px minmax(0, 1fr);
+      gap: 12px;
+      align-items: center;
+      min-height: 40px;
+    }
+
+    .row>.lbl {
+      color: var(--dim);
+    }
+
+    .row .ctl {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .row .val {
+      flex: none;
+      width: 38px;
+      text-align: right;
+      color: var(--faint);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .gap {
+      height: 12px;
+    }
+
+    .chips {
+      position: relative;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 2px 14px 2px 0;
+      -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+      mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+    }
+
+    .chips::-webkit-scrollbar {
+      display: none;
+    }
+
+    .chip {
+      flex: none;
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 14px;
+      background: var(--fill);
+      color: var(--dim);
+      transition: background-color .2s var(--ease), color .2s var(--ease);
+    }
+
+    .chip:hover {
+      background: var(--fill-hi);
+      color: var(--text);
+    }
+
+    .chip[aria-selected="true"] {
+      background: var(--light);
+      color: var(--on-light);
+      font-weight: 600;
+    }
+
+    .seg {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      background: var(--fill);
+      border-radius: 10px;
+      padding: 3px;
+    }
+
+    .seg button {
+      position: relative;
+      z-index: 1;
+      height: 28px;
+      border-radius: 7px;
+      color: var(--dim);
+      transition: color .2s;
+    }
+
+    .seg button[aria-checked="true"] {
+      color: var(--text);
+    }
+
+    .seg .thumb {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 0;
+      border-radius: 7px;
+      background: var(--fill-hi);
+      transition: transform .32s var(--ease), width .32s var(--ease);
+    }
+
+    .swatch {
+      flex: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 0;
+      padding: 0;
+      background: none;
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    .swatch::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    .swatch::-webkit-color-swatch {
+      border: 2px solid var(--fill-hi);
+      border-radius: 50%;
+    }
+
+    .swatch[hidden] {
+      display: none;
+    }
+
+    .switch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      min-height: 38px;
+      text-align: left;
+    }
+
+    .sw {
+      position: relative;
+      flex: none;
+      width: 38px;
+      height: 22px;
+      border-radius: 11px;
+      background: var(--fill-hi);
+      transition: background-color .25s var(--ease);
+    }
+
+    .sw::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform .3s var(--ease), background-color .25s;
+    }
+
+    .switch[aria-checked="true"] .sw {
+      background: var(--light);
+    }
+
+    .switch[aria-checked="true"] .sw::after {
+      transform: translateX(16px);
+      background: var(--on-light);
+    }
+
+    .foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 6px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
+
+    .link {
+      height: 32px;
+      padding: 0 10px;
+      margin: 0 -10px;
+      border-radius: 8px;
+      color: var(--dim);
+      transition: background-color .15s, color .15s;
+    }
+
+    .link:hover {
+      background: var(--fill);
+      color: var(--text);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+      *,
+      *::before {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="rim" aria-hidden="true"></div>
+  <div class="panel">
+    <header class="now">
+      <div class="cover" id="coverBox">
+        <img id="cover" alt="" hidden>
+        <svg id="coverIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V6l11-2v12" />
+          <circle cx="6.5" cy="18" r="2.5" />
+          <circle cx="17.5" cy="16" r="2.5" />
+        </svg>
+      </div>
+      <div style="min-width:0">
+        <div class="title" id="title">Nothing playing</div>
+        <div class="artist" id="artist">Play something in any music app</div>
+      </div>
+      <button class="icon" id="gear" title="All settings" aria-label="All settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+        </svg>
+      </button>
+    </header>
+
+    <p class="line" id="line" aria-live="polite"></p>
+
+    <div class="seek">
+      <span id="t0">0:00</span>
+      <input type="range" id="seek" min="0" max="100" step="0.1" value="0" aria-label="Position in the song">
+      <span id="t1">0:00</span>
+    </div>
+
+    <div class="transport">
+      <button class="tbtn" id="back15" title="Back 15 seconds" aria-label="Back 15 seconds">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 5v5h5" />
+          <path d="M4.6 10A8 8 0 1 1 4 13" />
+          <text x="12" y="15.4" text-anchor="middle" font-size="8.6" font-weight="700" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor" stroke="none">15</text>
+        </svg>
+      </button>
+      <button class="tbtn" id="prev" title="Previous" aria-label="Previous song">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M6 5h2v14H6zM20 5v14L9 12z" />
+        </svg>
+      </button>
+      <button class="tbtn play" id="play" title="Play / pause" aria-label="Play or pause">
+        <svg class="i-play" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M7 4v16l13-8z" />
+        </svg>
+        <svg class="i-pause" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+        </svg>
+      </button>
+      <button class="tbtn" id="next" title="Next" aria-label="Next song">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M16 5h2v14h-2zM4 5v14l11-7z" />
+        </svg>
+      </button>
+      <button class="tbtn" id="fwd15" title="Forward 15 seconds" aria-label="Forward 15 seconds">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 5v5h-5" />
+          <path d="M19.4 10A8 8 0 1 0 20 13" />
+          <text x="12" y="15.4" text-anchor="middle" font-size="8.6" font-weight="700" font-family="Segoe UI, system-ui, sans-serif" fill="currentColor" stroke="none">15</text>
+        </svg>
+      </button>
+    </div>
+
+    <div class="vol" id="volRow" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" />
+        <path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18.5 7a7 7 0 0 1 0 10" />
+      </svg>
+      <input type="range" id="vol" min="0" max="100" step="1" value="50" aria-label="Volume">
+    </div>
+
+    <div class="rows">
+      <div class="row">
+        <span class="lbl">Style</span>
+        <div class="chips" id="styles" role="listbox" aria-label="Lyric style"></div>
+      </div>
+      <div class="row">
+        <span class="lbl">Colour</span>
+        <div class="ctl">
+          <div class="seg" id="colourSeg" role="radiogroup" aria-label="Highlight colour"></div>
+          <input type="color" class="swatch" id="swatch" aria-label="Custom highlight colour" hidden>
+        </div>
+      </div>
+      <div class="row">
+        <span class="lbl">Size</span>
+        <div class="ctl"><input type="range" id="size" min="0.4" max="1.8" step="0.05" aria-label="Word size"><span
+            class="val" id="sizeVal"></span></div>
+      </div>
+      <div class="row">
+        <span class="lbl">Motion</span>
+        <div class="ctl"><input type="range" id="motion" min="0.3" max="1.5" step="0.05" aria-label="Motion"><span
+            class="val" id="motionVal"></span></div>
+      </div>
+      <div class="row">
+        <span class="lbl">Show on</span>
+        <div class="ctl">
+          <div class="seg" id="modeSeg" role="radiogroup" aria-label="Where the lyrics show"></div>
+        </div>
+      </div>
+      <div class="gap"></div>
+      <button class="switch" id="awake" role="switch" aria-checked="false"><span>Keep the screen awake</span><span
+          class="sw"></span></button>
+      <button class="switch" id="onTop" role="switch" aria-checked="false"><span>Show above other windows</span><span
+          class="sw"></span></button>
+      <button class="switch" id="login" role="switch" aria-checked="false"><span id="loginLbl">Start with
+          Windows</span><span class="sw"></span></button>
+    </div>
+
+    <footer class="foot">
+      <button class="link" id="all">All settings</button>
+      <button class="link" id="quit">Quit Lyrify</button>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+      const $ = id => document.getElementById(id);
+      const api = () => (window.pywebview && window.pywebview.api) || null;
+      const call = (name, ...args) => {
+        const a = api();
+        if (!a || typeof a[name] !== 'function') return Promise.resolve(null);
+        try { return Promise.resolve(a[name](...args)).catch(() => null); } catch (_) { return Promise.resolve(null); }
+      };
+      const MODES = [['DESKTOP_WALLPAPER', 'Desktop'], ['FULLSCREEN_AMBIENT', 'Full'], ['DESKTOP_OVERLAY', 'Window'], ['MINIPLAYER', 'Mini']];
+      const COLOURS = [[true, 'Album'], [false, 'Custom']];
+
+      let S = {}, M = { styles: [] }, lines = [], pos = 0, status = 'PAUSED', trackId = '', ver = -1, duration = 0;
+      let dragging = false, demo = false, volKnown = false;
+
+      // ---------- the song's colour lights the panel ----------
+      const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+      function parseColour(c) {
+        if (!c) return null;
+        let m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim());
+        if (m) { const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+        m = /rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/i.exec(String(c));
+        return m ? [+m[1], +m[2], +m[3]] : null;
+      }
+      function setLight(rgb) {
+        rgb = rgb || [222, 218, 212];
+        for (let k = 0; k < 14 && lum(rgb) < .26; k++) rgb = rgb.map(v => Math.round(v + (255 - v) * .12));   // readable on black
+        const root = document.documentElement.style;
+        root.setProperty('--light-rgb', rgb.join(', '));
+        root.setProperty('--on-light', lum(rgb) > .34 ? '#000' : '#fff');
+      }
+
+      const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+      const fill = el => el.style.setProperty('--v', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
+
+      // ---------- the song ----------
+      function paintTrack(t) {
+        $('title').textContent = t ? (t.display_title || t.title || 'Unknown song') : 'Nothing playing';
+        $('artist').textContent = t ? (t.display_artist || t.artist || '') : 'Play something in any music app';
+        const img = $('cover');
+        if (t && t.thumbnail_base64) {
+          const src = t.thumbnail_base64.startsWith('data:') || t.thumbnail_base64.startsWith('http') ? t.thumbnail_base64 : 'data:image/jpeg;base64,' + t.thumbnail_base64;
+          img.src = src; img.hidden = false; $('coverIcon').style.display = 'none';
+        } else { img.hidden = true; img.removeAttribute('src'); $('coverIcon').style.display = ''; }
+        duration = t ? (t.duration || 0) : 0;
+        const sk = $('seek'); sk.max = duration > 0 ? duration : 100; fill(sk);
+        $('t1').textContent = fmt(duration);
+      }
+
+      let lastLine = null;
+      function paintLine() {
+        let text = '';
+        for (let i = 0; i < lines.length; i++) { if (lines[i].start_time <= pos + 0.15) text = lines[i].text; else break; }
+        if (text === lastLine) return;
+        lastLine = text;
+        const el = $('line');
+        el.textContent = text;
+        el.classList.remove('swap'); void el.offsetWidth; if (text) el.classList.add('swap');
+      }
+
+      function paintTime() {
+        if (dragging) return;
+        const sk = $('seek');
+        sk.value = Math.min(pos, +sk.max); fill(sk);
+        $('t0').textContent = fmt(pos);
+      }
+
+      function paintPlay() { $('play').classList.toggle('playing', status === 'PLAYING'); }
+
+      async function loadState() {
+        const st = await call('get_state');
+        if (!st) return;
+        lines = (st.lyrics && st.lyrics.lines) || [];
+        lastLine = null;
+        paintTrack(st.track);
+        setLight(st.track ? parseColour(st.palette && (st.palette.highlight || st.palette.accent)) : null);
+      }
+
+      async function tick() {
+        const p = await call('get_playback');
+        if (p) {
+          pos = p.position || 0; status = p.status || status;
+          if (p.track_id !== trackId || p.version !== ver) { trackId = p.track_id; ver = p.version; await loadState(); }
+        } else if (demo && status === 'PLAYING') { pos += 0.2; }
+        paintTime(); paintLine(); paintPlay();
+        setTimeout(tick, status === 'PLAYING' ? 200 : 600);
+      }
+
+      // ---------- controls ----------
+      function makeSeg(el, options, onPick) {
+        el.innerHTML = '';
+        const thumb = document.createElement('i'); thumb.className = 'thumb'; el.appendChild(thumb);
+        options.forEach(([value, label]) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.textContent = label; b.setAttribute('role', 'radio'); b.dataset.v = String(value);
+          b.addEventListener('click', () => onPick(value));
+          el.appendChild(b);
+        });
+        el.update = value => {
+          const btns = [...el.querySelectorAll('button')];
+          btns.forEach(b => b.setAttribute('aria-checked', b.dataset.v === String(value)));
+          const on = btns.find(b => b.dataset.v === String(value));
+          if (!on) { thumb.style.width = '0'; return; }
+          thumb.style.width = on.offsetWidth + 'px';
+          thumb.style.transform = 'translateX(' + on.offsetLeft + 'px)';
+        };
+      }
+
+      async function setSetting(name, value) {
+        S[name] = value; paintSettings();
+        if (demo) return;
+        const r = await call('set_setting', name, value);
+        if (r && r.settings) { S = r.settings; paintSettings(); }
+      }
+
+      function paintStyles() {
+        const box = $('styles'), list = (M.styles || []).slice();
+        list.sort((a, b) => (a.id === 'BASE' ? -1 : 0) - (b.id === 'BASE' ? -1 : 0));
+        if (box.dataset.n !== String(list.length)) {
+          box.dataset.n = String(list.length); box.innerHTML = '';
+          list.forEach(s => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'chip'; b.textContent = s.label; b.dataset.id = s.id; b.setAttribute('role', 'option');
+            b.addEventListener('click', async () => {
+              S.display_style = s.id; paintStyles();
+              if (!demo) await call('set_display_style', s.id);
+            });
+            box.appendChild(b);
+          });
+        }
+        box.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-selected', b.dataset.id === S.display_style));
+        const on = box.querySelector('[aria-selected="true"]');
+        if (on && box.dataset.shown !== S.display_style) {
+          box.dataset.shown = S.display_style;
+          box.scrollTo({ left: Math.max(0, on.offsetLeft), behavior: box.dataset.once ? 'smooth' : 'auto' }); box.dataset.once = '1';
+        }
+      }
+
+      function paintSettings() {
+        paintStyles();
+        const sw = $('swatch'); sw.hidden = !!S.auto_theme;                 // first: it changes how wide the control is
+        $('colourSeg').update(S.auto_theme ? 'true' : 'false');
+        if (S.highlight_color && document.activeElement !== sw) sw.value = (S.highlight_color + '').slice(0, 7);
+        if (!dragging) {
+          $('size').value = S.font_scale ?? 1; fill($('size')); $('sizeVal').textContent = Math.round((S.font_scale ?? 1) * 100) + '%';
+          $('motion').value = S.motion ?? 1; fill($('motion')); $('motionVal').textContent = Math.round((S.motion ?? 1) * 100) + '%';
+        }
+        $('modeSeg').update(S.display_mode);
+        $('awake').setAttribute('aria-checked', !!S.keep_awake);
+        $('onTop').setAttribute('aria-checked', !!S.always_on_top);
+        $('login').setAttribute('aria-checked', !!S.start_with_windows);
+        if (M.login_label) $('loginLbl').textContent = M.login_label;
+      }
+
+      async function loadSettings() {
+        if (dragging) return;
+        const p = await call('get_settings_payload');
+        if (p && p.settings) { S = p.settings; M = p.meta || M; paintSettings(); }
+      }
+
+      async function loadVolume() {
+        if (dragging) return;
+        const v = await call('get_volume');
+        const ok = typeof v === 'number' && v >= 0;
+        $('volRow').hidden = !ok;
+        if (ok) { $('vol').value = v; fill($('vol')); }
+      }
+
+      // throttled sender for sliders
+      function slider(el, send) {
+        let t = 0, last = 0;
+        el.addEventListener('pointerdown', () => { dragging = true; });
+        addEventListener('pointerup', () => { dragging = false; });
+        el.addEventListener('input', () => {
+          fill(el);
+          const go = () => { t = 0; last = performance.now(); send(+el.value); };
+          if (performance.now() - last > 80) go(); else if (!t) t = setTimeout(go, 85);
+        });
+      }
+
+      makeSeg($('colourSeg'), COLOURS, v => setSetting('auto_theme', v));
+      makeSeg($('modeSeg'), MODES, v => setSetting('display_mode', v));
+      slider($('size'), v => { $('sizeVal').textContent = Math.round(v * 100) + '%'; setSetting('font_scale', v); });
+      slider($('motion'), v => { $('motionVal').textContent = Math.round(v * 100) + '%'; setSetting('motion', v); });
+      slider($('vol'), v => call('set_volume', v));
+      $('swatch').addEventListener('input', e => setSetting('highlight_color', e.target.value));
+      $('awake').addEventListener('click', () => setSetting('keep_awake', !S.keep_awake));
+      $('onTop').addEventListener('click', () => setSetting('always_on_top', !S.always_on_top));
+      $('login').addEventListener('click', () => setSetting('start_with_windows', !S.start_with_windows));
+
+      $('play').addEventListener('click', () => { status = status === 'PLAYING' ? 'PAUSED' : 'PLAYING'; paintPlay(); call('toggle_playback'); });
+      $('prev').addEventListener('click', () => call('prev_track'));
+      $('next').addEventListener('click', () => call('next_track'));
+      $('back15').addEventListener('click', () => { pos = Math.max(0, pos - 15); paintTime(); call('seek', pos); });
+      $('fwd15').addEventListener('click', () => { pos = duration > 0 ? Math.min(duration, pos + 15) : pos + 15; paintTime(); call('seek', pos); });
+      const sk = $('seek');
+      sk.addEventListener('pointerdown', () => { dragging = true; });
+      sk.addEventListener('input', () => { fill(sk); $('t0').textContent = fmt(+sk.value); });
+      sk.addEventListener('change', () => { pos = +sk.value; dragging = false; call('seek', pos); });
+      $('gear').addEventListener('click', () => { call('open_settings'); call('close_quick_menu'); });
+      $('all').addEventListener('click', () => { call('open_settings'); call('close_quick_menu'); });
+      $('quit').addEventListener('click', () => call('quit_app'));
+      addEventListener('keydown', e => { if (e.key === 'Escape') call('close_quick_menu'); });
+      addEventListener('resize', () => { $('colourSeg').update(S.auto_theme ? 'true' : 'false'); $('modeSeg').update(S.display_mode); });
+
+      // ---------- start ----------
+      function start() {
+        loadSettings().then(loadVolume);
+        tick();
+        setInterval(loadSettings, 2500);
+        setInterval(loadVolume, 2500);
+      }
+      if (api()) start();
+      else {
+        addEventListener('pywebviewready', start, { once: true });
+        setTimeout(() => {
+          if (api() || demo) return;
+          // opened in a plain browser: show a sample so the design can be looked at
+          demo = true;
+          S = { display_style: 'BASE', display_mode: 'FULLSCREEN_AMBIENT', auto_theme: true, highlight_color: '#a78bfa', font_scale: 1, motion: 1, keep_awake: true, always_on_top: false, start_with_windows: false };
+          M = { login_label: 'Start with Windows', styles: ['Line', 'Pop', 'Stamp', 'Ship', 'Fisheye', 'Orbit', 'Inkblot', 'Squeeze', 'Remold', 'Base'].map(l => ({ id: l.toUpperCase(), label: l })) };
+          lines = [{ start_time: 0, text: 'Hold the night a little longer' }, { start_time: 6, text: 'Tell me that the stars still burn' }];
+          const q = new URLSearchParams(location.search);
+          paintTrack({ title: 'Safe and Sound', artist: 'Capital Cities', duration: 192, thumbnail_base64: '' });
+          setLight(parseColour(q.get('c') || '#3fb6d8'));
+          status = 'PLAYING'; pos = 71; $('volRow').hidden = false; $('vol').value = 64; fill($('vol'));
+          paintSettings(); tick();
+        }, 900);
+      }
+    })();
+  </script>
+</body>
+
+</html>

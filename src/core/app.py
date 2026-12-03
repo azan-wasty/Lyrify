@@ -46,7 +46,7 @@ STYLE_LABELS = {
     "POP": "Pop", "STAMP": "Stamp", "LINE": "Line", "ORBIT": "Orbit",
     "INKBLOT": "Inkblot", "SQUEEZE": "Squeeze", "REMOLD": "Remold",
     "CONSTELLATION": "Constellation", "BRANCHES": "Branches", "WEB": "Web",
-    "CODE": "Code", "CODE_VISUAL": "Code Visual",
+    "CODE": "Code", "CODE_VISUAL": "Code Visual", "BASE": "Base",
 }
 FONTS = ["Segoe UI Variable Display", "Segoe UI", "Bahnschrift", "Arial Black", "Impact",
          "Georgia", "Cascadia Code", "Trebuchet MS", "Verdana", "Comic Sans MS"]
@@ -100,6 +100,8 @@ class AppCoordinator:
         self.pinner = DesktopPinner()
         self.extra_windows: list = []      # (window, pinner) per extra monitor in "All displays"
         self._mini_window = None           # floating miniplayer shown over the other modes
+        self._quick_window = None          # the quick menu the tray icon opens
+        self._quick_closed_at = 0.0
         self._geom_saved_at = 0.0
         self.audio = AudioAnalyzer()
         self.genre = GenreTags(config.dir / "genre_tags.json" if config else None)
@@ -161,6 +163,7 @@ class AppCoordinator:
             "resize_window": self.resize_window,
             "resize_miniplayer": self.resize_miniplayer,
             "close_miniplayer": self.close_miniplayer_overlay,
+            "close_quick_menu": self.close_quick_menu,
             "get_volume": volume.get_volume,
             "set_volume": volume.set_volume,
         })
@@ -576,7 +579,7 @@ class AppCoordinator:
             win.events.shown.wait(5)
             win.destroy()
         except Exception:
-            log.exception("Closing the miniplayer overlay failed")
+            log.exception("Closing a window failed")
 
     def _sync_miniplayer_visibility(self):
         win = self._mini_window
@@ -771,6 +774,116 @@ class AppCoordinator:
             width=980, height=600, min_size=(720, 460), background_color="#0b0b0d", on_top=True,
         )
         self._sync_window.events.closed += lambda: setattr(self, "_sync_window", None)
+
+    # ------------------------------------------------------------------ quick menu (tray click)
+    QUICK_SIZE = (360, 640)
+
+    @staticmethod
+    def _quick_menu_rect(cursor, work, size):
+        """Where the quick menu opens: by the tray icon, inside the usable part of that screen (never behind the taskbar)."""
+        (cx, cy), (wx, wy, ww, wh), (w, h) = cursor, work, size
+        w, h = min(w, ww - 16), min(h, wh - 16)
+        x = max(wx + 8, min(cx - w // 2, wx + ww - w - 8))
+        y = max(wy + 8, min(cy - h - 12, wy + wh - h - 8))
+        return int(x), int(y), int(w), int(h)
+
+    def _cursor_and_work(self):
+        """Mouse position and the work area (screen minus taskbar) of the monitor it is on."""
+        cx = cy = 0
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                from ctypes import wintypes
+                pt = wintypes.POINT()
+                ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+                cx, cy = pt.x, pt.y
+            except Exception:
+                pass
+        mons = system.list_monitors()
+        pick = next((m for m in mons if m["x"] <= cx < m["x"] + m["w"] and m["y"] <= cy < m["y"] + m["h"]), None)
+        pick = pick or (mons[0] if mons else None)
+        work = tuple(pick["work"]) if pick else (0, 0, *primary_screen_size())
+        if not pick:
+            cx, cy = work[2] - 40, work[3]
+        return (cx, cy), work
+
+    def toggle_quick_menu(self):
+        """Tray click: opens the quick menu, or closes it if it is already open."""
+        if not HAS_WEBVIEW or self.screensaver:
+            return
+        if self._quick_window is not None:
+            self.close_quick_menu()
+        elif time.monotonic() - self._quick_closed_at > 0.35:      # a click that just closed it by taking focus is not a request to reopen
+            self._create_quick_window()
+
+    def _create_quick_window(self):
+        cursor, work = self._cursor_and_work()
+        x, y, w, h = self._quick_menu_rect(cursor, work, self.QUICK_SIZE)
+        kwargs = dict(js_api=self.bridge, frameless=True, easy_drag=False, resizable=False, on_top=True,
+                      x=x, y=y, width=w, height=h, background_color="#000000")
+        try:
+            win = webview.create_window("Lyrify", self._ui("menu.html"), shadow=True, **kwargs)
+        except TypeError:                                          # a pywebview without the shadow option
+            win = webview.create_window("Lyrify", self._ui("menu.html"), **kwargs)
+        self._quick_window = win
+
+        def _shown():
+            self._set_on_top(True, win)
+            self._round_corners(win)
+            self._focus_window(win)
+            threading.Thread(target=self._watch_quick_focus, args=(win,), daemon=True, name="quick-menu-focus").start()
+        win.events.shown += _shown
+        win.events.closed += lambda w=win: self._forget_quick_window(w)
+
+    def _forget_quick_window(self, win=None):
+        if win is None or self._quick_window is win:
+            self._quick_window = None
+
+    def close_quick_menu(self):
+        win, self._quick_window = self._quick_window, None
+        self._quick_closed_at = time.monotonic()
+        if win is not None:
+            threading.Thread(target=self._destroy_window, args=(win,), daemon=True, name="quick-menu-close").start()
+        return True
+
+    def _watch_quick_focus(self, win):
+        """Like any tray panel: it goes away when you click somewhere else."""
+        if sys.platform != "win32":
+            return
+        from src.core.desktop import user32
+        time.sleep(0.7)                                            # let it take focus first
+        while self._quick_window is win and self.is_running:
+            hwnd = self._native_window(win)
+            if hwnd and user32.GetForegroundWindow() != hwnd:
+                if self._quick_window is win:
+                    self.close_quick_menu()
+                return
+            time.sleep(0.12)
+
+    @staticmethod
+    def _round_corners(win):
+        """Rounded corners on Windows 11 (ignored on Windows 10)."""
+        if sys.platform != "win32":
+            return
+        hwnd = AppCoordinator._native_window(win)
+        if not hwnd:
+            return
+        try:
+            import ctypes
+            pref = ctypes.c_int(2)                                 # DWMWCP_ROUND
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(pref), ctypes.sizeof(pref))
+        except Exception:
+            pass
+
+    @staticmethod
+    def _focus_window(win):
+        try:
+            hwnd = AppCoordinator._native_window(win)
+            if sys.platform == "win32" and hwnd:
+                from src.core.desktop import user32
+                user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
 
     def open_settings_window(self):
         """Small settings window; closing it just goes back to the tray."""
@@ -1671,13 +1784,31 @@ class AppCoordinator:
                 pin.detach()
         except Exception:
             pass
-        for w in [self._mini_window, self.settings_window, self._sync_window, self.window] + [win for win, _ in self.extra_windows]:
+        windows = [self._quick_window, self._mini_window, self.settings_window, self._sync_window, self.window] + [win for win, _ in self.extra_windows]
+        self._fade_out(windows)
+        for w in windows:
             if w is not None:
                 try:
                     w.destroy()
                 except Exception:
                     pass
         os._exit(0)
+
+    @staticmethod
+    def _fade_out(windows, wait: float = 0.22):
+        """Lets the pages fade out before the windows are destroyed (a quit that fades, not one that blinks)."""
+        faded = False
+        for w in windows:
+            if w is None:
+                continue
+            try:
+                w.evaluate_js("window.lyrifyClosing && window.lyrifyClosing(); "
+                              "document.body.classList.add('closing', 'leaving');")
+                faded = True
+            except Exception:
+                pass
+        if faded:
+            time.sleep(wait)
 
     def launch_window(self):
         """Launches the WebView2 window and starts application."""

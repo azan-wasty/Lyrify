@@ -129,7 +129,7 @@
     POP: 'style-pop', STAMP: 'style-stamp', LINE: 'style-line', ORBIT: 'style-orbit',
     INKBLOT: 'style-inkblot', SQUEEZE: 'style-squeeze', REMOLD: 'style-remold',
     CONSTELLATION: 'style-constellation', BRANCHES: 'style-branches', WEB: 'style-web',
-    CODE: 'style-code', CODE_VISUAL: 'style-code style-code-visual',
+    CODE: 'style-code', CODE_VISUAL: 'style-code style-code-visual', BASE: 'style-base',
   };
 
   function setStyle(s, notify = true) {
@@ -161,9 +161,24 @@
     } catch (_) { wallpaperLoaded = false; }
   }
 
+  // ---------- Start / quit fades, mode-change settle ----------
+  let revealed = false, switchTimer = 0;
+  function revealApp() {                              // first lyrics are ready: ease the window in
+    if (revealed) return;
+    revealed = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => body.classList.remove('booting')));
+  }
+  setTimeout(revealApp, 1500);                        // never stay hidden if the first sync is slow
+  window.lyrifyClosing = () => body.classList.add('closing');     // Python calls this just before the window goes
+
   function setMode(m, notify = true) {
     if (forcedMini) { m = 'MINIPLAYER'; notify = false; }
     if (!MODES.includes(m)) m = 'DESKTOP_WALLPAPER';
+    if (revealed && m !== mode) {
+      body.classList.add('switching');
+      clearTimeout(switchTimer);
+      switchTimer = setTimeout(() => body.classList.remove('switching'), 460);
+    }
     if (m === 'MINIPLAYER' && mode !== 'MINIPLAYER') modeBeforeMini = mode;
     mode = m;
     body.classList.toggle('mode-wallpaper', m === 'DESKTOP_WALLPAPER');
@@ -213,7 +228,7 @@
     } else {
       root.removeProperty('--lyric');
       root.removeProperty('--secondary');
-      const base = (lastPalette && lastPalette.highlight) || '#1DB954';
+      const base = (lastPalette && lastPalette.highlight) || '#A78BFA';
       const tuned = activeMood() ? moodColor(base, activeMood()) : base;
       root.setProperty('--hl', variant && variant.hue ? hueShift(tuned, variant.hue) : tuned);
     }
@@ -306,9 +321,8 @@
     if (upper !== appliedUpper) { appliedUpper = upper; widthCache.clear(); rawCache.clear(); }
     body.classList.toggle('upper', upper);
     body.dataset.slab = (s.artist_style && s.artist_slab) || s.slab_shape || 'sharp';
-    root.setProperty('--wall-dim', s.wall_dim ?? 0.35);
-    body.classList.toggle('wall-blur', !!s.wall_blur);
-    body.classList.toggle('wall-dim', !!s.wall_dim);
+    root.setProperty('--wall-dim', s.wall_dim ?? 0.35);            // read inside one filter with the blur, so they add up
+    root.setProperty('--wall-blur', s.wall_blur ? '14px' : '0px');
     body.classList.toggle('album-bg', !!s.album_background);
     body.dataset.fsbg = s.fullscreen_bg || 'black';
     setLayout(s.fullscreen_layout || 'lyrics');
@@ -636,6 +650,7 @@
     bridgeStarted = true;
     standalone = false;
     await syncFullState();
+    revealApp();
     // fast while playing (smooth timing), slow while paused or hidden
     (function loop() { pollPlayback().finally(() => setTimeout(loop, playing && !cfg.hidden ? 150 : 600)); })();
   }
@@ -695,7 +710,7 @@
   // the block of words is what gets centred (loosely), not each sung word.
 
   function slot(li, wi, w, role, extra) {
-    return Object.assign({ key: li + ':' + wi, text: w.text, icon: w.icon || '', role, s: 1, x: 0, y: 0, r: 0, o: 1, italic: false }, extra);
+    return Object.assign({ key: li + ':' + wi, text: w.text, icon: style === 'BASE' ? '' : (w.icon || ''), role, s: 1, x: 0, y: 0, r: 0, o: 1, italic: false }, extra);
   }
 
   // Visible area in stack coordinates (0 = screen centre): above the taskbar on the
@@ -875,16 +890,18 @@
         return slots;
       }
 
-      case 'LINE': {
-        // the whole line; the slab wipes across each word while it is sung
+      case 'LINE':
+      case 'BASE': {
+        // the whole line; the slab wipes across each word while it is sung (Base: the sung word just lights up)
         const maxRow = stageW() * 0.84;
-        const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, w.icon)), 0);
+        const icn = w => style === 'BASE' ? '' : w.icon;      // Base shows no icons
+        const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, icn(w))), 0);
         const s = Math.min(0.62, Math.max(0.36, maxRow / (unit * Math.max(4, longest * 3))));
         const space = unit * s * 0.42;
         const rows = [[]];
         let rowW = 0;
         W.forEach((w, k) => {
-          const wpx = emWidth(w.text, w.icon) * unit * s;
+          const wpx = emWidth(w.text, icn(w)) * unit * s;
           if (rowW > 0 && rowW + space + wpx > maxRow) { rows.push([]); rowW = 0; }
           rows[rows.length - 1].push({ k, wpx });
           rowW += (rowW > 0 ? space : 0) + wpx;
@@ -1155,6 +1172,7 @@
       case 'INKBLOT': return { s: sl.s * 0.9, o: 0 };
       case 'SQUEEZE': return { sx: 0.001, x: sl.x + dir * (sl.wpx || 0) / 2, o: 1 };
       case 'STAMP': return { s: sl.s * 2.6, o: 0, r: sl.r + 18 * dir };
+      case 'BASE': return { o: 0 };                              // plain: fade in, nothing else
       case 'LINE': return { y: sl.y + unit * 0.3, o: 0 };
       case 'ORBIT': return { x: sl.x + dir * R * 0.9, z: -R, o: 0 };
       default: return { x: sl.x + ex * unit * 0.55 * m, y: sl.y + ey * unit * 0.55 * m, s: sl.s * (1 - 0.1 * m), o: 0 };
@@ -1174,6 +1192,7 @@
       case 'INKBLOT': return { '--s': num('--s') * 1.06 };
       case 'SQUEEZE': return { '--sx': 0.001, '--x': (num('--x') - dir * (parseFloat(el.dataset.w) || 0) / 2) + 'px' };
       case 'STAMP': return { '--s': num('--s') * 0.8 };
+      case 'BASE': return {};
       case 'LINE': return { '--y': (num('--y') - unit * 0.4) + 'px' };
       case 'ORBIT': return { '--x': (num('--x') - dir * R * 0.9) + 'px', '--z': -R + 'px' };
       default: return { '--x': (num('--x') - ex * unit * 0.9 * m) + 'px', '--y': (num('--y') - ey * unit * 0.9 * m) + 'px' };
@@ -1342,6 +1361,7 @@
     const mood = body.dataset.mood;
     if (el.classList.contains('caret')) return [180, EASE.glide, 180];
     if (el.classList.contains('ln')) return [550, EASE.glide, 400];
+    if (style === 'BASE') return [320, EASE.glide, 260];       // plain and calm, whatever the mood
     if (mood === 'heavy') return [160, EASE.hard, 120];
     if (mood === 'neon') return [300, EASE.glide, 220];
     if (mood === 'smooth') return [780, EASE.glide, 600];
@@ -1910,6 +1930,7 @@
     else if (k === '9') setStyle('INKBLOT');
     else if (k === '0') setStyle('SQUEEZE');
     else if (k === '-') setStyle('REMOLD');
+    else if (k === 'b' || k === 'B') setStyle('BASE');
     else if (k === 'F11' || k === 'Tab') { e.preventDefault(); btnMode.click(); }
     else if (k === 't' || k === 'T') btnPin.click();
     else if (k === 'l' || k === 'L') cycleLayout();

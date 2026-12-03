@@ -34,7 +34,7 @@ def test_broken_or_unknown_values_keep_defaults(tmp_path):
     s = ConfigStore(tmp_path).load()
     assert s.display_style == DisplayStyle.LINE
     assert s.font_scale == 1.8                          # clamped to max (1.8), not rejected
-    assert s.highlight_color == "#1DB954"
+    assert s.highlight_color == AppSettings().highlight_color
 
 
 def test_coerce_validates():
@@ -184,3 +184,13 @@ def test_remembered_windows_are_kept_on_screen():
     # a size larger than the monitor is capped to it
     x, y, w, h = AppCoordinator._fit_rect((0, 0, 9999, 9999), (0, 0, 1920, 1080), (280, 140))
     assert (w, h) == (1920, 1080)
+
+def test_old_spotify_green_default_moves_to_the_neutral_one_but_a_chosen_colour_stays(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"highlight_color": "#1DB954", "settings_version": 2}))
+    s = ConfigStore(tmp_path).load()
+    assert s.highlight_color == AppSettings().highlight_color != "#1DB954" and s.settings_version == 3
+    p.write_text(json.dumps({"highlight_color": "#12abef", "settings_version": 2}))
+    assert ConfigStore(tmp_path).load().highlight_color == "#12abef"
+    p.write_text(json.dumps({"highlight_color": "#1DB954", "settings_version": 3}))     # chosen after the change: kept
+    assert ConfigStore(tmp_path).load().highlight_color.lower() == "#1db954"

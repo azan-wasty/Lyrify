@@ -1,11 +1,11 @@
 /* ═══════════════════════════════════════════════════════════════
-   Lyrify — Spotify-Green × Black  |  Centered lyrics + Now-Bar
+   Lyrify — Violet × Black  |  Centered lyrics + Now-Bar
    Three colour tokens: --hl (green), --lyric (white), --secondary (grey)
    ═══════════════════════════════════════════════════════════════ */
 @property --hl {
   syntax: "<color>";
   inherits: true;
-  initial-value: #1DB954;
+  initial-value: #A78BFA;
 }
 
 @property --lyric {
@@ -23,8 +23,8 @@
 :root {
   /* a new song's palette glides in instead of snapping */
   transition: --hl 1.4s ease, --lyric .9s ease, --secondary .9s ease;
-  --hl: #1DB954;
-  --hl2: #1ed760;
+  --hl: #A78BFA;
+  --hl2: #C4B5FD;
   --lyric: #ffffff;
   --secondary: #b3b3b3;
   --bg: #121212;
@@ -46,6 +46,48 @@
 }
 
 html,
+/* Start and quit: the window eases in once the first lyrics are ready and fades out when it goes,
+   instead of popping up half-drawn or vanishing. */
+body {
+  transition: opacity .55s cubic-bezier(.22, 1, .36, 1);
+}
+
+body.booting {
+  opacity: 0;
+}
+
+body.closing {
+  opacity: 0;
+  transition: opacity .2s ease-in;
+}
+
+/* a mode change (fullscreen / desktop / mini): the new layout settles in rather than snapping */
+body.switching .lyric-stage,
+body.switching .now-bar,
+body.switching .mini,
+body.switching .cover-view {
+  animation: modeSettle .42s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes modeSettle {
+  from {
+    opacity: 0;
+    transform: scale(.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+body.reduce-motion.switching .lyric-stage,
+body.reduce-motion.switching .now-bar,
+body.reduce-motion.switching .mini,
+body.reduce-motion.switching .cover-view {
+  animation: none;
+}
+
 body {
   width: 100%;
   height: 100%;
@@ -64,11 +106,35 @@ body {
 }
 
 /* ══════════════════════════════════════════════
-   BACKGROUND — blurred album art fills screen
+   BACKGROUND
+   Behind the words, bottom to top: the wallpaper, the blurred album art, a soft darkening overlay.
+   Dim and blur are variables read inside ONE filter per layer, so they add up. (A rule that sets
+   `filter` outright would replace whatever effect came before it.)
+   --wall-dim is how much to darken, 0 (none) to 0.8.
    ══════════════════════════════════════════════ */
-/* ══════════════════════════════════════════════
-   BACKGROUND — blurred album art fills screen
-   ══════════════════════════════════════════════ */
+:root {
+  --wall-dim: .35;
+  --wall-blur: 0px;
+}
+
+/* the wallpaper: the desktop view, and the fullscreen / screensaver "Wallpaper" background */
+.bg-wall {
+  position: fixed;
+  inset: -24px;                       /* a little bleed, so a blurred edge never shows */
+  z-index: 0;
+  background: #000 var(--wall, none) center / cover no-repeat;
+  filter: blur(var(--wall-blur)) brightness(calc(1 - var(--wall-dim)));
+  opacity: 0;
+  transition: opacity .6s ease, filter .35s ease;
+  pointer-events: none;
+}
+
+body.mode-wallpaper .bg-wall,
+body.mode-fullscreen[data-fsbg="wallpaper"] .bg-wall {
+  opacity: 1;
+}
+
+/* the album art, blurred */
 .bg-blur {
   position: fixed;
   inset: 0;
@@ -76,37 +142,14 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: blur(44px) saturate(1.5) brightness(.65);
+  filter: blur(44px) saturate(1.5) brightness(calc(1 - var(--wall-dim)));
   transform: scale(1.26);
   opacity: 0;
   /* the incoming cover fades in over the outgoing one (which stays opaque underneath), and
      settles with a slow zoom, so a song change never dips to black */
-  transition: opacity 1.6s cubic-bezier(.4, 0, .2, 1), transform 9s cubic-bezier(.2, .6, .2, 1);
+  transition: opacity 1.6s cubic-bezier(.4, 0, .2, 1), transform 9s cubic-bezier(.2, .6, .2, 1), filter .35s ease;
   pointer-events: none;
   will-change: opacity, transform;
-}
-
-/* Fullscreen mode: show blur background by default (album art) */
-body.mode-fullscreen .bg-blur {
-  opacity: 1;
-}
-
-/* Hide blur for black or wallpaper backgrounds in fullscreen */
-body.mode-fullscreen[data-fsbg="black"] .bg-blur,
-body.mode-fullscreen[data-fsbg="wallpaper"] .bg-blur {
-  opacity: 0;
-}
-
-/* Floating mode: hide blur and overlay */
-body.mode-floating .bg-blur,
-body.mode-floating .bg-overlay {
-  display: none;
-}
-
-/* Wallpaper mode: system wallpaper underneath */
-body.mode-wallpaper .bg-blur {
-  opacity: 1;
-  filter: brightness(var(--wall-dim, 0.35));
 }
 
 .bg-blur.show {
@@ -116,6 +159,22 @@ body.mode-wallpaper .bg-blur {
 
 .bg-blur.instant {
   transition: none;
+}
+
+/* fullscreen: album art by default; hidden for the black and wallpaper backgrounds */
+body.mode-fullscreen .bg-blur {
+  opacity: 1;
+}
+
+body.mode-fullscreen[data-fsbg="black"] .bg-blur,
+body.mode-fullscreen[data-fsbg="wallpaper"] .bg-blur,
+body.mode-wallpaper:not(.album-bg) .bg-blur {
+  opacity: 0;
+}
+
+/* desktop view: the art sits over the wallpaper when "Album art background" is on */
+body.mode-wallpaper .bg-blur {
+  opacity: 1;
 }
 
 .bg-overlay {
@@ -130,25 +189,24 @@ body.mode-wallpaper .bg-blur {
   pointer-events: none;
 }
 
-/* Dim the wallpaper behind the lyrics */
-body.wall-dim .bg-blur {
-  filter: brightness(var(--wall-dim, 0.35));
+body.mode-wallpaper:not(.has-art) .bg-overlay,
+body.mode-wallpaper:not(.album-bg) .bg-overlay {
+  opacity: .35;
 }
 
-/* Blur the wallpaper behind the lyrics */
-body.wall-blur .bg-blur {
-  filter: blur(12px);
+/* the black background is black: no grey page colour, no darkening gradient */
+body.mode-fullscreen[data-fsbg="black"] {
+  background: #000;
 }
 
-body.mode-fullscreen[data-fsbg="black"] .bg-blur,
-body.mode-fullscreen[data-fsbg="wallpaper"] .bg-blur,
-body.mode-wallpaper:not(.album-bg) .bg-blur {
+body.mode-fullscreen[data-fsbg="black"] .bg-overlay {
   opacity: 0;
 }
 
-/* floating mode: transparent window, no blur background */
+/* floating mode: transparent window, nothing behind the words */
 body.mode-floating .bg-blur,
-body.mode-floating .bg-overlay {
+body.mode-floating .bg-overlay,
+body.mode-floating .bg-wall {
   display: none;
 }
 
@@ -156,14 +214,8 @@ body.mode-floating {
   --bg: transparent;
 }
 
-/* wallpaper mode: system wallpaper underneath; blurred album art sits above it when album_background is on */
 body.mode-wallpaper {
-  background: #000 var(--wall, none) center / cover no-repeat;
-}
-
-body.mode-wallpaper:not(.has-art) .bg-overlay,
-body.mode-wallpaper:not(.album-bg) .bg-overlay {
-  opacity: .35;
+  background: #000;
 }
 
 /* ══════════════════════════════════════════════
@@ -377,7 +429,7 @@ body.mode-fullscreen .cover-full {
 }
 
 /* ══════════════════════════════════════════════
-   NOW-BAR — Spotify-style bottom bar
+   NOW-BAR — bottom bar
    ══════════════════════════════════════════════ */
 .now-bar {
   position: fixed;
@@ -755,6 +807,43 @@ body[data-layout="art"] .lyric-stage {
 .style-line .w.active .t::before {
   transform: scaleX(var(--wp, 1));
   transition: none;
+}
+
+/* --- BASE: plain lyrics. The whole line, the sung word lit. No slab, glow, goo, tilt, beat pulse
+   or icons; the mood, slab and glow settings don't touch it. --- */
+body.style-base .w .t::before {
+  display: none;
+}
+
+body.style-base .w .t,
+body.style-base .w.active .t {
+  text-shadow: none !important;
+  filter: none !important;
+  letter-spacing: 0;
+  font-weight: 700;
+}
+
+body.style-base .w .t {
+  color: var(--secondary);
+  transition: color .24s ease;
+}
+
+body.style-base .w.past .t {
+  color: var(--lyric);
+}
+
+body.style-base .w.active .t {
+  color: var(--hl);
+}
+
+body.style-base .lens,
+body.style-base .stage,
+body.style-base .w {
+  filter: none !important;
+}
+
+body.style-base .drift {
+  animation: none;
 }
 
 /* --- STACK: stacked lines, centre-aligned --- */

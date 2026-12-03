@@ -8,10 +8,11 @@
   <link rel="stylesheet" href="style.css">
 </head>
 
-<body id="appBody" class="mode-fullscreen style-line" data-layout="lyrics">
+<body id="appBody" class="booting mode-fullscreen style-line" data-layout="lyrics">
 
   <!-- full-screen blurred album art background -->
   <!-- two layers so one cover can fade into the next without a dip -->
+  <div class="bg-wall" id="bgWall" aria-hidden="true"></div>
   <img class="bg-blur" id="bgBlur" alt="" aria-hidden="true">
   <img class="bg-blur" id="bgBlur2" alt="" aria-hidden="true">
   <div class="bg-overlay" aria-hidden="true"></div>
@@ -44,7 +45,7 @@
       <div class="mini-head">
         <div class="mini-meta">
           <div class="mini-title" id="miniTitle">Waiting for music</div>
-          <div class="mini-artist" id="miniArtist">Play something in Spotify</div>
+          <div class="mini-artist" id="miniArtist">Play something in any music app</div>
         </div>
         <div class="mini-tools">
           <button class="nb-icon" id="miniPin" title="Always on top (T)">
@@ -120,7 +121,7 @@
     </div>
   </section>
 
-  <!-- ───────── Now-Bar (Spotify bottom bar) ───────── -->
+  <!-- ───────── Now-Bar (bottom bar) ───────── -->
   <div class="now-bar" id="nowBar">
 
     <!-- Left: art + meta -->
@@ -131,7 +132,7 @@
       </div>
       <div class="nb-meta">
         <div class="nb-title" id="nowTitle">Waiting for music</div>
-        <div class="nb-artist" id="nowArtist">Play something in Spotify</div>
+        <div class="nb-artist" id="nowArtist">Play something in any music app</div>
       </div>
       <!-- LIVE / DEMO badge -->
       <button class="nb-badge" id="btnDemoToggle" title="Toggle Demo / Live (D)">

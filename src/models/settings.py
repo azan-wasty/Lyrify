@@ -21,6 +21,7 @@ class DisplayStyle(Enum):
     WEB = "WEB"                       # Mind-map: sung word in the middle, earlier words orbit on rings
     CODE = "CODE"                     # The line types itself out like code in an editor
     CODE_VISUAL = "CODE_VISUAL"       # Code, with each word's icon as a comment
+    BASE = "BASE"                     # Plain lyrics: the whole line, the sung word lit. No effects or filters
 
 
 class DisplayMode(Enum):
@@ -71,7 +72,7 @@ class AppSettings:
     auto_theme: bool = False           # colours from the album art ("Auto Sync")
     artist_themes: bool = True         # known artists get their own colours, font and effects
     lyric_color: str = "#ffffff"
-    highlight_color: str = "#1DB954"
+    highlight_color: str = "#A78BFA"      # a neutral violet: no music service owns it
     secondary_color: str = "#737373"
     font_family: str = "Segoe UI Variable Display"
     uppercase: bool = False
@@ -109,7 +110,7 @@ class AppSettings:
     update_repo: str = "azan-wasty/Lyrify"   # GitHub repo whose releases are checked
     last_update_check: float = 0.0     # when we last looked (daily at most)
     welcomed: bool = False             # first-run welcome shown
-    settings_version: int = 2          # bumped when a default changes for existing installs
+    settings_version: int = 3          # bumped when a default changes for existing installs
 
     # runtime only (not saved)
     start_with_windows: bool = False

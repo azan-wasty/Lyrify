@@ -10,7 +10,7 @@
        three text roles, 4px spacing. The lit-word bar under the active tab is the one signature. */
     :root {
       color-scheme: dark;
-      --hl: #1DB954;
+      --hl: #A78BFA;
       --on-hl: #0b0b0c;
       --deep: #0f0f10;
       --bg: #141415;
@@ -43,9 +43,32 @@
       font: 400 14px/20px var(--ui);
     }
 
+    /* sidebar | page, with the Done bar under the page */
     body {
       display: grid;
-      grid-template-rows: auto 1fr;
+      grid-template-columns: 216px minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-areas: "nav main" "nav foot";
+      animation: boot 380ms var(--ease) both;
+    }
+
+    @keyframes boot {
+      from {
+        opacity: 0;
+        transform: scale(.985);
+      }
+
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    /* Done / Esc: the window fades before it closes */
+    body.leaving {
+      opacity: 0;
+      transform: scale(.985);
+      transition: opacity 160ms ease-in, transform 160ms ease-in;
     }
 
     button,
@@ -56,66 +79,130 @@
       color: inherit;
     }
 
-    /* navigation */
+    /* navigation: a sidebar, with one lit bar that glides to the open section */
     nav {
+      grid-area: nav;
+      position: relative;
       background: var(--deep);
-      border-bottom: 1px solid var(--line);
-      padding: 12px 24px;
+      border-right: 1px solid var(--line);
+      padding: 20px 12px 16px;
       display: flex;
-      align-items: center;
-      gap: 4px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+      overflow-y: auto;
     }
 
     .brand {
-      font: 600 16px/1 var(--display);
-      margin-right: 16px;
+      font: 600 17px/1 var(--display);
+      padding: 0 12px;
+      margin-bottom: 16px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
     }
 
     .brand i {
       width: 8px;
-      height: 16px;
+      height: 18px;
       border-radius: 2px;
       background: var(--hl);
       display: inline-block;
     }
 
-    nav button {
+    .search {
       position: relative;
+      margin: 0 0 12px;
+    }
+
+    .search svg {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--faint);
+      pointer-events: none;
+    }
+
+    .search input {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px 0 34px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card);
+      outline: none;
+      transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+    }
+
+    .search input::placeholder {
+      color: var(--faint);
+    }
+
+    .search input:focus {
+      border-color: var(--hl);
+      background: var(--raised);
+    }
+
+    nav .ind {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 3px;
+      height: 20px;
+      border-radius: 0 3px 3px 0;
+      background: var(--hl);
+      opacity: 0;
+      transform: translateY(var(--y, 0px));
+      transition: transform 340ms var(--ease), opacity 200ms ease;
+    }
+
+    nav .ind.ready {
+      opacity: 1;
+    }
+
+    nav button[data-tab] {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
       border: 0;
       background: none;
-      height: 32px;
+      height: 38px;
       padding: 0 12px;
-      border-radius: 8px;
+      border-radius: 10px;
       color: var(--dim);
       cursor: pointer;
+      text-align: left;
       font-size: 14px;
       font-weight: 500;
-      transition: background-color 150ms var(--ease), color 150ms var(--ease);
+      transition: background-color 160ms var(--ease), color 160ms var(--ease);
     }
 
-    nav button:hover {
+    nav button[data-tab] svg {
+      flex: none;
+      opacity: .85;
+      transition: color 160ms var(--ease), transform 260ms var(--ease);
+    }
+
+    nav button[data-tab]:hover {
       background: var(--raised);
       color: var(--text);
     }
 
-    nav button.on {
+    nav button[data-tab]:hover svg {
+      transform: scale(1.08);
+    }
+
+    nav button[data-tab].on {
       background: var(--raised);
       color: var(--text);
     }
 
-    nav button.on::after {
-      content: "";
-      position: absolute;
-      left: 12px;
-      right: 12px;
-      bottom: 2px;
-      height: 2px;
-      border-radius: 1px;
-      background: var(--hl);
+    nav button[data-tab].on svg {
+      color: var(--hl);
+      opacity: 1;
     }
 
     nav .spacer {
@@ -129,9 +216,11 @@
 
     /* page */
     main {
+      grid-area: main;
       overflow: auto;
-      padding: 32px 32px 96px;
+      padding: 32px 36px 40px;
       background: var(--bg);
+      scroll-behavior: smooth;
     }
 
     section {
@@ -142,13 +231,27 @@
 
     section.on {
       display: block;
-      animation: rise 300ms var(--ease) both;
+    }
+
+    /* switching section: one quick fade, no per-block choreography */
+    section.on {
+      animation: swapIn 170ms ease-out both;
+    }
+
+    @keyframes swapIn {
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
     }
 
     @keyframes rise {
       from {
         opacity: 0;
-        transform: translateY(8px);
+        transform: translateY(12px);
       }
 
       to {
@@ -172,7 +275,7 @@
       line-height: 16px;
       font-weight: 500;
       color: var(--dim);
-      margin: 24px 0 8px;
+      margin: 28px 0 10px;
     }
 
     .row {
@@ -206,8 +309,8 @@
     .card {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 4px 16px;
+      border-radius: 14px;
+      padding: 4px 20px;
     }
 
     /* switch */
@@ -690,10 +793,7 @@
     }
 
     footer {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
+      grid-area: foot;
       display: flex;
       gap: 12px;
       align-items: center;
@@ -752,6 +852,77 @@
       border-radius: 8px;
     }
 
+    /* search: every matching setting from every section, nothing else */
+    body.searching section {
+      display: block;
+    }
+
+    body.searching section.nohit,
+    body.searching .lead,
+    body.searching h2,
+    body.searching .styles,
+    .nohit {
+      display: none !important;
+    }
+
+    body.searching section h1 {
+      font: 500 13px/16px var(--ui);
+      color: var(--dim);
+      margin: 24px 0 8px;
+    }
+
+    #noMatch {
+      display: none;
+      color: var(--dim);
+      padding: 48px 0;
+      text-align: center;
+    }
+
+    body.searching.empty #noMatch {
+      display: block;
+    }
+
+    /* a narrower window: the sidebar keeps just its icons */
+    @media (max-width: 760px) {
+      body {
+        grid-template-columns: 64px minmax(0, 1fr);
+      }
+
+      nav {
+        padding: 16px 8px;
+      }
+
+      nav .brand span,
+      nav .search,
+      nav .ver,
+      nav button[data-tab] .nl {
+        display: none;
+      }
+
+      .brand {
+        justify-content: center;
+        padding: 0;
+      }
+
+      nav button[data-tab] {
+        justify-content: center;
+        padding: 0;
+      }
+
+      main {
+        padding: 24px 20px 32px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      body,
+      section.on,
+      nav .ind {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
 
       *,
@@ -767,14 +938,21 @@
 <body>
   <a class="skip" href="#display">Skip to settings</a>
   <nav role="tablist" aria-orientation="vertical" aria-label="Settings sections">
-    <div class="brand"><i></i>Lyrify</div>
-    <button data-tab="display" class="on">Display</button>
-    <button data-tab="look">Look</button>
-    <button data-tab="motion">Motion</button>
-    <button data-tab="mood">Mood</button>
-    <button data-tab="behaviour">Behaviour</button>
-    <button data-tab="song">This song</button>
-    <button data-tab="about">About</button>
+    <div class="brand"><i></i><span>Lyrify</span></div>
+    <label class="search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Search settings" autocomplete="off" spellcheck="false"
+        aria-label="Search settings">
+    </label>
+    <div class="ind" id="navInd" aria-hidden="true"></div>
+    <button data-tab="display" class="on" title="Display"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="nl">Display</span></button>
+    <button data-tab="look" title="Look"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span class="nl">Look</span></button>
+    <button data-tab="motion" title="Motion"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h3l2.5-7 4 14 3-9 1.5 2H21"/></svg><span class="nl">Motion</span></button>
+    <button data-tab="mood" title="Mood"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"/></svg><span class="nl">Mood</span></button>
+    <button data-tab="behaviour" title="Behaviour"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span class="nl">Behaviour</span></button>
+    <button data-tab="song" title="This song"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span class="nl">This song</span></button>
+    <button data-tab="about" title="About"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span class="nl">About</span></button>
     <div class="spacer"></div>
     <div class="ver" id="ver"></div>
   </nav>
@@ -1169,6 +1347,7 @@
         </div>
       </div>
     </section>
+    <p id="noMatch">No settings match that. Try another word.</p>
   </main>
 
   <footer>
@@ -1196,7 +1375,17 @@
 
       // tabs (click, or Up/Down/Home/End when a tab has focus)
       const tabs = $$('nav button[data-tab]');
+      const ind = $('navInd');
+      function moveInd(b, animate) {                      // the lit bar glides to the open section
+        if (!ind || !b) return;
+        if (!animate) ind.style.transition = 'none';
+        ind.style.setProperty('--y', (b.offsetTop + (b.offsetHeight - 20) / 2) + 'px');
+        ind.classList.add('ready');
+        if (!animate) { void ind.offsetWidth; ind.style.transition = ''; }
+      }
       function openTab(b, focus) {
+        if ($('q') && $('q').value) { $('q').value = ''; runSearch(''); }
+        moveInd(b, true);
         tabs.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); x.tabIndex = x === b ? 0 : -1; });
         $$('section').forEach(s => s.classList.toggle('on', s.id === b.dataset.tab));
         if (focus) b.focus();
@@ -1214,6 +1403,37 @@
         });
       });
       $$('section').forEach(sec => { sec.setAttribute('role', 'tabpanel'); sec.tabIndex = -1; });
+      requestAnimationFrame(() => moveInd(tabs.find(x => x.classList.contains('on')) || tabs[0], false));
+      addEventListener('resize', () => moveInd(tabs.find(x => x.classList.contains('on')), false));
+
+      // search every setting at once; clearing it brings the open section back
+      function runSearch(q) {
+        q = q.trim().toLowerCase();
+        document.body.classList.toggle('searching', !!q);
+        let total = 0;
+        $$('section').forEach(sec => {
+          let any = 0;
+          sec.querySelectorAll('.row').forEach(r => {
+            const hit = !q || r.textContent.toLowerCase().includes(q);
+            r.classList.toggle('nohit', !hit);
+            if (hit) any++;
+          });
+          sec.querySelectorAll('.card').forEach(c => c.classList.toggle('nohit', !!q && !c.querySelector('.row:not(.nohit)')));
+          sec.classList.toggle('nohit', !!q && !any);
+          total += any;
+        });
+        document.body.classList.toggle('empty', !!q && !total);
+      }
+      if ($('q')) $('q').addEventListener('input', () => runSearch($('q').value));
+
+      // Done / Esc: fade out, then close
+      let closing = false;
+      function closeSettings() {
+        if (closing) return;
+        closing = true;
+        document.body.classList.add('leaving');
+        setTimeout(() => { const a = api(); if (a) a.close_settings(); }, 150);
+      }
       openTab(tabs[0]);
 
       let savedTimer;
@@ -1245,7 +1465,7 @@
 
       function apply(p) {
         S = p.settings || S; R = p.runtime || R; M = p.meta || M;
-        const accent = S.auto_theme ? '#1DB954' : S.highlight_color;
+        const accent = S.auto_theme ? '#A78BFA' : S.highlight_color;
         document.documentElement.style.setProperty('--hl', accent);
         document.documentElement.style.setProperty('--on-hl', onAccent(accent));
         $('ver').textContent = 'Version ' + (M.version || '');
@@ -1306,7 +1526,7 @@
         // this song
         const t = M.track, ly = M.lyrics || {};
         $('songTitle').textContent = t ? t.title : 'Nothing playing';
-        $('songArtist').textContent = t ? t.artist : 'Play something in Spotify or another music app.';
+        $('songArtist').textContent = t ? t.artist : 'Play something in any music app.';
         const badge = ly.source === 'Tapped' ? ['Your taps', true] : ly.source === 'Loading' ? ['Finding lyrics…', false]
           : ly.source === 'None' ? ['No lyrics found', false] : ly.source === 'Instrumental' ? ['Instrumental', false] : ly.source === 'Offline' ? ['Offline \u2014 will retry', false] : ly.source === 'Imported' ? ['Your lyrics', true]
             : ly.word_sync ? ['Word timing', true] : ly.synced ? ['Estimated timing', false] : t ? ['No timing', false] : ['—', false];
@@ -1496,8 +1716,13 @@
       }
       $('artistTheme').addEventListener('change', () => setTheme($('artistTheme').value));
       $('songMood').addEventListener('change', async () => { const r = await api().set_song_mood($('songMood').value); if (r && r.settings) apply(r); });
-      $('done').addEventListener('click', () => api().close_settings());
-      addEventListener('keydown', e => { if (e.key === 'Escape') api().close_settings(); });
+      $('done').addEventListener('click', closeSettings);
+      addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if ($('q') && $('q').value) { $('q').value = ''; runSearch(''); return; }     // Esc clears a search first
+        closeSettings();
+      });
+      addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('q').focus(); $('q').select(); } });
 
       async function refresh() {
         const a = api(); if (!a) return;

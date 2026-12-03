@@ -12,21 +12,21 @@ IS_MACOS = sys.platform == "darwin"
 
 
 def create_tray_image(width: int = 64, height: int = 64) -> Image.Image:
-    """Generates a clean Spotify-inspired black & green Lyrify icon."""
+    """Generates the Lyrify icon: a black squircle with a violet lyric-wave circle."""
     img = Image.new("RGBA", (width, height), color=(0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
     s = width / 64
-    # Pure black squircle with Spotify green accent circle
+    # Pure black squircle with the accent-coloured circle
     draw.rounded_rectangle(
         [2 * s, 2 * s, width - 2 * s, height - 2 * s],
         radius=16 * s,
         fill=(18, 18, 18, 255),
-        outline=(29, 185, 84, 220),
+        outline=(167, 139, 250, 220),
         width=max(1, int(round(2 * s))),
     )
-    draw.ellipse([10 * s, 10 * s, width - 10 * s, height - 10 * s], fill=(29, 185, 84, 255))
-    # Crisp black audio/lyric wave bars inside the green circle
+    draw.ellipse([10 * s, 10 * s, width - 10 * s, height - 10 * s], fill=(167, 139, 250, 255))
+    # Crisp black audio/lyric wave bars inside the circle
     for x0, y0, y1 in [(19, 28, 36), (26, 22, 42), (33, 25, 39), (40, 20, 44)]:
         draw.rounded_rectangle([x0 * s, y0 * s, (x0 + 4) * s, y1 * s], radius=2 * s, fill=(18, 18, 18, 255))
 
@@ -115,8 +115,12 @@ class TrayApp:
             self._item("Reset this song", lambda icon, it: c.reset_song_offset()),
         )
 
+        # Windows: a left click opens the quick menu (hidden entry); right click shows this list.
+        # macOS: the status item only ever shows the list, so Settings stays the default there.
+        quick = [] if IS_MACOS else [self._item("Quick menu", lambda icon, it: c.toggle_quick_menu(), default=True, visible=False)]
         return Menu(
-            self._item("Settings…", lambda icon, it: c.open_settings_window(), default=True),
+            *quick,
+            self._item("Settings…", lambda icon, it: c.open_settings_window(), default=IS_MACOS),
             Menu.SEPARATOR,
             self._item("Display Style", style_menu),
             self._item("Display Mode", mode_menu),
