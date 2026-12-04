@@ -166,3 +166,51 @@ def test_locked_widget_refuses_resize_but_unlocked_clamps_to_its_minimum(coordin
 def test_widget_first_run_spot_is_bottom_centre_and_on_screen(coordinator):
     x, y, w, h = coordinator._widget_rect()
     assert (w, h) == (720, 220) and x == (1920 - 720) // 2 and 0 <= y and y + h <= 1080
+
+
+# ---- settings window: reopening must never give a blank window ----
+def test_settings_page_resets_its_fade_out_when_shown_again():
+    assert "window.lyrifyReopen" in SETTINGS_HTML
+    assert "classList.remove('leaving')" in SETTINGS_HTML
+
+
+def test_reopening_an_existing_settings_window_resets_it_and_a_late_close_cannot_drop_a_new_one(coordinator, monkeypatch):
+    c = coordinator
+    js = []
+    old, new = _win(), _win()
+    old.restore = new.restore = lambda: None
+    new.evaluate_js = lambda code: js.append(code)
+    c.settings_window = new
+    monkeypatch.setattr(c, "_focus_window", lambda w: None)
+    c.open_settings_window()
+    assert js and "lyrifyReopen" in js[0] and c.settings_window is new
+    c._forget_settings_window(old)                     # a late 'closed' from a previous window
+    assert c.settings_window is new
+    c._forget_settings_window(new)
+    assert c.settings_window is None
+
+
+def test_closing_settings_clears_the_reference_at_once_and_destroys_off_thread(coordinator):
+    c = coordinator
+    w = _win()
+    c.settings_window = w
+    assert c.close_settings_window() is True and c.settings_window is None
+    for t in threading.enumerate():
+        if t.name == "settings-close":
+            t.join(2)
+    assert "destroy" in w.calls
+
+
+def test_settings_page_that_never_loads_is_reopened(coordinator, monkeypatch):
+    c = coordinator
+    w, opened = _win(), []
+    c.settings_window = w
+    monkeypatch.setattr(c, "open_settings_window", lambda: opened.append(1))
+    c._check_settings_loaded(w, threading.Event())
+    assert opened == [1] and c.settings_window is None
+
+
+def test_widget_is_kept_transparent_when_it_is_resized_or_shown():
+    src = (ROOT / "src" / "core" / "app.py").read_text(encoding="utf-8")
+    body = src[src.index("def _create_widget_window"):src.index("def _check_widget_loaded")]
+    assert body.count("_make_transparent(win)") >= 3 and "DwmExtendFrameIntoClientArea" in src

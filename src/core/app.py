@@ -298,6 +298,7 @@ class AppCoordinator:
                     self._raise_on_top(self._mini_window)
                 if self._widget_window is not None:
                     self._raise_on_top(self._widget_window)
+                    self._make_transparent(self._widget_window)
                 if self.settings.display_mode == DisplayMode.MINIPLAYER and self.window is not None:
                     self._raise_on_top(self.window)
             except Exception:
@@ -651,6 +652,7 @@ class AppCoordinator:
         def _shown():
             self._set_min_size(self.WIDGET_MIN, win)
             self._set_on_top(True, win)
+            self._make_transparent(win)
             if self.runtime.get("hidden"):
                 try:
                     win.hide()
@@ -662,14 +664,59 @@ class AppCoordinator:
             loaded.set()
             self._set_on_top(True, win)
             self._raise_on_top(win)
+            self._make_transparent(win)
+
+        def _resized(w, h):
+            self._remember_geometry("widget", w=w, h=h)
+            self._make_transparent(win)               # resizing is what brought the white box back
         win.events.shown += _shown
         win.events.loaded += _loaded
         win.events.moved += lambda x, y: self._remember_geometry("widget", x=x, y=y)
-        win.events.resized += lambda w, h: self._remember_geometry("widget", w=w, h=h)
+        win.events.resized += _resized
         win.events.closed += lambda w=win: self._forget_widget_window(w)
         timer = threading.Timer(12.0, self._check_widget_loaded, args=(win, loaded, attempt))
         timer.daemon = True
         timer.start()
+
+    def _make_transparent(self, win):
+        """Keeps the widget see-through on Windows.
+
+        pywebview only starts a transparent window hidden and shows it late; the moment the form is painted
+        again (clicked, resized, activated) its default light BackColor shows through as a white box. Painting
+        the form black and extending the DWM glass frame over the whole client area turns that black into
+        transparent glass, so the page's own alpha is what you see.
+        """
+        if sys.platform != "win32" or win is None:
+            return
+        form = getattr(win, "native", None)
+        hwnd = self._native_window(win)
+        if form is None or not hwnd:
+            return
+
+        def _apply():
+            try:
+                from System.Drawing import Color
+                if form.BackColor.ToArgb() != Color.Black.ToArgb():
+                    form.BackColor = Color.Black
+            except Exception:
+                log.debug("Setting the widget's back colour failed", exc_info=True)
+            try:
+                import ctypes
+
+                class _Margins(ctypes.Structure):
+                    _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
+                m = _Margins(-1, -1, -1, -1)
+                ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(ctypes.c_void_p(hwnd), ctypes.byref(m))
+            except Exception:
+                log.debug("Extending the glass frame failed", exc_info=True)
+        try:
+            if form.InvokeRequired:
+                from System import Action
+                form.Invoke(Action(_apply))
+            else:
+                _apply()
+        except Exception:
+            log.debug("Making the widget transparent failed", exc_info=True)
 
     def _check_widget_loaded(self, win, loaded, attempt):
         if loaded.is_set() or self._widget_window is not win or self.settings.display_mode != DisplayMode.DESKTOP_WIDGET:
@@ -1035,18 +1082,46 @@ class AppCoordinator:
         """Small settings window; closing it just goes back to the tray."""
         if not HAS_WEBVIEW:
             return
-        if self.settings_window is not None:
+        win = self.settings_window
+        if win is not None:
             try:
-                self.settings_window.show()
-                self.settings_window.restore()
+                win.show()
+                win.restore()
+                # a window that was fading out when it was last "closed" must not come back invisible
+                win.evaluate_js("window.lyrifyReopen && window.lyrifyReopen();")
+                self._focus_window(win)
                 return
             except Exception:
                 self.settings_window = None
-        self.settings_window = webview.create_window(
+        win = webview.create_window(
             "Lyrify Settings", self._ui("settings.html"), js_api=self.bridge,
             width=880, height=680, min_size=(640, 520), background_color="#0e0e11",
         )
-        self.settings_window.events.closed += lambda: setattr(self, "settings_window", None)
+        self.settings_window = win
+        loaded = threading.Event()
+        win.events.loaded += loaded.set
+        # only the window that closed clears the reference: a late 'closed' from an old window must not
+        # drop a newer one (that left a second, blank window behind on the next open)
+        win.events.closed += lambda w=win: self._forget_settings_window(w)
+        timer = threading.Timer(10.0, self._check_settings_loaded, args=(win, loaded))
+        timer.daemon = True
+        timer.start()
+
+    def _forget_settings_window(self, win=None):
+        if win is None or self.settings_window is win:
+            self.settings_window = None
+
+    def _check_settings_loaded(self, win, loaded):
+        """A settings page that never came up (blank window) is closed and opened again, once."""
+        if loaded.is_set() or self.settings_window is not win:
+            return
+        log.warning("The settings page did not load; opening it again")
+        self.settings_window = None
+        threading.Thread(target=self._destroy_window, args=(win,), daemon=True, name="settings-close").start()
+        try:
+            self.open_settings_window()
+        except Exception:
+            log.exception("Re-opening settings failed")
 
     def open_welcome_window(self):
         """First-run tour, or replay from Settings."""
@@ -1105,12 +1180,10 @@ class AppCoordinator:
                            f"Version {result['latest']} is out. Settings › About to install.")
 
     def close_settings_window(self):
-        if self.settings_window is not None:
-            try:
-                self.settings_window.destroy()
-            except Exception:
-                pass
-            self.settings_window = None
+        win, self.settings_window = self.settings_window, None
+        if win is not None:
+            # off this thread: the call comes from the settings page itself, and destroy() can wait on it
+            threading.Thread(target=self._destroy_window, args=(win,), daemon=True, name="settings-close").start()
         return True
 
     # ------------------------------------------------------------------ all displays

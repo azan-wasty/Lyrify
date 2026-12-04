@@ -1463,6 +1463,11 @@
 
       // Done / Esc: fade out, then close
       let closing = false;
+      // a window that is shown again (re-opened from the tray, restored, focused) must never stay faded out
+      window.lyrifyReopen = () => { closing = false; document.body.classList.remove('leaving'); };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) window.lyrifyReopen(); });
+      addEventListener('focus', () => { if (document.body.classList.contains('leaving')) window.lyrifyReopen(); });
+      addEventListener('pageshow', window.lyrifyReopen);
       function closeSettings() {
         if (closing) return;
         closing = true;
