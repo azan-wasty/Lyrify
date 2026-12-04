@@ -20,7 +20,7 @@ def test_dim_and_blur_are_composed_in_one_filter_so_they_stack():
     # exactly one rule gives the album art its filter: nothing later can replace it and drop an effect
     # (the miniplayer has its own, darker treatment for its small window)
     art = [body for sel, body in _rules(CSS, ".bg-blur") if "filter:" in body and "mode-mini" not in sel]
-    assert len(art) == 1 and "blur(44px)" in art[0] and "brightness(calc(1 - var(--wall-dim" in art[0]
+    assert len(art) == 1 and "blur(var(--album-blur))" in art[0] and "brightness(calc(1 - var(--wall-dim" in art[0]
     assert "body.wall-dim" not in CSS and "body.wall-blur" not in CSS
 
 

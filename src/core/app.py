@@ -100,6 +100,9 @@ class AppCoordinator:
         self.pinner = DesktopPinner()
         self.extra_windows: list = []      # (window, pinner) per extra monitor in "All displays"
         self._mini_window = None           # floating miniplayer shown over the other modes
+        self._widget_window = None         # the transparent lyrics widget (display mode "Lyrics widget")
+        self._main_hidden_for_widget = False
+        self._mode_before_widget = DisplayMode.FULLSCREEN_AMBIENT
         self._quick_window = None          # the quick menu the tray icon opens
         self._quick_closed_at = 0.0
         self._geom_saved_at = 0.0
@@ -163,6 +166,8 @@ class AppCoordinator:
             "resize_window": self.resize_window,
             "resize_miniplayer": self.resize_miniplayer,
             "close_miniplayer": self.close_miniplayer_overlay,
+            "resize_widget": self.resize_widget,
+            "close_widget": self.close_widget,
             "close_quick_menu": self.close_quick_menu,
             "get_volume": volume.get_volume,
             "set_volume": volume.set_volume,
@@ -291,6 +296,8 @@ class AppCoordinator:
             try:
                 if self._mini_window is not None:
                     self._raise_on_top(self._mini_window)
+                if self._widget_window is not None:
+                    self._raise_on_top(self._widget_window)
                 if self.settings.display_mode == DisplayMode.MINIPLAYER and self.window is not None:
                     self._raise_on_top(self.window)
             except Exception:
@@ -318,6 +325,8 @@ class AppCoordinator:
     MINI_MIN = (280, 140)
     FLOAT_SIZE = (1000, 520)
     WINDOW_MIN = (360, 260)
+    WIDGET_SIZE = (720, 220)
+    WIDGET_MIN = (220, 90)
 
     def _set_min_size(self, size, win=None):
         """Smallest size the user may drag the window to (Windows only; set on the window's own thread)."""
@@ -393,11 +402,31 @@ class AppCoordinator:
         fh = max(self.WINDOW_MIN[1], min(int(s.float_h), h))
         return x + (w - fw) // 2, y + (h - fh) // 2, fw, fh
 
+    def _widget_rect(self):
+        """The lyrics widget's saved spot, or (first run) centred near the bottom of the chosen monitor."""
+        s = self.settings
+        x, y, w, h = self._monitor_rect_dip()
+        if s.widget_x >= 0 and s.widget_y >= 0:
+            return self._fit_rect((s.widget_x, s.widget_y, s.widget_w, s.widget_h), (x, y, w, h), self.WIDGET_MIN)
+        ww = max(self.WIDGET_MIN[0], min(int(s.widget_w), w))
+        wh = max(self.WIDGET_MIN[1], min(int(s.widget_h), h))
+        return x + (w - ww) // 2, max(y, y + h - wh - 140), ww, wh
+
     def _reposition(self):
         """Moves (and fits) the lyrics to the chosen monitor in whatever mode we're in."""
         if not (self.window and HAS_WEBVIEW):
             return
         mode = self.settings.display_mode
+        if mode == DisplayMode.DESKTOP_WIDGET:
+            win = self._widget_window
+            if win is not None:
+                try:
+                    gx, gy, gw, gh = self._widget_rect()
+                    win.resize(gw, gh)
+                    win.move(gx, gy)
+                except Exception:
+                    log.exception("Moving the lyrics widget failed")
+            return
         try:
             if mode == DisplayMode.DESKTOP_WALLPAPER:
                 self.pinner.attach(self._window_hwnd(), self._monitor_rect())
@@ -440,7 +469,10 @@ class AppCoordinator:
         if win is None or not HAS_WEBVIEW:
             return False
         mini = win is self._mini_window or self.settings.display_mode == DisplayMode.MINIPLAYER
-        min_w, min_h = self.MINI_MIN if mini else self.WINDOW_MIN
+        if win is self._widget_window and win is not None:
+            min_w, min_h = self.WIDGET_MIN
+        else:
+            min_w, min_h = self.MINI_MIN if mini else self.WINDOW_MIN
         _, _, max_w, max_h = self._monitor_rect_dip()
         width = max(min_w, min(int(width), max_w))
         height = max(min_h, min(int(height), max_h))
@@ -456,6 +488,11 @@ class AppCoordinator:
 
     def resize_miniplayer(self, width, height, anchor="nw"):
         return self._resize_to(self._mini_window, width, height, anchor)
+
+    def resize_widget(self, width, height, anchor="nw"):
+        if self.settings.widget_locked:
+            return False
+        return self._resize_to(self._widget_window, width, height, anchor)
 
     def _remember_geometry(self, kind: str, **values):
         """Stores a window rectangle the user just dragged/resized (debounced save)."""
@@ -582,13 +619,13 @@ class AppCoordinator:
             log.exception("Closing a window failed")
 
     def _sync_miniplayer_visibility(self):
-        win = self._mini_window
-        if win is None:
-            return
-        try:
-            win.hide() if self.runtime.get("hidden") else win.show()
-        except Exception:
-            log.exception("Hiding or showing the miniplayer overlay failed")
+        for win in (self._mini_window, self._widget_window):
+            if win is None:
+                continue
+            try:
+                win.hide() if self.runtime.get("hidden") else win.show()
+            except Exception:
+                log.exception("Hiding or showing an overlay window failed")
 
     def close_miniplayer_overlay(self):
         self.settings.miniplayer_overlay = False
@@ -597,7 +634,105 @@ class AppCoordinator:
         self.save()
         return True
 
+    # ------------------------------------------------------------------ lyrics widget
+    # A transparent, frameless, always-on-top window of its own. A window's transparency can only be
+    # chosen when it is created, so (like the miniplayer overlay) this is a separate window rather than a
+    # restyled main window. While the mode is on the main window is just hidden.
+    def _create_widget_window(self, attempt: int = 1):
+        gx, gy, gw, gh = self._widget_rect()
+        win = webview.create_window(
+            "Lyrify Widget", self._ui("index.html") + "#view=widget", js_api=self.bridge,
+            frameless=True, easy_drag=not self.settings.widget_locked, resizable=True, on_top=True,
+            min_size=self.WIDGET_MIN, x=gx, y=gy, width=gw, height=gh,
+            background_color="#000000", transparent=True,
+        )
+        self._widget_window = win
+
+        def _shown():
+            self._set_min_size(self.WIDGET_MIN, win)
+            self._set_on_top(True, win)
+            if self.runtime.get("hidden"):
+                try:
+                    win.hide()
+                except Exception:
+                    pass
+        loaded = threading.Event()
+
+        def _loaded():
+            loaded.set()
+            self._set_on_top(True, win)
+            self._raise_on_top(win)
+        win.events.shown += _shown
+        win.events.loaded += _loaded
+        win.events.moved += lambda x, y: self._remember_geometry("widget", x=x, y=y)
+        win.events.resized += lambda w, h: self._remember_geometry("widget", w=w, h=h)
+        win.events.closed += lambda w=win: self._forget_widget_window(w)
+        timer = threading.Timer(12.0, self._check_widget_loaded, args=(win, loaded, attempt))
+        timer.daemon = True
+        timer.start()
+
+    def _check_widget_loaded(self, win, loaded, attempt):
+        if loaded.is_set() or self._widget_window is not win or self.settings.display_mode != DisplayMode.DESKTOP_WIDGET:
+            return
+        log.warning("The lyrics widget page did not load (attempt %d); creating it again", attempt)
+        self._widget_window = None
+        threading.Thread(target=self._destroy_window, args=(win,), daemon=True, name="widget-close").start()
+        if attempt < 3:
+            try:
+                self._create_widget_window(attempt + 1)
+            except Exception:
+                log.exception("Re-creating the lyrics widget failed")
+                self._widget_window = None
+
+    def _forget_widget_window(self, win=None):
+        if win is None or self._widget_window is win:
+            self._widget_window = None
+
+    def _sync_widget_window(self):
+        """Creates or shows the widget while its mode is on, closes it otherwise; keeps the main window out of the way."""
+        if not (HAS_WEBVIEW and self.window):
+            return
+        wanted = self.settings.display_mode == DisplayMode.DESKTOP_WIDGET and not self.screensaver
+        if not wanted:
+            win, self._widget_window = self._widget_window, None
+            if win is not None:
+                threading.Thread(target=self._destroy_window, args=(win,), daemon=True, name="widget-close").start()
+            if self._main_hidden_for_widget:
+                self._main_hidden_for_widget = False
+                try:
+                    self.window.show()
+                except Exception:
+                    log.exception("Showing the main window again failed")
+            return
+        if not self._main_hidden_for_widget:
+            self._main_hidden_for_widget = True
+            try:
+                self.window.hide()
+            except Exception:
+                log.exception("Hiding the main window failed")
+        if self._widget_window is None:
+            try:
+                self._create_widget_window()
+            except Exception:
+                log.exception("Creating the lyrics widget failed")
+                self._widget_window = None
+        elif not self.runtime.get("hidden"):
+            try:
+                self._widget_window.show()
+            except Exception:
+                log.exception("Showing the lyrics widget failed")
+
+    def close_widget(self):
+        """The widget's own close button: back to the mode that was showing before it."""
+        back = self._mode_before_widget
+        if back in (DisplayMode.DESKTOP_WIDGET, None):
+            back = DisplayMode.FULLSCREEN_AMBIENT
+        self.set_display_mode(back)
+        return True
+
     def set_display_mode(self, mode: DisplayMode):
+        if mode == DisplayMode.DESKTOP_WIDGET and self.settings.display_mode != DisplayMode.DESKTOP_WIDGET:
+            self._mode_before_widget = self.settings.display_mode
         self.settings.display_mode = mode
         self.push()
         self.save()
@@ -605,6 +740,17 @@ class AppCoordinator:
             self._sync_miniplayer_window()
             return
         try:
+            if mode == DisplayMode.DESKTOP_WIDGET:
+                if self.window.fullscreen:
+                    self.window.toggle_fullscreen()
+                if self.pinner.attached:
+                    self.pinner.detach()
+                self._sync_extra_windows()
+                self._sync_widget_window()
+                self._sync_miniplayer_window()
+                return
+            if self._widget_window is not None or self._main_hidden_for_widget:
+                self._sync_widget_window()          # leaving the widget: close it, bring the main window back
             if mode == DisplayMode.DESKTOP_WALLPAPER:
                 if self.window.fullscreen:
                     self.window.toggle_fullscreen()
@@ -1784,7 +1930,7 @@ class AppCoordinator:
                 pin.detach()
         except Exception:
             pass
-        windows = [self._quick_window, self._mini_window, self.settings_window, self._sync_window, self.window] + [win for win, _ in self.extra_windows]
+        windows = [self._quick_window, self._mini_window, self._widget_window, self.settings_window, self._sync_window, self.window] + [win for win, _ in self.extra_windows]
         self._fade_out(windows)
         for w in windows:
             if w is not None:
@@ -1827,6 +1973,8 @@ class AppCoordinator:
         elif mode == DisplayMode.MINIPLAYER:
             gx, gy, gw, gh = self._mini_rect()
             size = dict(width=gw, height=gh, x=gx, y=gy)
+        elif mode == DisplayMode.DESKTOP_WIDGET:
+            size = dict(width=1280, height=720)       # never seen: it is hidden as soon as it exists
         else:
             gx, gy, gw, gh = self._float_rect()
             size = dict(width=gw, height=gh, x=gx, y=gy)
@@ -1849,7 +1997,10 @@ class AppCoordinator:
         )
 
         def _on_shown():
-            if self.settings.display_mode == DisplayMode.DESKTOP_WALLPAPER:
+            if self.settings.display_mode == DisplayMode.DESKTOP_WIDGET:
+                self._mode_before_widget = DisplayMode.FULLSCREEN_AMBIENT
+                self._sync_widget_window()
+            elif self.settings.display_mode == DisplayMode.DESKTOP_WALLPAPER:
                 if not self.pinner.attach(self._window_hwnd(), self._monitor_rect()):
                     log.warning("Could not attach to the desktop; falling back to a fullscreen window.")
                     self.set_display_mode(DisplayMode.FULLSCREEN_AMBIENT)

@@ -209,7 +209,25 @@
   <!-- artist badge (hidden, populated by JS) -->
   <span class="artist-badge" id="artistBadge" hidden></span>
 
-  <!-- frameless window resize grips (miniplayer and floating window only) -->
+  <!-- Lyrics widget chrome (only the transparent widget window shows it) -->
+  <div class="wg" id="wgUi" aria-label="Lyrics widget">
+    <div class="wg-bar" id="wgBar">
+      <button id="wgSmaller" title="Smaller lyrics">A<small>&minus;</small></button>
+      <button id="wgBigger" title="Bigger lyrics">A<small>+</small></button>
+      <button id="wgLock" title="Lock position and size">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+      </button>
+      <button id="wgSettings" title="Settings">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
+      </button>
+      <button id="wgClose" title="Close the widget">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+    <div class="wg-info" id="wgInfo"><b id="wgTitle"></b><span id="wgArtist"></span></div>
+  </div>
+
+  <!-- frameless window resize grips (miniplayer, floating window and lyrics widget) -->
   <div class="rz-layer" id="rzLayer" aria-hidden="true">
     <div class="rz rz-n" data-rz="n"></div>
     <div class="rz rz-s" data-rz="s"></div>

@@ -591,6 +591,10 @@
     /* segmented control: the chosen option is a surface step */
     .seg {
       display: inline-flex;
+      flex-wrap: wrap;                /* long option lists wrap inside the box instead of running out of it */
+      justify-content: flex-end;
+      max-width: 100%;
+      min-width: 0;
       background: var(--raised);
       border: 1px solid var(--line);
       border-radius: 10px;
@@ -598,11 +602,18 @@
       gap: 4px;
     }
 
+    /* a row that holds a segmented control lets the control take the space it needs */
+    .row>.seg {
+      flex: 0 1 auto;
+      max-width: 62%;
+    }
+
     .seg button {
       border: 0;
       background: none;
-      height: 24px;
-      padding: 0 12px;
+      min-height: 24px;
+      padding: 3px 12px;
+      white-space: nowrap;
       border-radius: 6px;
       cursor: pointer;
       color: var(--dim);
@@ -984,6 +995,7 @@
             <option value="FULLSCREEN_AMBIENT">Fullscreen</option>
             <option value="DESKTOP_OVERLAY">Floating window</option>
             <option value="MINIPLAYER">Miniplayer</option>
+            <option value="DESKTOP_WIDGET">Lyrics widget</option>
           </select>
         </div>
         <div class="row">
@@ -1023,6 +1035,24 @@
         <div class="row">
           <div class="lbl"><b>Keep floating window on top</b></div>
           <label class="sw"><input type="checkbox" data-setting="always_on_top"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Widget opacity</b><span>Lyrics widget mode: fades the whole widget</span></div>
+          <div><input type="range" min="0.2" max="1" step="0.05" data-setting="widget_opacity" data-number> <span
+              class="val" data-show="widget_opacity" data-fmt="pct"></span></div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Widget backing</b><span>0% is fully see-through; raise it for a dark glass panel behind the words</span></div>
+          <div><input type="range" min="0" max="0.85" step="0.05" data-setting="widget_backdrop" data-number> <span
+              class="val" data-show="widget_backdrop" data-fmt="pct"></span></div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Show song name in the widget</b></div>
+          <label class="sw"><input type="checkbox" data-setting="widget_show_info"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Lock the widget</b><span>Stops it being dragged or resized by accident</span></div>
+          <label class="sw"><input type="checkbox" data-setting="widget_locked"><i></i></label>
         </div>
         <div class="row">
           <div class="lbl"><b>Miniplayer over everything</b><span>Keep the compact player floating on top while
@@ -1098,6 +1128,11 @@
         <div class="row">
           <div class="lbl"><b>Album art background</b><span>Blurred cover art behind the words while a song
               plays</span></div><label class="sw"><input type="checkbox" data-setting="album_background"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Album background blur</b><span>0 keeps the cover sharp, higher melts it into colour</span></div>
+          <div><input type="range" min="0" max="80" step="1" data-setting="album_blur" data-number> <span class="val"
+              data-show="album_blur" data-fmt="px"></span></div>
         </div>
         <div class="row">
           <div class="lbl"><b>Fullscreen view</b><span>Lyrics, a now-playing card, or the album cover filling the screen
@@ -1371,7 +1406,7 @@
         const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
         return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? '#0b0b0c' : '#ffffff';
       }
-      const fmt = (v, f) => f === 'pct' ? Math.round(v * 100) + '%' : f === 'x' ? (+v).toFixed(2) + '×' : f === '%' ? v + '%' : f === 'ms' ? (v > 0 ? '+' : '') + v + ' ms' : v;
+      const fmt = (v, f) => f === 'pct' ? Math.round(v * 100) + '%' : f === 'x' ? (+v).toFixed(2) + '×' : f === '%' ? v + '%' : f === 'ms' ? (v > 0 ? '+' : '') + v + ' ms' : f === 'px' ? Math.round(v) + ' px' : v;
 
       // tabs (click, or Up/Down/Home/End when a tab has focus)
       const tabs = $$('nav button[data-tab]');

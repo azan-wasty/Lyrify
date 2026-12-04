@@ -376,6 +376,11 @@
       position: relative;
       z-index: 1;
       height: 28px;
+      min-width: 0;
+      padding: 0 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       border-radius: 7px;
       color: var(--dim);
       transition: color .2s;
@@ -629,7 +634,7 @@
         if (!a || typeof a[name] !== 'function') return Promise.resolve(null);
         try { return Promise.resolve(a[name](...args)).catch(() => null); } catch (_) { return Promise.resolve(null); }
       };
-      const MODES = [['DESKTOP_WALLPAPER', 'Desktop'], ['FULLSCREEN_AMBIENT', 'Full'], ['DESKTOP_OVERLAY', 'Window'], ['MINIPLAYER', 'Mini']];
+      const MODES = [['DESKTOP_WALLPAPER', 'Desktop'], ['FULLSCREEN_AMBIENT', 'Full'], ['DESKTOP_OVERLAY', 'Window'], ['MINIPLAYER', 'Mini'], ['DESKTOP_WIDGET', 'Widget']];
       const COLOURS = [[true, 'Album'], [false, 'Custom']];
 
       let S = {}, M = { styles: [] }, lines = [], pos = 0, status = 'PAUSED', trackId = '', ver = -1, duration = 0;

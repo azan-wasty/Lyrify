@@ -101,13 +101,16 @@ def coerce(name: str, value: Any, current: Any) -> Any:
                   "mini_w": (260, 4000), "mini_h": (120, 4000),
                   "mini_x": (-20000, 20000), "mini_y": (-20000, 20000),
                   "float_w": (360, 4000), "float_h": (260, 4000),
-                  "float_x": (-20000, 20000), "float_y": (-20000, 20000)}
+                  "float_x": (-20000, 20000), "float_y": (-20000, 20000),
+                  "widget_w": (220, 4000), "widget_h": (90, 4000),
+                  "widget_x": (-20000, 20000), "widget_y": (-20000, 20000)}
         lo, hi = limits.get(name, (-10**6, 10**6))
         return max(lo, min(hi, v))
     if isinstance(current, float):
         v = float(value)
         limits = {"custom_x": (0.0, 1.0), "custom_y": (0.0, 1.0), "font_scale": (0.4, 1.8),
-                  "wall_dim": (0.0, 0.8), "motion": (0.3, 1.5), "beat_strength": (0.0, 1.5)}
+                  "wall_dim": (0.0, 0.8), "motion": (0.3, 1.5), "beat_strength": (0.0, 1.5),
+                  "album_blur": (0.0, 80.0), "widget_opacity": (0.2, 1.0), "widget_backdrop": (0.0, 0.85)}
         lo, hi = limits.get(name, (-1e9, 1e9))
         return max(lo, min(hi, v))
     if isinstance(current, str):

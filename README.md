@@ -48,7 +48,7 @@ Each word lights up the moment it's sung. On Windows it works with Spotify, Appl
 ### Option 1: Standalone Windows App (Recommended)
 1. Download directly from the [**Lyrify Releases**](https://github.com/azan-wasty/Lyrify/releases/latest) page:
    - [**`Lyrify.exe`**](https://github.com/azan-wasty/Lyrify/releases/latest/download/Lyrify.exe) — portable single-file app with embedded icon (just double-click to run).
-   - **`Lyrify-Setup-1.0.31.exe`** — guided Windows installer (per-user, no admin rights needed, optional Start with Windows & Screensaver).
+   - **`Lyrify-Setup-1.0.32.exe`** — guided Windows installer (per-user, no admin rights needed, optional Start with Windows & Screensaver).
 2. Play a song in Spotify, Apple Music, YouTube Music, or your browser.
 
 > **"Windows protected your PC"?** Lyrify isn't code-signed yet, so Windows SmartScreen may show a warning on new downloads. Click **More info** › **Run anyway**.

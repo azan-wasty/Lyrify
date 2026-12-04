@@ -251,6 +251,13 @@ class UIBridge:
         """The same, for the floating miniplayer window (which isn't the main window)."""
         return bool(self._act("resize_miniplayer", int(width), int(height), str(anchor)))
 
+    def resize_widget(self, width: int, height: int, anchor: str = "nw") -> bool:
+        """The same, for the transparent lyrics widget window."""
+        return bool(self._act("resize_widget", int(width), int(height), str(anchor)))
+
+    def close_widget(self) -> bool:
+        return bool(self._act("close_widget"))
+
     def close_miniplayer(self) -> bool:
         if self._cached_settings:
             self._cached_settings["miniplayer_overlay"] = False

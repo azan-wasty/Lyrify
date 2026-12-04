@@ -35,6 +35,9 @@
   const forcedMini = new URLSearchParams(location.hash.replace(/^#/, '')).get('view') === 'mini'
     || new URLSearchParams(location.search).get('view') === 'mini';
   if (forcedMini) body.classList.add('mini-overlay');
+  // The lyrics widget window loads this page with #view=widget: transparent, always on top, lyrics only.
+  const forcedWidget = new URLSearchParams(location.hash.replace(/^#/, '')).get('view') === 'widget';
+  if (forcedWidget) body.classList.add('widget-overlay');
   const stageEl = document.getElementById('stage');
   const stageW = () => (stageEl && stageEl.clientWidth) || innerWidth;
   // the lyrics live above the now-bar, so everything is sized from the height that is really left
@@ -45,6 +48,8 @@
   const trackArtist = document.getElementById('nowArtist');
   const albumArt = document.getElementById('nowArt');
   const nowBar = document.getElementById('nowBar');
+  const wgTitle = document.getElementById('wgTitle');
+  const wgArtist = document.getElementById('wgArtist');
   const miniTitle = document.getElementById('miniTitle');
   const miniArtist = document.getElementById('miniArtist');
   const miniArt = document.getElementById('miniArt');
@@ -103,8 +108,11 @@
 
   function computeUnit() {
     const floating = mode === 'DESKTOP_OVERLAY';
+    const widget = mode === 'DESKTOP_WIDGET';
     const w = stageW();
-    unit = Math.min(w * (floating ? 0.13 : 0.105), stageH() * (floating ? 0.22 : 0.16)) * (cfg.font_scale || 1);
+    unit = widget
+      ? Math.min(w * 0.12, stageH() * 0.3) * (cfg.font_scale || 1)          // follows the widget's own size
+      : Math.min(w * (floating ? 0.13 : 0.105), stageH() * (floating ? 0.22 : 0.16)) * (cfg.font_scale || 1);
     document.documentElement.style.setProperty('--u', unit + 'px');
     layoutKey = '';
   }
@@ -144,7 +152,7 @@
     if (notify) call('set_display_style', s);
   }
 
-  const MODES = ['DESKTOP_WALLPAPER', 'FULLSCREEN_AMBIENT', 'DESKTOP_OVERLAY', 'MINIPLAYER'];
+  const MODES = ['DESKTOP_WALLPAPER', 'FULLSCREEN_AMBIENT', 'DESKTOP_OVERLAY', 'MINIPLAYER', 'DESKTOP_WIDGET'];
   let modeBeforeMini = 'FULLSCREEN_AMBIENT';
   let wallpaperLoaded = false;
   let wallpaperRev = 0;
@@ -173,6 +181,7 @@
 
   function setMode(m, notify = true) {
     if (forcedMini) { m = 'MINIPLAYER'; notify = false; }
+    if (forcedWidget) { m = 'DESKTOP_WIDGET'; notify = false; }
     if (!MODES.includes(m)) m = 'DESKTOP_WALLPAPER';
     if (revealed && m !== mode) {
       body.classList.add('switching');
@@ -185,6 +194,7 @@
     body.classList.toggle('mode-fullscreen', m === 'FULLSCREEN_AMBIENT');
     body.classList.toggle('mode-floating', m === 'DESKTOP_OVERLAY');
     body.classList.toggle('mode-mini', m === 'MINIPLAYER');
+    body.classList.toggle('mode-widget', m === 'DESKTOP_WIDGET');
     if (m === 'DESKTOP_WALLPAPER' || cfg.fullscreen_bg === 'wallpaper') loadWallpaper();
     if (m === 'MINIPLAYER') miniLine = -2;           // redraw the current line in the new view
     lastBarKey = '';
@@ -323,11 +333,16 @@
     body.dataset.slab = (s.artist_style && s.artist_slab) || s.slab_shape || 'sharp';
     root.setProperty('--wall-dim', s.wall_dim ?? 0.35);            // read inside one filter with the blur, so they add up
     root.setProperty('--wall-blur', s.wall_blur ? '14px' : '0px');
+    root.setProperty('--album-blur', (s.album_blur ?? 18) + 'px');
+    root.setProperty('--widget-op', s.widget_opacity ?? 1);
+    root.setProperty('--widget-backdrop', s.widget_backdrop ?? 0);
+    body.classList.toggle('widget-locked', !!s.widget_locked);
+    body.classList.toggle('widget-noinfo', s.widget_show_info === false);
     body.classList.toggle('album-bg', !!s.album_background);
     body.dataset.fsbg = s.fullscreen_bg || 'black';
     setLayout(s.fullscreen_layout || 'lyrics');
     applyArt();
-    if (!forcedMini && (s.fullscreen_bg === 'wallpaper' || mode === 'DESKTOP_WALLPAPER')) loadWallpaper();
+    if (!forcedMini && !forcedWidget && (s.fullscreen_bg === 'wallpaper' || mode === 'DESKTOP_WALLPAPER')) loadWallpaper();
     root.setProperty('--motion', s.motion ?? 1);
     body.classList.toggle('reduce-motion', reduceMotion());
     body.classList.toggle('lowpower', !!(s.battery_saver && s.on_battery));
@@ -554,6 +569,8 @@
     const artistStr = t.display_artist || t.artist || '';
     if (trackTitle) trackTitle.textContent = titleStr;
     if (trackArtist) trackArtist.textContent = artistStr;
+    if (wgTitle) wgTitle.textContent = titleStr;
+    if (wgArtist) wgArtist.textContent = artistStr;
     if (miniTitle) miniTitle.textContent = titleStr;
     if (miniArtist) miniArtist.textContent = artistStr;
     if (coverTitle) coverTitle.textContent = titleStr;
@@ -1845,22 +1862,24 @@
   // pywebview's frameless windows have no OS border to grab, so the page provides eight
   // invisible edges. They resize the real window through Python.
   const rzLayer = document.getElementById('rzLayer');
-  const RESIZE_MIN = { mini: [280, 140], float: [360, 260] };
+  const RESIZE_MIN = { mini: [280, 140], float: [360, 260], widget: [220, 90] };
   let rzDrag = null, rzQueued = null, rzFrame = 0;
   function flushResize() {
     rzFrame = 0;
     const want = rzQueued;
     rzQueued = null;
     if (!want) return;
-    call(forcedMini ? 'resize_miniplayer' : 'resize_window', want.w, want.h, want.anchor);
+    call(forcedWidget ? 'resize_widget' : forcedMini ? 'resize_miniplayer' : 'resize_window', want.w, want.h, want.anchor);
   }
   if (rzLayer) {
     for (const zone of rzLayer.querySelectorAll('.rz')) {
       const edge = zone.dataset.rz;
       zone.addEventListener('pointerdown', e => {
         const mini = body.classList.contains('mode-mini');
-        if (!(mini || body.classList.contains('mode-floating')) || e.button !== 0) return;
-        const [minW, minH] = RESIZE_MIN[mini ? 'mini' : 'float'];
+        const widget = body.classList.contains('mode-widget');
+        if (widget && body.classList.contains('widget-locked')) return;
+        if (!(mini || widget || body.classList.contains('mode-floating')) || e.button !== 0) return;
+        const [minW, minH] = RESIZE_MIN[widget ? 'widget' : mini ? 'mini' : 'float'];
         rzDrag = { edge, minW, minH, sx: e.screenX, sy: e.screenY, w: innerWidth, h: innerHeight, pid: e.pointerId };
         body.classList.add('resizing');
         const cursor = /^(n|s)$/.test(edge) ? 'ns-resize' : /^(e|w)$/.test(edge) ? 'ew-resize'
@@ -1896,10 +1915,23 @@
 
   // The window is frameless with "easy drag": pressing anywhere starts moving the whole window.
   // Controls must keep their own presses, or dragging a seek bar would drag the window instead.
-  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz';
+  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz, .wg-bar';
   ['mousedown', 'touchstart'].forEach(type => addEventListener(type, e => {
     if (e.target && e.target.closest && e.target.closest(NO_WINDOW_DRAG)) e.stopImmediatePropagation();
+    // a locked widget cannot be dragged anywhere
+    else if (forcedWidget && body.classList.contains('widget-locked')) e.stopImmediatePropagation();
   }, { capture: true }));
+
+  // lyrics widget buttons (they only exist in the widget window's chrome)
+  if (forcedWidget) {
+    const step = d => call('set_setting', 'font_scale', Math.max(0.4, Math.min(1.8, +((cfg.font_scale || 1) + d).toFixed(2))));
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+    on('wgSmaller', () => step(-0.1));
+    on('wgBigger', () => step(0.1));
+    on('wgLock', () => call('set_setting', 'widget_locked', !cfg.widget_locked));
+    on('wgSettings', () => call('open_settings'));
+    on('wgClose', () => { body.style.visibility = 'hidden'; call('close_widget'); });
+  }
 
   // miniplayer buttons
   const miniPinBtn = document.getElementById('miniPin');
@@ -1996,6 +2028,7 @@
   }
 
   if (forcedMini) setMode('MINIPLAYER', false);      // the overlay is usable before the first sync arrives
+  if (forcedWidget) setMode('DESKTOP_WIDGET', false);
   setStyle('SHIP', false);
   computeUnit();
   requestAnimationFrame(tick);

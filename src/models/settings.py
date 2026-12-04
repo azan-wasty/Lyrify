@@ -29,6 +29,7 @@ class DisplayMode(Enum):
     FULLSCREEN_AMBIENT = "FULLSCREEN_AMBIENT" # Fullscreen ambient lock-screen / screensaver
     DESKTOP_OVERLAY = "DESKTOP_OVERLAY"       # Transparent floating desktop HUD
     MINIPLAYER = "MINIPLAYER"                 # Small always-on-top player: cover, controls, seek bar, current line
+    DESKTOP_WIDGET = "DESKTOP_WIDGET"         # Transparent, movable, resizable animated-lyrics widget that floats above every window
 
 
 POSITIONS = ["center", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right", "custom"]
@@ -67,6 +68,10 @@ class AppSettings:
     float_y: int = -1
     float_w: int = 1000
     float_h: int = 520
+    widget_x: int = -1
+    widget_y: int = -1
+    widget_w: int = 720
+    widget_h: int = 220
 
     # look
     auto_theme: bool = False           # colours from the album art ("Auto Sync")
@@ -80,9 +85,16 @@ class AppSettings:
     wall_dim: float = 0.35             # how much the wallpaper dims while words show (0..0.8)
     wall_blur: bool = False
     album_background: bool = True      # use blurred album art behind the words
+    album_blur: float = 18.0           # how blurred that album art is, in px (0 = sharp)
     fullscreen_bg: str = "album"       # fullscreen + screensaver background: black, wallpaper, album
     fullscreen_layout: str = "lyrics"  # lyrics, player (now-playing card), art (cover fills the screen)
     hd_artwork: bool = True            # look up a sharp cover for the fullscreen views (iTunes search)
+
+    # lyrics widget (the transparent, always-on-top mode)
+    widget_opacity: float = 1.0        # 0.2..1: fades the whole widget
+    widget_backdrop: float = 0.0       # 0 = fully see-through .. 0.85 = a dark glass panel behind the words
+    widget_locked: bool = False        # lock position and size (no accidental drags)
+    widget_show_info: bool = True      # small "title - artist" line under the lyrics
 
     # motion
     shuffle: str = "off"               # one of SHUFFLE_MODES

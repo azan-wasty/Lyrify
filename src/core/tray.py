@@ -104,6 +104,8 @@ class TrayApp:
                  checked=lambda i: c.settings.display_mode == DisplayMode.DESKTOP_OVERLAY, radio=True),
             self._item("Miniplayer", self._on_mode_selected(DisplayMode.MINIPLAYER),
                  checked=lambda i: c.settings.display_mode == DisplayMode.MINIPLAYER, radio=True),
+            self._item("Lyrics Widget", self._on_mode_selected(DisplayMode.DESKTOP_WIDGET),
+                 checked=lambda i: c.settings.display_mode == DisplayMode.DESKTOP_WIDGET, radio=True),
         )
 
         offset_menu = Menu(

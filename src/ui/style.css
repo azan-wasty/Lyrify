@@ -115,6 +115,7 @@ body {
 :root {
   --wall-dim: .35;
   --wall-blur: 0px;
+  --album-blur: 18px;                 /* the "Album background blur" setting */
 }
 
 /* the wallpaper: the desktop view, and the fullscreen / screensaver "Wallpaper" background */
@@ -142,7 +143,7 @@ body.mode-fullscreen[data-fsbg="wallpaper"] .bg-wall {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: blur(44px) saturate(1.5) brightness(calc(1 - var(--wall-dim)));
+  filter: blur(var(--album-blur)) saturate(1.5) brightness(calc(1 - var(--wall-dim)));
   transform: scale(1.26);
   opacity: 0;
   /* the incoming cover fades in over the outgoing one (which stays opaque underneath), and
@@ -395,21 +396,31 @@ body.lowpower .lens {
   touch-action: none;
 }
 
-/* When in fullscreen mode, make cover fill the available space */
+/* Fullscreen: the cover is a big centred square that fits the space above the now-bar.
+   (It used to be 100vw x 100vh with translate(-50%, -50%) on a non-positioned flex child, which
+   shoved it up and to the left so only a quarter of it showed.) */
+body.mode-fullscreen .cover-view {
+  padding: clamp(12px, 3vh, 36px);
+}
+
 body.mode-fullscreen .cover-full {
-  max-width: none;
+  /* takes whatever height the title and artist lines leave, and is as wide as it is tall */
+  flex: 1 1 0;
+  min-height: 0;
+  width: auto;
+  height: auto;
+  max-width: 100%;
   max-height: none;
-  width: 100vw;
-  height: 100vh;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  transform: none;
+  border-radius: clamp(8px, 1.4vmin, 18px);
 }
 
 /* Album art view (lyrics mode) */
 .cover-view[data-layout="art"] .cover-full {
-  max-width: 90vw;
-  max-height: 90vh;
+  max-width: 100%;
+  max-height: 100%;
 }
 
 .cover-info {
@@ -3030,7 +3041,7 @@ body.mode-mini .artist-badge {
 }
 
 body.mode-mini .bg-blur {
-  filter: blur(28px) saturate(1.6) brightness(.5);
+  filter: blur(calc(var(--album-blur) * .65)) saturate(1.6) brightness(.5);
 }
 
 body.mode-mini .bg-overlay {
@@ -3492,5 +3503,241 @@ body.resizing {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* ══════════════════════════════════════════════
+   LYRICS WIDGET  (display mode "Lyrics widget", window loaded with #view=widget)
+   A transparent, frameless, always-on-top window that shows only the animated lyrics.
+   Drag it anywhere to move it, pull an edge or corner to resize it; the words scale to fit.
+   --widget-op       fades the whole widget
+   --widget-backdrop 0 = fully see-through, up to .85 = dark glass panel
+   ══════════════════════════════════════════════ */
+:root {
+  --widget-op: 1;
+  --widget-backdrop: 0;
+}
+
+html:has(body.mode-widget),
+body.mode-widget {
+  background: transparent !important;
+  --bg: transparent;
+}
+
+body.mode-widget .bg-wall,
+body.mode-widget .bg-blur,
+body.mode-widget .bg-overlay,
+body.mode-widget .now-bar,
+body.mode-widget .cover-view,
+body.mode-widget .mini,
+body.mode-widget .idle-msg,
+body.mode-widget .artist-badge {
+  display: none !important;
+}
+
+/* The faintest possible fill: a window with nothing painted can let clicks fall straight through it,
+   which would make the widget impossible to grab. With the backing slider up it becomes a glass panel. */
+body.mode-widget::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  border-radius: 18px;
+  background: rgba(8, 8, 12, calc(.012 + var(--widget-backdrop)));
+  opacity: var(--widget-op);
+  transition: background .25s ease;
+  pointer-events: none;
+}
+
+body.mode-widget .lyric-stage {
+  inset: 0 0 var(--wg-info-h, 0px) 0;
+  --wg-info-h: 22px;
+  opacity: var(--widget-op);
+  /* keeps the words readable over whatever is behind the widget */
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, .55));
+}
+
+body.mode-widget.widget-noinfo .lyric-stage {
+  --wg-info-h: 0px;
+}
+
+body.mode-widget.lowpower .lyric-stage {
+  filter: none;
+}
+
+body.mode-widget.lyrics-hidden .lyric-stage {
+  opacity: 0;
+}
+
+/* widget chrome: nothing but the lyrics until the pointer is over the widget */
+.wg {
+  display: none;
+}
+
+body.mode-widget .wg {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.wg-bar {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(14, 14, 18, .72);
+  border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity .18s ease, transform .18s ease;
+  pointer-events: none;
+}
+
+body.mode-widget:hover .wg-bar,
+body.mode-widget.resizing .wg-bar {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.wg-bar button {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: rgba(255, 255, 255, .78);
+  font: 600 12px/1 var(--font);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.wg-bar button small {
+  font-size: 10px;
+  margin-left: 1px;
+}
+
+.wg-bar button:hover {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+}
+
+body.widget-locked #wgLock {
+  background: var(--hl);
+  color: #000;
+}
+
+#wgClose:hover {
+  background: rgba(239, 68, 68, .85);
+}
+
+.wg-info {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 4px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--secondary);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .7);
+  opacity: calc(.75 * var(--widget-op));
+  white-space: nowrap;
+}
+
+.wg-info b,
+.wg-info span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-info b {
+  font-weight: 600;
+  color: var(--lyric);
+  flex: 0 1 auto;
+}
+
+.wg-info span {
+  flex: 0 1 auto;
+}
+
+.wg-info span:not(:empty)::before {
+  content: '·';
+  margin-right: 8px;
+}
+
+body.widget-noinfo .wg-info {
+  display: none;
+}
+
+/* resize grips: a little wider than elsewhere, and a hairline outline shows the edges while hovering */
+body.mode-widget .rz-layer {
+  display: block;
+}
+
+body.widget-locked .rz-layer {
+  display: none;
+}
+
+body.mode-widget .rz-n,
+body.mode-widget .rz-s {
+  height: 8px;
+}
+
+body.mode-widget .rz-e,
+body.mode-widget .rz-w {
+  width: 8px;
+}
+
+body.mode-widget .rz-nw,
+body.mode-widget .rz-ne,
+body.mode-widget .rz-sw,
+body.mode-widget .rz-se {
+  width: 16px;
+  height: 16px;
+}
+
+body.mode-widget::after {
+  content: '';
+  position: fixed;
+  inset: 1px;
+  z-index: 39;
+  border-radius: 17px;
+  border: 1px dashed rgba(255, 255, 255, .28);
+  opacity: 0;
+  transition: opacity .18s ease;
+  pointer-events: none;
+}
+
+body.mode-widget:hover::after {
+  opacity: 1;
+}
+
+body.widget-locked::after {
+  border-style: solid;
+  border-color: rgba(255, 255, 255, .12);
+}
+
+@media (max-height: 130px) {
+  body.mode-widget .wg-info {
+    display: none;
+  }
+
+  body.mode-widget .lyric-stage {
+    --wg-info-h: 0px;
   }
 }
