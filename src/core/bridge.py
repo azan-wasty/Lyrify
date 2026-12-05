@@ -417,6 +417,9 @@ class UIBridge:
     def open_instagram(self) -> bool:
         return bool(self._act("open_instagram"))
 
+    def open_privacy_policy(self) -> bool:
+        return bool(self._act("open_privacy_policy"))
+
     def welcome_action(self, name: str) -> bool:
         return bool(self._act("welcome", name))
 

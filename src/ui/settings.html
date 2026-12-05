@@ -1331,10 +1331,10 @@
       <h2>Privacy</h2>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Online lyrics and artist lookups</b><span>Sends song title and artist to lyric and metadata
-              providers. Off by default. <a href="https://github.com/azan-wasty/Lyrify/blob/main/PRIVACY.md">Read the
-                privacy policy</a>.</span></div>
-          <label class="sw"><input type="checkbox" data-setting="online_lookups"><i></i></label>
+          <div class="lbl"><b>Online lyrics and artist lookups</b><span>Always on. Lyrify sends song title and artist
+              to lyric and metadata providers; some lyric requests also include track duration. This cannot be turned
+              off in Lyrify. <a id="privacyPolicy" href="https://github.com/azan-wasty/Lyrify/blob/main/PRIVACY.md">Read the privacy
+                policy</a>.</span></div>
         </div>
       </div>
       <h2>Startup and power</h2>
@@ -1942,6 +1942,12 @@
       $('cancelUpd').addEventListener('click', async () => paintUpdate(await api().cancel_update()));
       $('replayTour').addEventListener('click', () => api().open_welcome());
       $('openLogs').addEventListener('click', () => api().open_logs());
+      $('privacyPolicy').addEventListener('click', e => {
+        const a = api();
+        if (!a) return;
+        e.preventDefault();
+        a.open_privacy_policy();
+      });
       $('quitApp').addEventListener('click', () => { if (confirm('Quit Lyrify?')) api().quit_app(); });
       async function setTheme(style) {
         try {

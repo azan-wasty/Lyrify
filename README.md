@@ -48,7 +48,7 @@ In fullscreen or floating modes, use `Space` for play/pause, arrow keys for prev
 
 ## Privacy
 
-No accounts, ads or telemetry. Track-title and artist lookups are off by default. Turn on **Online lyrics and artist lookups** in Settings to send song information to external providers; update checks are a separate setting. Audio analysis and media-session reading stay on your device.
+No accounts, ads or telemetry. Online lyrics and artist lookups are always on: Lyrify sends track title and artist, and sometimes track duration, to external providers. This cannot be turned off in Lyrify. Update checks are a separate setting. Audio analysis and media-session reading stay on your device.
 
 See the [privacy policy](PRIVACY.md) for providers, data sent and local storage details. Settings and caches stay on your device.
 

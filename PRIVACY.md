@@ -4,13 +4,11 @@ Lyrify Privacy Policy
 Lyrify is a desktop lyrics application. It has no accounts, advertising,
 analytics or telemetry, and does not operate a server that receives song data.
 
-Online lyrics and artist lookups are disabled by default. You can enable or
-disable them in Settings. The installer also offers this choice. When disabled,
-Lyrify uses built-in and previously cached lyrics and does not make new
-track-related requests. A request already in progress when you disable the
-setting may finish. Disabling lookups does not delete existing local caches.
+Online lyrics and artist lookups are always enabled and cannot be disabled in
+Lyrify. Lyrics and artist lookups send track information to external providers.
+Existing local caches remain on your device.
 
-When online lookups are enabled, Lyrify sends:
+For online lookups, Lyrify sends:
 
 - Song title, artist and (for some LRCLIB requests) duration to LRCLIB and
   fallback lyric providers used by the app: Musixmatch, NetEase, Megalobiz and

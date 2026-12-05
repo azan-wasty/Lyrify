@@ -122,8 +122,7 @@ class AppSettings:
     update_repo: str = "azan-wasty/Lyrify"   # GitHub repo whose releases are checked
     last_update_check: float = 0.0     # when we last looked (daily at most)
     welcomed: bool = False             # first-run welcome shown
-    online_lookups: bool = False       # sends track title/artist to external lyric and metadata providers
-    settings_version: int = 4          # bumped when a default changes for existing installs
+    settings_version: int = 5          # bumped when a default changes for existing installs
 
     # runtime only (not saved)
     start_with_windows: bool = False

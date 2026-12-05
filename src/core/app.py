@@ -56,6 +56,7 @@ if sys.platform == "darwin":
              "Menlo", "Monaco", "Optima", "Trebuchet MS", "Verdana"]
 
 INSTAGRAM_URL = "https://www.instagram.com/lyrify.app/"
+PRIVACY_POLICY_URL = "https://github.com/azan-wasty/Lyrify/blob/main/PRIVACY.md"
 
 
 class AppCoordinator:
@@ -69,7 +70,7 @@ class AppCoordinator:
         self.bridge = UIBridge()
         self.palette_extractor = PaletteExtractor()
         self.power_manager = PowerManager()
-        self.lyrics_service = LyricsService(online_lookup_enabled=self.settings.online_lookups)
+        self.lyrics_service = LyricsService(online_lookup_enabled=True)
 
         self.mock_provider = MockMediaProvider()
         self.gsmtc_provider = MacOSMediaProvider() if sys.platform == "darwin" else GSMTCMediaProvider()
@@ -168,6 +169,7 @@ class AppCoordinator:
             "save_custom_theme": self.save_custom_theme,
             "delete_custom_theme": self.delete_custom_theme,
             "open_instagram": self.open_instagram,
+            "open_privacy_policy": self.open_privacy_policy,
             "welcome": self.welcome_action,
             "welcome_info": self.welcome_info,
             "open_welcome": self.open_welcome_window,
@@ -193,7 +195,7 @@ class AppCoordinator:
         self.gsmtc_provider.preferred_player = self.settings.preferred_player
         self.gsmtc_provider.ignore_browsers = self.settings.ignore_browsers
         if hasattr(self.gsmtc_provider, "allow_remote_artwork"):
-            self.gsmtc_provider.allow_remote_artwork = self.settings.online_lookups
+            self.gsmtc_provider.allow_remote_artwork = True
 
     # ------------------------------------------------------------------ settings
     def set_setting(self, name: str, value):
@@ -226,11 +228,6 @@ class AppCoordinator:
                 self.current_track = None          # re-pick the session on the next poll
             elif name == "hotkeys_enabled":
                 self._start_hotkeys() if value else self._stop_hotkeys()
-            elif name == "online_lookups":
-                self.lyrics_service.online_lookup_enabled = value
-                self._apply_player_prefs()
-                if value:
-                    self.current_track = None
             elif name == "auto_theme" and self.current_track:
                 self._refresh_palette()
             elif name == "artist_themes" and self.current_track:
@@ -1668,7 +1665,7 @@ class AppCoordinator:
 
     def _fetch_artwork(self, track: TrackInfo):
         self.runtime["art_hd"] = ""
-        if not self.settings.online_lookups or not self.settings.hd_artwork or self.settings.mock_mode:
+        if not self.settings.hd_artwork or self.settings.mock_mode:
             return
         tid = track.track_id
 
@@ -1727,7 +1724,7 @@ class AppCoordinator:
                             mood_bpm=0)
         self._apply_artist_theme(track, override)
         self.push()
-        if self.settings.online_lookups and not self._tags and not self.settings.mock_mode:
+        if not self._tags and not self.settings.mock_mode:
             artist = track.artist
 
             def _fetch():
@@ -1811,6 +1808,14 @@ class AppCoordinator:
             return bool(webbrowser.open(INSTAGRAM_URL))
         except Exception:
             log.exception("Could not open Instagram")
+            return False
+
+    def open_privacy_policy(self) -> bool:
+        import webbrowser
+        try:
+            return bool(webbrowser.open(PRIVACY_POLICY_URL))
+        except Exception:
+            log.exception("Could not open the privacy policy")
             return False
 
     def _find_theme(self, style: str, album: str = "") -> Optional[dict]:

@@ -67,27 +67,25 @@ def test_coordinator_set_setting_saves_and_publishes(tmp_path):
         c.set_setting("no_such_setting", 1)
 
 
-def test_online_lookups_are_off_by_default_and_installer_choice_is_saved(tmp_path, monkeypatch):
-    import src.core.config as config_module
-
-    assert AppSettings().online_lookups is False
-    monkeypatch.setattr(config_module, "_installed_online_lookup_choice", lambda: True)
-    store = ConfigStore(tmp_path)
-    assert store.load().online_lookups is True
-    assert json.loads((tmp_path / "settings.json").read_text())["online_lookups"] is True
-
-    monkeypatch.setattr(config_module, "_installed_online_lookup_choice", lambda: False)
-    assert ConfigStore(tmp_path).load().online_lookups is True
-
-
-def test_online_lookup_setting_updates_service_and_persists(tmp_path):
+def test_online_lookups_are_always_enabled_and_cannot_be_disabled(tmp_path):
+    (tmp_path / "settings.json").write_text(json.dumps({"online_lookups": False}))
     store = ConfigStore(tmp_path)
     c = AppCoordinator(settings=store.load(), config=store)
-    assert c.lyrics_service.online_lookup_enabled is False
-    c.set_setting("online_lookups", True)
+    assert c.settings.settings_version == 5
     assert c.lyrics_service.online_lookup_enabled is True
-    store.save(c.settings)
-    assert ConfigStore(tmp_path).load().online_lookups is True
+    with pytest.raises(ValueError, match="unknown setting online_lookups"):
+        c.set_setting("online_lookups", False)
+
+
+def test_privacy_policy_opens_in_external_browser(monkeypatch):
+    import webbrowser
+
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", lambda url: opened.append(url) or True)
+    c = AppCoordinator(settings=AppSettings(mock_mode=True))
+
+    assert c.bridge.open_privacy_policy() is True
+    assert opened == ["https://github.com/azan-wasty/Lyrify/blob/main/PRIVACY.md"]
 
 
 def test_per_song_offset_follows_the_track(tmp_path):
@@ -212,7 +210,7 @@ def test_old_spotify_green_default_moves_to_the_neutral_one_but_a_chosen_colour_
     p = tmp_path / "settings.json"
     p.write_text(json.dumps({"highlight_color": "#1DB954", "settings_version": 2}))
     s = ConfigStore(tmp_path).load()
-    assert s.highlight_color == AppSettings().highlight_color != "#1DB954" and s.settings_version == 4
+    assert s.highlight_color == AppSettings().highlight_color != "#1DB954" and s.settings_version == 5
     p.write_text(json.dumps({"highlight_color": "#12abef", "settings_version": 2}))
     assert ConfigStore(tmp_path).load().highlight_color == "#12abef"
     p.write_text(json.dumps({"highlight_color": "#1DB954", "settings_version": 4}))     # chosen after the change: kept
