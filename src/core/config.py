@@ -145,6 +145,8 @@ class ConfigStore:
         self.song_offsets: Dict[str, int] = self._read(self.offsets_path, {})
         self.song_moods: Dict[str, str] = self._read(self.moods_path, {})
         self.artist_themes: Dict[str, str] = self._read(self.themes_path, {})
+        self.custom_themes_path = self.dir / "custom_themes.json"
+        self.custom_themes: Dict[str, dict] = self._load_custom_themes()
 
     @staticmethod
     def _read(path: Path, default):
@@ -257,6 +259,35 @@ class ConfigStore:
         with self._lock:
             self._write(self.themes_path, self.artist_themes)
         return style
+
+    # ---- themes made in Settings ----
+    def _load_custom_themes(self) -> Dict[str, dict]:
+        from src.core.artist_theme import CUSTOM_PREFIX, clean_custom_theme
+        saved = self._read(self.custom_themes_path, {})
+        themes = {}
+        for style, data in (saved.items() if isinstance(saved, dict) else []):
+            try:
+                theme = clean_custom_theme(data)
+            except ValueError:
+                continue
+            if style.startswith(CUSTOM_PREFIX):
+                themes[style] = dict(theme, style=style)
+        return themes
+
+    def save_custom_theme(self, theme: dict) -> None:
+        with self._lock:
+            self.custom_themes[theme["style"]] = theme
+            self._write(self.custom_themes_path, self.custom_themes)
+
+    def delete_custom_theme(self, style: str) -> None:
+        """Removes the theme; artists that used it go back to automatic."""
+        with self._lock:
+            if self.custom_themes.pop(style, None) is None:
+                return
+            self._write(self.custom_themes_path, self.custom_themes)
+            for key in [k for k, v in self.artist_themes.items() if v == style]:
+                del self.artist_themes[key]
+            self._write(self.themes_path, self.artist_themes)
 
     def set_song_offset(self, title: str, artist: str, ms: int) -> int:
         ms = max(-5000, min(5000, int(ms)))

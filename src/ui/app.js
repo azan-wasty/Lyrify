@@ -243,6 +243,7 @@
       root.setProperty('--hl', variant && variant.hue ? hueShift(tuned, variant.hue) : tuned);
     }
     if (cfg.artist_style && cfg.artist_hl) root.setProperty('--hl', cfg.artist_hl);   // artist colour wins
+    if (cfg.artist_style && cfg.artist_lyric) root.setProperty('--lyric', cfg.artist_lyric);
   }
 
   // ---------- Mood ----------
@@ -371,22 +372,16 @@
 
   // ---------- Artist Theme ----------
   // Colour comes from applyPalette, font / capitals / slab from applySettings; this sets the
-  // data-artist hook the CSS effects hang off, the artist's weight and tilt, and the badge.
+  // data-artist hook the CSS effects hang off, and the artist's weight and tilt.
   let _lastArtistStyle = '';
-  const artistBadge = document.getElementById('artistBadge');
   function applyArtistTheme(s) {
     const artistStyle = s.artist_style || '';
     if (artistStyle) {
       body.dataset.artist = artistStyle;
       if (s.artist_weight) body.style.setProperty('--v-weight', s.artist_weight);
       if (s.artist_tilt != null) body.style.setProperty('--v-tilt', Number(s.artist_tilt).toFixed(2) + 'deg');
-      if (artistBadge) {
-        artistBadge.textContent = (s.artist_label || artistStyle.replace(/-/g, ' ')).toUpperCase();
-        artistBadge.hidden = false;
-      }
     } else {
       delete body.dataset.artist;
-      if (artistBadge) artistBadge.hidden = true;
       if (_lastArtistStyle) applyVariant();        // hand the song's own weight and tilt back
     }
     _lastArtistStyle = artistStyle;
@@ -1891,6 +1886,7 @@
       });
       zone.addEventListener('pointermove', e => {
         if (!rzDrag || e.pointerId !== rzDrag.pid) return;
+        if (!(e.buttons & 1)) { end(e); return; }
         const dx = e.screenX - rzDrag.sx;
         const dy = e.screenY - rzDrag.sy;
         const hasW = edge.includes('w'), hasE = edge.includes('e');
@@ -1910,16 +1906,20 @@
       };
       zone.addEventListener('pointerup', end);
       zone.addEventListener('pointercancel', end);
+      zone.addEventListener('lostpointercapture', end);
     }
   }
 
   // The window is frameless with "easy drag": pressing anywhere starts moving the whole window.
   // Controls must keep their own presses, or dragging a seek bar would drag the window instead.
+  const canDragWindow = () => forcedMini || forcedWidget
+    || body.classList.contains('mode-mini') || body.classList.contains('mode-floating');
   const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz, .wg-bar';
   ['mousedown', 'touchstart'].forEach(type => addEventListener(type, e => {
     if (e.target && e.target.closest && e.target.closest(NO_WINDOW_DRAG)) e.stopImmediatePropagation();
     // a locked widget cannot be dragged anywhere
     else if (forcedWidget && body.classList.contains('widget-locked')) e.stopImmediatePropagation();
+    else if (!canDragWindow() && !cfg.screensaver) e.stopImmediatePropagation();
   }, { capture: true }));
 
   // lyrics widget buttons (they only exist in the widget window's chrome)

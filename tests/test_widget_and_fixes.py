@@ -67,7 +67,7 @@ def test_widget_settings_are_clamped():
 def test_widget_page_is_transparent_and_lyrics_only():
     assert "mode-widget" in JS and "forcedWidget" in JS and "#view=widget" in (ROOT / "src" / "core" / "app.py").read_text(encoding="utf-8")
     hidden = _rule(CSS, "body.mode-widget .bg-wall, body.mode-widget .bg-blur, body.mode-widget .bg-overlay, body.mode-widget .now-bar, "
-                        "body.mode-widget .cover-view, body.mode-widget .mini, body.mode-widget .idle-msg, body.mode-widget .artist-badge")
+                        "body.mode-widget .cover-view, body.mode-widget .mini, body.mode-widget .idle-msg")
     assert "display: none" in hidden
     assert "background: transparent" in _rule(CSS, "html:has(body.mode-widget), body.mode-widget")
     assert 'id="wgUi"' in HTML and 'id="wgClose"' in HTML

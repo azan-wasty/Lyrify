@@ -5,6 +5,7 @@ import os
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
@@ -29,7 +30,7 @@ from src.models.theme import PaletteTheme
 from src.models.track import PlaybackStatus, TrackInfo
 from src.version import APP_VERSION
 from src.core.artist_theme import (get_artist_theme, theme_by_style, theme_options, suggest_themes,
-                                   theme_to_runtime, EMPTY_RUNTIME)
+                                   theme_to_runtime, EMPTY_RUNTIME, clean_custom_theme, CUSTOM_PREFIX)
 from src.core.updates import idle_status
 
 try:
@@ -53,6 +54,8 @@ FONTS = ["Segoe UI Variable Display", "Segoe UI", "Bahnschrift", "Arial Black", 
 if sys.platform == "darwin":
     FONTS = ["SF Pro Display", "SF Pro Text", "Helvetica Neue", "Avenir Next", "Futura", "Georgia",
              "Menlo", "Monaco", "Optima", "Trebuchet MS", "Verdana"]
+
+INSTAGRAM_URL = "https://www.instagram.com/lyrify.app/"
 
 
 class AppCoordinator:
@@ -161,11 +164,16 @@ class AppCoordinator:
             "open_settings": self.open_settings_window,
             "song_mood": self.set_song_mood,
             "artist_theme": self.set_artist_theme,
+            "artist_rule": self.set_artist_rule,
+            "save_custom_theme": self.save_custom_theme,
+            "delete_custom_theme": self.delete_custom_theme,
+            "open_instagram": self.open_instagram,
             "welcome": self.welcome_action,
             "welcome_info": self.welcome_info,
             "open_welcome": self.open_welcome_window,
             "resize_window": self.resize_window,
             "resize_miniplayer": self.resize_miniplayer,
+            "miniplayer_size": self.set_miniplayer_size,
             "close_miniplayer": self.close_miniplayer_overlay,
             "resize_widget": self.resize_widget,
             "close_widget": self.close_widget,
@@ -332,6 +340,7 @@ class AppCoordinator:
     # window size (in DIPs) and the smallest it may be shrunk to, per mode
     MINI_SIZE = (440, 176)
     MINI_MIN = (280, 140)
+    MINI_PRESETS = {"small": (320, 150), "medium": MINI_SIZE, "large": (640, 260)}
     FLOAT_SIZE = (1000, 520)
     WINDOW_MIN = (360, 260)
     WIDGET_SIZE = (720, 220)
@@ -399,10 +408,49 @@ class AppCoordinator:
             s.mini_x, s.mini_y = -1, -1
             s.mini_w, s.mini_h = self.MINI_SIZE
         if s.mini_x >= 0 and s.mini_y >= 0:
-            return self._fit_rect((s.mini_x, s.mini_y, s.mini_w, s.mini_h), (x, y, w, h), self.MINI_MIN)
+            rect = (s.mini_x, s.mini_y, s.mini_w, s.mini_h)
+            return self._fit_rect(rect, self._area_holding(rect, (x, y, w, h)), self.MINI_MIN)
         mw = max(self.MINI_MIN[0], min(int(s.mini_w), w))
         mh = max(self.MINI_MIN[1], min(int(s.mini_h), h - 72))
         return max(x, x + w - mw - 24), max(y, y + h - mh - 72), mw, mh
+
+    def _area_holding(self, rect, fallback):
+        """The monitor (logical pixels) a remembered window was left on, so it isn't pulled back to another."""
+        monitors = system.list_monitors()
+        if len(monitors) > 1:
+            k = self._dpi_scale()
+            cx, cy = rect[0] + rect[2] / 2, rect[1] + rect[3] / 2
+            for m in monitors:
+                x, y, w, h = (int(m[n] / k) for n in ("x", "y", "w", "h"))
+                if x <= cx < x + w and y <= cy < y + h:
+                    return x, y, w, h
+        return fallback
+
+    def set_miniplayer_size(self, name: str):
+        """A preset size from Settings, for when dragging the edges is fiddly."""
+        if name not in self.MINI_PRESETS:
+            raise ValueError("size")
+        s = self.settings
+        s.mini_w, s.mini_h = self.MINI_PRESETS[name]
+        windows = [self._mini_window]
+        if s.display_mode == DisplayMode.MINIPLAYER:
+            windows.append(self.window)
+        for win in windows:
+            if win is None or not HAS_WEBVIEW:
+                continue
+            try:
+                x, y, w, h = self._mini_rect()
+                ax, ay, aw, ah = self._area_holding((x, y, w, h), self._monitor_rect_dip())
+                x, y = max(ax, min(x, ax + aw - w)), max(ay, min(y, ay + ah - h))
+                if s.mini_x >= 0 and s.mini_y >= 0:
+                    s.mini_x, s.mini_y = x, y
+                self._quiet_geometry()
+                win.resize(w, h)
+                win.move(x, y)
+            except Exception:
+                log.exception("Resizing the miniplayer failed")
+        self.save()
+        return self.settings_payload()
 
     def _float_rect(self):
         """The floating window's saved size and position, or centred on first run."""
@@ -670,7 +718,8 @@ class AppCoordinator:
         gx, gy, gw, gh = self._widget_rect()
         win = webview.create_window(
             "Lyrify Widget", self._ui("index.html") + "#view=widget", js_api=self.bridge,
-            frameless=True, easy_drag=not self.settings.widget_locked, resizable=True, on_top=True,
+            frameless=True, easy_drag=sys.platform == "win32" or not self.settings.widget_locked,
+            resizable=True, on_top=True,
             min_size=self.WIDGET_MIN, x=gx, y=gy, width=gw, height=gh,
             background_color="#000000", transparent=True,
         )
@@ -1701,7 +1750,7 @@ class AppCoordinator:
         if picked == "none":
             theme = None
         elif picked:
-            theme = theme_by_style(picked, track.album)
+            theme = self._find_theme(picked, track.album)
         else:
             theme = get_artist_theme(track.artist, track.album) if self.settings.artist_themes else None
         if theme:
@@ -1710,38 +1759,109 @@ class AppCoordinator:
                 self.runtime.update(mood=theme["mood"], mood_source="artist", mood_reason="")
         else:
             self.runtime.update(EMPTY_RUNTIME)
-            if self.runtime.get("mood_source") == "artist":       # theme just switched off
-                self.runtime.update(mood="", mood_source="", mood_reason="", mood_bpm=0)
-                self._mood_started = time.time() - 10             # let the audio decide again
+        if not (theme and theme.get("mood")) and self.runtime.get("mood_source") == "artist":
+            self.runtime.update(mood="", mood_source="", mood_reason="", mood_bpm=0)
+            self._mood_started = time.time() - 10
 
     def set_artist_theme(self, style: str):
         """Your choice of look for the artist that's playing ("" = automatic, "none" = plain)."""
-        style = (style or "").strip()
-        if style and style != "none" and not theme_by_style(style):
-            raise ValueError("theme")
+        style = self._check_style(style)
         t = self.current_track
         if t:
             if self.config:
                 self.config.set_artist_theme(t.artist, style)
-            mood_pick = self.config.get_song_mood(t.title, t.artist) if self.config else ""
-            self._apply_artist_theme(t, mood_pick)
-            self.push()
-            self._emit_status()
+            self._refresh_artist_theme()
         return self.settings_payload()
+
+    def set_artist_rule(self, artist: str, style: str):
+        """The same choice for any artist by name, whether or not they're playing."""
+        style = self._check_style(style)
+        artist = str(artist or "").strip()[:200]
+        if not self.config or not self.config.artist_key(artist):
+            raise ValueError("Type an artist's name")
+        self.config.set_artist_theme(artist, style)
+        self._refresh_artist_theme()
+        return self.settings_payload()
+
+    def save_custom_theme(self, data: dict):
+        """Create a theme, or update the one whose id is in data["style"]."""
+        theme = clean_custom_theme(data, FONTS)
+        if not self.config:
+            raise ValueError("Themes can't be saved right now")
+        if theme["style"]:
+            if theme["style"] not in self.config.custom_themes:
+                raise ValueError("That theme no longer exists")
+        else:
+            if len(self.config.custom_themes) >= 100:
+                raise ValueError("That's 100 themes; delete one first")
+            theme["style"] = CUSTOM_PREFIX + uuid.uuid4().hex[:10]
+        self.config.save_custom_theme(theme)
+        self._refresh_artist_theme()
+        return dict(self.settings_payload(), saved_theme=theme["style"])
+
+    def delete_custom_theme(self, style: str):
+        if self.config:
+            self.config.delete_custom_theme(str(style or ""))
+            self._refresh_artist_theme()
+        return self.settings_payload()
+
+    def open_instagram(self) -> bool:
+        import webbrowser
+        try:
+            return bool(webbrowser.open(INSTAGRAM_URL))
+        except Exception:
+            log.exception("Could not open Instagram")
+            return False
+
+    def _find_theme(self, style: str, album: str = "") -> Optional[dict]:
+        custom = self.config.custom_themes.get(style) if self.config else None
+        return custom or theme_by_style(style, album)
+
+    def _check_style(self, style: str) -> str:
+        style = str(style or "").strip()
+        if style and style != "none" and not self._find_theme(style):
+            raise ValueError("theme")
+        return style
+
+    def _refresh_artist_theme(self):
+        """Re-apply the playing song's look after a theme or rule changed."""
+        t = self.current_track
+        if not t:
+            return
+        mood_pick = self.config.get_song_mood(t.title, t.artist) if self.config else ""
+        self._apply_artist_theme(t, mood_pick)
+        self.push()
+        self._emit_status()
+
+    def _custom_options(self) -> list:
+        themes = self.config.custom_themes.values() if self.config else []
+        return [{"id": t["style"], "label": t["label"], "hl": t["hl"]}
+                for t in sorted(themes, key=lambda t: t["label"].lower())]
+
+    def _theme_library(self) -> dict:
+        """Your own themes and per-artist choices, for the Themes page."""
+        config = self.config
+        return {
+            "custom_themes": sorted(config.custom_themes.values(), key=lambda t: t["label"].lower()) if config else [],
+            "artist_rules": [{"artist": k, "style": v} for k, v in sorted(config.artist_themes.items())]
+            if config else [],
+        }
 
     def _theme_meta(self) -> dict:
         """What the settings window needs to offer a manual theme pick."""
         t = self.current_track
         if not t:
-            return {"artist_theme": "", "artist_theme_auto": "", "artist_theme_options": theme_options(),
-                    "artist_theme_suggestions": []}
+            return {"artist_theme": "", "artist_theme_auto": "",
+                    "artist_theme_options": self._custom_options() + theme_options(),
+                    "artist_theme_suggestions": [], **self._theme_library()}
         auto = get_artist_theme(t.artist, t.album)
         picked = self._artist_override(t.artist)
         shown = self.runtime.get("artist_style", "")
         return {
             "artist_theme": picked,
             "artist_theme_auto": auto["style"] if auto else "",
-            "artist_theme_options": theme_options(),
+            "artist_theme_options": self._custom_options() + theme_options(),
+            **self._theme_library(),
             # no theme of its own and none picked: offer themes with the same mood as the song
             "artist_theme_suggestions": [] if (auto or picked) else
                 suggest_themes(self.runtime.get("mood", ""), exclude=shown),
@@ -2087,7 +2207,7 @@ class AppCoordinator:
             fullscreen=is_fullscreen,
             on_top=self.screensaver or ((self.settings.always_on_top or mode == DisplayMode.MINIPLAYER) and not on_desktop),  # screensaver covers the taskbar
             frameless=True,
-            easy_drag=not on_desktop,
+            easy_drag=sys.platform == "win32" or not on_desktop,
             resizable=True,
             min_size=self.MINI_MIN if mode == DisplayMode.MINIPLAYER else self.WINDOW_MIN,
             # see-through only for the floating window; it costs smoothness elsewhere.

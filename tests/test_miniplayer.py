@@ -182,3 +182,20 @@ def test_a_real_miniplayer_resize_is_remembered_and_a_screen_sized_one_is_not(mo
     assert (c.settings.mini_w, c.settings.mini_h) == (600, 240)
     c._remember_geometry("mini", w=1920, h=1080)
     assert (c.settings.mini_w, c.settings.mini_h) == (600, 240)
+
+
+def test_size_presets_change_the_saved_miniplayer_size():
+    c = _app()
+    c.set_miniplayer_size("large")
+    assert (c.settings.mini_w, c.settings.mini_h) == AppCoordinator.MINI_PRESETS["large"]
+    assert "error" in c.bridge.set_miniplayer_size("huge")
+
+
+def test_miniplayer_stays_on_the_monitor_it_was_left_on(monkeypatch):
+    from src.core import system
+    monkeypatch.setattr(system, "list_monitors",
+                        lambda: [{"x": 0, "y": 0, "w": 1920, "h": 1080}, {"x": 1920, "y": 0, "w": 1920, "h": 1080}])
+    c = _app(mini_x=2500, mini_y=300)
+    monkeypatch.setattr(c, "_monitor_rect_dip", lambda: (0, 0, 1920, 1080))
+    monkeypatch.setattr(c, "_dpi_scale", lambda: 1.0)
+    assert c._mini_rect()[:2] == (2500, 300)

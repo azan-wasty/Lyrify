@@ -2886,26 +2886,6 @@ body.idle .idle-msg {
 }
 
 /* ══════════════════════════════════════════════
-   ARTIST-THEMED BADGE
-   ══════════════════════════════════════════════ */
-.artist-badge {
-  position: fixed;
-  top: 14px;
-  right: 16px;
-  z-index: 20;
-  background: rgba(0, 0, 0, .55);
-  border: 1px solid rgba(255, 255, 255, .12);
-  backdrop-filter: blur(8px);
-  color: var(--lyric);
-  font-size: .68rem;
-  font-weight: 700;
-  letter-spacing: .08em;
-  padding: 4px 10px;
-  border-radius: 100px;
-  pointer-events: none;
-}
-
-/* ══════════════════════════════════════════════
    RESPONSIVE NOW-BAR
    (app.js measures the bar and feeds its height back as --nb-h, so the lyrics and the cover
    always get exactly the space that is left)
@@ -3035,8 +3015,7 @@ body.mode-mini {
 body.mode-mini .now-bar,
 body.mode-mini .lyric-stage,
 body.mode-mini .cover-view,
-body.mode-mini .idle-msg,
-body.mode-mini .artist-badge {
+body.mode-mini .idle-msg {
   display: none !important;
 }
 
@@ -3435,6 +3414,35 @@ body.mode-floating .rz-layer {
   height: 12px;
 }
 
+body.mode-mini .rz-s {
+  left: 18px;
+  right: 18px;
+  height: 8px;
+}
+
+body.mode-mini .rz-w {
+  top: 18px;
+  bottom: 18px;
+  width: 8px;
+}
+
+body.mode-mini .rz-e {
+  top: 40px;
+  bottom: 18px;
+  width: 8px;
+}
+
+body.mode-mini .rz-sw,
+body.mode-mini .rz-se {
+  width: 18px;
+  height: 18px;
+}
+
+body.mode-mini .rz-ne {
+  width: 8px;
+  height: 8px;
+}
+
 .rz-nw {
   top: 0;
   left: 0;
@@ -3530,8 +3538,7 @@ body.mode-widget .bg-overlay,
 body.mode-widget .now-bar,
 body.mode-widget .cover-view,
 body.mode-widget .mini,
-body.mode-widget .idle-msg,
-body.mode-widget .artist-badge {
+body.mode-widget .idle-msg {
   display: none !important;
 }
 

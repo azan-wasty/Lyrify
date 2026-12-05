@@ -32,7 +32,6 @@
 
   function buildPreviewLyrics() {
     // Original placeholder lines, written for this preview.
-    const ICONS = { night: '🌙', tell: '💬', stars: '⭐', burn: '🔥', call: '📞', morning: '☀️', heart: '❤️', wait: '⏳', see: '👁️', home: '🏠' };
     const text = [
       'Hold the night a little longer',
       'Tell me that the stars still burn',
@@ -44,7 +43,7 @@
       const start = t;
       const words = line.split(' ').map(w => {
         const d = 0.32 + Math.min(0.35, w.length * 0.045);
-        const word = { text: w, start_time: t, end_time: t + d, icon: ICONS[w.toLowerCase()] || '' };
+        const word = { text: w, start_time: t, end_time: t + d };
         t += d;
         return word;
       });

@@ -140,7 +140,7 @@ class UIBridge:
         lines_data = []
         for line in lyrics_doc.lines:
             words_data = [
-                {"text": w.text, "start_time": w.start_time, "end_time": w.end_time, "icon": w.icon}
+                {"text": w.text, "start_time": w.start_time, "end_time": w.end_time}
                 for w in line.words
             ]
             lines_data.append({
@@ -250,6 +250,12 @@ class UIBridge:
     def resize_miniplayer(self, width: int, height: int, anchor: str = "nw") -> bool:
         """The same, for the floating miniplayer window (which isn't the main window)."""
         return bool(self._act("resize_miniplayer", int(width), int(height), str(anchor)))
+
+    def set_miniplayer_size(self, name: str) -> Dict[str, Any]:
+        try:
+            return self._act("miniplayer_size", str(name)) or {}
+        except ValueError as e:
+            return {"error": str(e)}
 
     def resize_widget(self, width: int, height: int, anchor: str = "nw") -> bool:
         """The same, for the transparent lyrics widget window."""
@@ -392,6 +398,24 @@ class UIBridge:
 
     def set_artist_theme(self, style: str) -> Dict[str, Any]:
         return self._act("artist_theme", style) or {}
+
+    def set_artist_rule(self, artist: str, style: str) -> Dict[str, Any]:
+        try:
+            return self._act("artist_rule", artist, style) or {}
+        except (ValueError, KeyError) as e:
+            return {"error": str(e)}
+
+    def save_custom_theme(self, theme: Dict[str, Any]) -> Dict[str, Any]:
+        try:
+            return self._act("save_custom_theme", theme) or {}
+        except (ValueError, KeyError) as e:
+            return {"error": str(e)}
+
+    def delete_custom_theme(self, style: str) -> Dict[str, Any]:
+        return self._act("delete_custom_theme", style) or {}
+
+    def open_instagram(self) -> bool:
+        return bool(self._act("open_instagram"))
 
     def welcome_action(self, name: str) -> bool:
         return bool(self._act("welcome", name))

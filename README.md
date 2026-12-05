@@ -17,10 +17,13 @@ Each word lights up the moment it's sung. Works with Spotify, Apple Music, YouTu
 - **Lyrics on your desktop.** Lyrify sits behind your desktop icons like a live wallpaper. When music plays the words appear; when it stops, your desktop looks normal again.
 - **Word by word, in time.** Real word timing is used when available, with timing estimation for the rest.
 - **17 lyric styles and artist themes.** Pick a look or let the artist and mood choose one.
+- **Your own themes.** Build custom looks, and change or turn off the theme for any artist under Settings, Themes.
 - **Five display modes.** Desktop, fullscreen, floating window, miniplayer and lyrics widget.
 - **Gets out of the way.** Lyrics fade after playback pauses and stop drawing during games or fullscreen video.
 - **Works offline** for songs you have already played.
 - **Stays up to date.** Lyrify checks GitHub once a day by default.
+
+Follow [@lyrify.app on Instagram](https://www.instagram.com/lyrify.app/).
 
 ## Download and install
 

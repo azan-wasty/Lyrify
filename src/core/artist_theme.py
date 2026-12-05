@@ -1016,6 +1016,48 @@ def suggest_themes(mood: str, exclude: str = "", limit: int = 5) -> list[dict]:
     return [{"id": t["style"], "label": t["label"], "hl": t["hl"]} for t in picks[::step][:limit]]
 
 
+CUSTOM_PREFIX = "custom-"
+_HEX = re.compile(r"#[0-9a-fA-F]{6}")
+_MOODS = ("NEON", "HEAVY", "SMOOTH", "BRIGHT", "SOFT")
+
+
+def clean_custom_theme(data: dict, fonts: list[str] | None = None) -> dict:
+    """Validate a theme made in Settings and return it in registry shape.
+
+    Empty font / slab / lyric / mood mean "keep whatever you normally use".
+    Raises ValueError when there is no name or highlight colour.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("theme")
+    label = " ".join(str(data.get("label") or "").split())[:40]
+    if not label:
+        raise ValueError("Give the theme a name")
+    hl = str(data.get("hl") or "")
+    if not _HEX.fullmatch(hl):
+        raise ValueError("Pick a highlight colour")
+    lyric = str(data.get("lyric") or "")
+    font = str(data.get("font") or "")
+    slab = str(data.get("slab") or "")
+    mood = str(data.get("mood") or "").upper()
+    try:
+        weight = int(data.get("weight", 800))
+        tilt = float(data.get("tilt", 0.0))
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("theme")
+    return {
+        "style": str(data.get("style") or ""),
+        "label": label,
+        "hl": hl.lower(),
+        "lyric": lyric.lower() if _HEX.fullmatch(lyric) else "",
+        "font": font if fonts is None or font in fonts else "",
+        "slab": slab if slab in ("sharp", "pill", "none") else "",
+        "weight": weight if weight in (700, 800, 900) else 800,
+        "tilt": max(-4.0, min(4.0, tilt)) if tilt == tilt else 0.0,
+        "upper": data.get("upper") is True,
+        "mood": mood if mood in _MOODS else "",
+    }
+
+
 def theme_to_runtime(theme: dict) -> dict:
     """Convert a theme dict to the runtime keys the bridge / UI understand."""
     return {
@@ -1028,6 +1070,7 @@ def theme_to_runtime(theme: dict) -> dict:
         "artist_tilt": theme.get("tilt", 0.0),
         "artist_upper": theme.get("upper", False),
         "artist_font": theme.get("font", ""),
+        "artist_lyric": theme.get("lyric", ""),
     }
 
 
@@ -1041,6 +1084,7 @@ EMPTY_RUNTIME = {
     "artist_tilt": 0.0,
     "artist_upper": False,
     "artist_font": "",
+    "artist_lyric": "",
 }
 
 

@@ -708,6 +708,40 @@
       line-height: 16px;
     }
 
+    .inline {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .inline input[type="text"] { width: 160px; }
+    .inline select { max-width: 200px; }
+    .rule-name { text-transform: capitalize; }
+
+    .swatch-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+
+    .preview {
+      background: #000;
+      border-radius: 10px;
+      padding: 12px 20px;
+      font-size: 24px;
+      color: #fff;
+    }
+
+    .preview em {
+      font-style: normal;
+      display: inline-block;
+      padding: 0 8px;
+    }
+
     textarea {
       width: 100%;
       min-height: 112px;
@@ -959,6 +993,7 @@
     <div class="ind" id="navInd" aria-hidden="true"></div>
     <button data-tab="display" class="on" title="Display"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="nl">Display</span></button>
     <button data-tab="look" title="Look"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span class="nl">Look</span></button>
+    <button data-tab="themes" title="Themes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg><span class="nl">Themes</span></button>
     <button data-tab="motion" title="Motion"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h3l2.5-7 4 14 3-9 1.5 2H21"/></svg><span class="nl">Motion</span></button>
     <button data-tab="mood" title="Mood"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"/></svg><span class="nl">Mood</span></button>
     <button data-tab="behaviour" title="Behaviour"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span class="nl">Behaviour</span></button>
@@ -1053,6 +1088,14 @@
         <div class="row">
           <div class="lbl"><b>Lock the widget</b><span>Stops it being dragged or resized by accident</span></div>
           <label class="sw"><input type="checkbox" data-setting="widget_locked"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Miniplayer size</b><span>Or drag any edge or corner of the miniplayer</span></div>
+          <div class="inline">
+            <button class="btn" data-mini-size="small">Small</button>
+            <button class="btn" data-mini-size="medium">Medium</button>
+            <button class="btn" data-mini-size="large">Large</button>
+          </div>
         </div>
         <div class="row">
           <div class="lbl"><b>Miniplayer over everything</b><span>Keep the compact player floating on top while
@@ -1230,6 +1273,57 @@
         analysed on this device only and never saved or sent anywhere.</p>
     </section>
 
+    <!-- THEMES -->
+    <section id="themes">
+      <h1>Themes</h1>
+      <p class="lead">Make your own looks and choose what each artist gets</p>
+      <h2>Per artist</h2>
+      <div class="card">
+        <div class="row">
+          <div class="lbl"><b>All artist themes</b><span>Off stops automatic themes. Looks you set for an artist below still apply</span></div>
+          <label class="sw"><input type="checkbox" data-setting="artist_themes" aria-label="All artist themes"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Set an artist's look</b><span>Turn their theme off, or give them a different one</span></div>
+          <div class="inline">
+            <input type="text" id="ruleArtist" placeholder="Artist name" aria-label="Artist name" maxlength="200">
+            <select id="ruleStyle" aria-label="Theme for this artist"></select>
+            <button class="btn primary" id="ruleAdd">Save</button>
+          </div>
+        </div>
+        <div id="ruleList"></div>
+      </div>
+      <h2>Your themes</h2>
+      <div class="card" id="myThemes"></div>
+      <h2 id="editorTitle">New theme</h2>
+      <div class="card">
+        <div class="row"><div class="lbl"><b>Name</b></div><input type="text" id="tName" placeholder="Late night" aria-label="Theme name" maxlength="40"></div>
+        <div class="row"><div class="lbl"><b>Highlight colour</b></div><input type="color" id="tHl" value="#a78bfa" aria-label="Theme highlight colour"></div>
+        <div class="row">
+          <div class="lbl"><b>Text colour</b><span>Tick to override your usual lyric colour</span></div>
+          <div class="inline"><input type="checkbox" id="tUseLyric" aria-label="Override text colour"><input type="color" id="tLyric" value="#ffffff" aria-label="Theme text colour"></div>
+        </div>
+        <div class="row"><div class="lbl"><b>Font</b></div><select id="tFont" aria-label="Theme font"></select></div>
+        <div class="row">
+          <div class="lbl"><b>Highlight shape</b></div>
+          <select id="tSlab" aria-label="Theme highlight shape">
+            <option value="">Same as usual</option><option value="sharp">Slab</option><option value="pill">Pill</option><option value="none">None</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Weight</b></div>
+          <select id="tWeight" aria-label="Theme weight"><option value="700">Bold</option><option value="800" selected>Extra bold</option><option value="900">Black</option></select>
+        </div>
+        <div class="row"><div class="lbl"><b>Tilt</b></div><div><input type="range" id="tTilt" min="-4" max="4" step="0.5" value="0" aria-label="Theme tilt"> <span class="val" id="tTiltVal">0°</span></div></div>
+        <div class="row"><div class="lbl"><b>All caps</b></div><label class="sw"><input type="checkbox" id="tUpper" aria-label="Theme all caps"><i></i></label></div>
+        <div class="row"><div class="lbl"><b>Mood</b><span>Sets which lyric styles play with this theme</span></div><select id="tMood" aria-label="Theme mood"></select></div>
+        <div class="row">
+          <div class="preview" id="tPreview"><span>sing</span> <em>along</em></div>
+          <div class="inline"><button class="btn" id="tCancel" hidden>Cancel</button><button class="btn primary" id="tSave">Save theme</button></div>
+        </div>
+      </div>
+    </section>
+
     <!-- BEHAVIOUR -->
     <section id="behaviour">
       <h1>Behaviour</h1>
@@ -1354,6 +1448,10 @@
       <h1>About</h1>
       <p class="lead" id="aboutLead"></p>
       <div class="card">
+        <div class="row">
+          <div class="lbl"><b>Follow Lyrify on Instagram</b><span>@lyrify.app</span></div>
+          <button class="btn" id="openInstagram">Open Instagram</button>
+        </div>
         <div class="row">
           <div class="lbl"><b>Release page</b><span>GitHub repo that publishes installers (owner/name)</span></div>
           <input type="text" data-setting="update_repo" placeholder="owner/Lyrify">
@@ -1600,6 +1698,7 @@
           $('themeChips').innerHTML = sugg.map(o => `<button class="chip" data-theme="${esc(o.id)}" style="--c:${esc(o.hl)}"><i></i>${esc(o.label)}</button>`).join('');
           $$('[data-theme]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.theme)));
         }
+        paintThemes(themeOpts);
 
         // mood
         const moods = M.moods || [];
@@ -1637,6 +1736,94 @@
         beatPeriod = (M.beat && M.beat.period) ? M.beat.period * 1000 : 0;
         if (M.beat && M.beat.beat_age != null) beatLast = performance.now() - M.beat.beat_age * 1000;
       }
+      let editing = '';
+      function paintThemes(themeOpts) {
+        fill($('ruleStyle'), [['none', 'Theme off'], ['', 'Automatic']].concat(themeOpts.map(o => [o.id, o.label])));
+        fill($('tFont'), [['', 'Same as usual']].concat((M.fonts || []).map(f => [f, f])));
+        fill($('tMood'), [['', 'Automatic']].concat((M.moods || []).map(m => [m.id, m.label])));
+        const rules = M.artist_rules || [];
+        const ruleSig = JSON.stringify([rules, themeOpts]);
+        if ($('ruleList').dataset.sig !== ruleSig) {
+          $('ruleList').dataset.sig = ruleSig;
+          const name = id => id === 'none' ? 'Theme off' : (themeOpts.find(o => o.id === id) || {}).label || id;
+          $('ruleList').innerHTML = rules.map(r => `
+        <div class="row"><div class="lbl"><b class="rule-name">${esc(r.artist)}</b><span>${esc(name(r.style))}</span></div>
+          <button class="btn" data-unrule="${esc(r.artist)}">Remove</button></div>`).join('');
+          $$('[data-unrule]').forEach(b => b.addEventListener('click', () => themeCall('set_artist_rule', b.dataset.unrule, '')));
+        }
+        const mine = M.custom_themes || [];
+        const mineSig = JSON.stringify(mine);
+        if ($('myThemes').dataset.sig !== mineSig) {
+          $('myThemes').dataset.sig = mineSig;
+          $('myThemes').innerHTML = mine.length ? mine.map(t => `
+        <div class="row"><div class="lbl"><b><i class="swatch-dot" style="background:${esc(t.hl)}"></i>${esc(t.label)}</b></div>
+          <div class="inline"><button class="btn" data-edit="${esc(t.style)}">Edit</button><button class="btn" data-del="${esc(t.style)}">Delete</button></div></div>`).join('')
+            : '<div class="row"><div class="lbl"><span>None yet. Make one below, then give it to an artist.</span></div></div>';
+          $$('[data-edit]').forEach(b => b.addEventListener('click', () => {
+            editTheme((M.custom_themes || []).find(t => t.style === b.dataset.edit));
+            $('editorTitle').scrollIntoView({ behavior: 'smooth' });
+          }));
+          $$('[data-del]').forEach(b => b.addEventListener('click', async () => {
+            if (!confirm('Delete this theme? Artists using it go back to automatic.')) return;
+            if (await themeCall('delete_custom_theme', b.dataset.del) && editing === b.dataset.del) editTheme(null);
+          }));
+        }
+      }
+
+      async function themeCall(method, ...args) {
+        try {
+          const r = await api()[method](...args);
+          if (r && r.settings) { apply(r); flashSaved(); return r; }
+          showError(r && r.error ? r.error : "Couldn't save that.");
+        } catch (e) { showError("Couldn't save that. Details are in the log."); }
+        return null;
+      }
+      const readTheme = () => ({
+        style: editing, label: $('tName').value, hl: $('tHl').value,
+        lyric: $('tUseLyric').checked ? $('tLyric').value : '', font: $('tFont').value, slab: $('tSlab').value,
+        weight: +$('tWeight').value, tilt: +$('tTilt').value, upper: $('tUpper').checked, mood: $('tMood').value
+      });
+      function previewTheme() {
+        const t = readTheme(), box = $('tPreview'), word = box.querySelector('em');
+        $('tTiltVal').textContent = t.tilt + '°';
+        box.style.fontFamily = `"${t.font || S.font_family || 'Segoe UI'}", sans-serif`;
+        box.style.fontWeight = t.weight;
+        box.style.textTransform = t.upper ? 'uppercase' : 'none';
+        box.style.color = t.lyric || S.lyric_color || '#ffffff';
+        const slab = t.slab || S.slab_shape || 'sharp';
+        word.style.background = slab === 'none' ? 'none' : t.hl;
+        word.style.color = slab === 'none' ? t.hl : onAccent(t.hl);
+        word.style.borderRadius = slab === 'pill' ? '999px' : '0';
+        word.style.transform = `rotate(${t.tilt}deg)`;
+      }
+      function editTheme(t) {
+        editing = t ? t.style : '';
+        $('editorTitle').textContent = t ? 'Edit theme' : 'New theme';
+        $('tCancel').hidden = !t;
+        $('tName').value = t ? t.label : '';
+        $('tHl').value = t ? t.hl : '#a78bfa';
+        $('tUseLyric').checked = !!(t && t.lyric);
+        $('tLyric').value = (t && t.lyric) || '#ffffff';
+        $('tFont').value = t ? t.font : '';
+        $('tSlab').value = t ? t.slab : '';
+        $('tWeight').value = t ? t.weight : 800;
+        $('tTilt').value = t ? t.tilt : 0;
+        $('tUpper').checked = !!(t && t.upper);
+        $('tMood').value = t ? t.mood : '';
+        previewTheme();
+      }
+      ['tName', 'tHl', 'tLyric', 'tUseLyric', 'tFont', 'tSlab', 'tWeight', 'tTilt', 'tUpper', 'tMood']
+        .forEach(id => $(id).addEventListener('input', previewTheme));
+      $('tLyric').addEventListener('input', () => { $('tUseLyric').checked = true; previewTheme(); });
+      $('tCancel').addEventListener('click', () => editTheme(null));
+      $('tSave').addEventListener('click', async () => { if (await themeCall('save_custom_theme', readTheme())) editTheme(null); });
+      $('ruleAdd').addEventListener('click', async () => {
+        if (await themeCall('set_artist_rule', $('ruleArtist').value, $('ruleStyle').value)) $('ruleArtist').value = '';
+      });
+      $$('[data-mini-size]').forEach(b => b.addEventListener('click', () => themeCall('set_miniplayer_size', b.dataset.miniSize)));
+      $('openInstagram').addEventListener('click', () => api().open_instagram());
+      previewTheme();
+
       const MOOD_HINT = {
         NEON: 'Fast, dense or electronic: rap, drill, EDM', BRIGHT: 'Upbeat pop and dance',
         HEAVY: 'Loud and harsh: rock, metal', SMOOTH: 'Mid-tempo R&B, soul, jazz', SOFT: 'Slow and quiet: ballads, acoustic'
