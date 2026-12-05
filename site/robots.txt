@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://lyrify.app/sitemap.xml
+Sitemap: https://lyrify.vercel.app/sitemap.xml
