@@ -68,7 +68,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development details.
 The static website is in `site/` and is configured for Vercel in `vercel.json`.
 Import this repository into Vercel with the repository root as the project root;
 no build command is needed. Vercel uses `site/` as the output directory. Add
-`lyrify.vercel.app` as the project's domain in Vercel.
+`lyrify-nine.vercel.app` as the project's domain in Vercel.
 
 ## Release signing setup
 
