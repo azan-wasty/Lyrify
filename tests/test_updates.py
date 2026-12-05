@@ -35,11 +35,6 @@ RELEASE = {
             "browser_download_url": "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/SHA256SUMS.txt",
             "size": 80,
         },
-        {
-            "name": "Lyrify-1.2.0-macOS.dmg",
-            "browser_download_url": "https://github.com/azan-wasty/Lyrify/releases/download/v1.2.0/Lyrify-1.2.0-macOS.dmg",
-            "size": 5000,
-        },
     ],
 }
 
@@ -103,8 +98,7 @@ def test_pick_asset_prefers_windows_portable_update():
     asset = updates.pick_asset(RELEASE["assets"], "win32")
     assert asset["name"] == "Lyrify.exe"
     assert updates._asset_kind(asset["name"], "win32") == "replace"
-    mac = updates.pick_asset(RELEASE["assets"], "darwin")
-    assert mac["name"].endswith(".dmg")
+    assert updates.pick_asset(RELEASE["assets"], "darwin") is None
 
 
 def test_parse_checksums_and_digest():
@@ -192,10 +186,9 @@ def test_install_command_and_helper(tmp_path):
     text = helper.read_text(encoding="utf-8")
     assert "/VERYSILENT" in text
     assert "Wait-Process" in text
-    sh = updates.write_helper(tmp_path, windows=False)
-    cmd = updates.install_command(tmp_path / "a.dmg", tmp_path / "Lyrify.app", "dmg", 9, sh, err)
-    assert cmd[0] == "bash"
-    assert "open" in sh.read_text(encoding="utf-8")
+    cmd = updates.install_command(tmp_path / "setup.exe", tmp_path / "Lyrify.exe", "installer", 9,
+                                  updates.write_helper(tmp_path, flavor="cmd"), err)
+    assert cmd[:3] == ["cmd.exe", "/d", "/c"]
 
 
 def test_read_last_error_clears_file(tmp_path):

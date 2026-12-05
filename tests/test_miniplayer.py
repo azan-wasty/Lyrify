@@ -148,3 +148,37 @@ def test_raise_on_top_is_a_no_op_off_windows(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     c._raise_on_top(_fake_window())      # must not touch ctypes / user32
     c._raise_on_top(None)
+
+
+def test_first_miniplayer_is_small_and_bottom_right(monkeypatch):
+    c = _app()
+    monkeypatch.setattr(c, "_monitor_rect_dip", lambda: (0, 0, 1920, 1080))
+    x, y, w, h = c._mini_rect()
+    assert (w, h) == AppCoordinator.MINI_SIZE
+    assert x + w <= 1920 and y + h <= 1080 and x > 1920 // 2 and y > 1080 // 2
+
+
+def test_a_screen_sized_saved_miniplayer_is_replaced_by_the_default(monkeypatch):
+    c = _app(mini_x=0, mini_y=0, mini_w=1920, mini_h=1080)
+    monkeypatch.setattr(c, "_monitor_rect_dip", lambda: (0, 0, 1920, 1080))
+    _, _, w, h = c._mini_rect()
+    assert (w, h) == AppCoordinator.MINI_SIZE
+    assert (c.settings.mini_x, c.settings.mini_y) == (-1, -1)
+
+
+def test_resize_echoes_while_switching_modes_are_not_remembered(monkeypatch):
+    c = _app()
+    monkeypatch.setattr(c, "_monitor_rect_dip", lambda: (0, 0, 1920, 1080))
+    c._quiet_geometry()
+    c._remember_geometry("mini", w=1920, h=1080, x=0, y=0)
+    assert (c.settings.mini_w, c.settings.mini_h) == AppCoordinator.MINI_SIZE
+    assert (c.settings.mini_x, c.settings.mini_y) == (-1, -1)
+
+
+def test_a_real_miniplayer_resize_is_remembered_and_a_screen_sized_one_is_not(monkeypatch):
+    c = _app()
+    monkeypatch.setattr(c, "_monitor_rect_dip", lambda: (0, 0, 1920, 1080))
+    c._remember_geometry("mini", w=600, h=240)
+    assert (c.settings.mini_w, c.settings.mini_h) == (600, 240)
+    c._remember_geometry("mini", w=1920, h=1080)
+    assert (c.settings.mini_w, c.settings.mini_h) == (600, 240)

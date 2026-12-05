@@ -104,8 +104,6 @@ def pick_asset(assets: list, platform: Optional[str] = None) -> Optional[dict]:
         if setup:
             return setup
         return None
-    if platform == "darwin":
-        return _find(lambda n: n.endswith(".dmg"))
     return None
 
 
@@ -199,8 +197,6 @@ def _asset_kind(name: str, platform: Optional[str] = None) -> str:
     platform = (platform or sys.platform).lower()
     if "setup" in lower and lower.endswith(".exe"):
         return "installer"
-    if lower.endswith(".dmg"):
-        return "dmg"
     if platform.startswith("win") and lower.endswith(".exe"):
         return "replace"
     return "open"
@@ -437,31 +433,6 @@ try {
 }
 '''
 
-HELPER_SH = r'''#!/bin/bash
-set -euo pipefail
-PAYLOAD="$1"
-TARGET="$2"
-PID_TO_WAIT="$3"
-MODE="$4"
-ERROR_FILE="$5"
-STARTED_FILE="${6:-}"
-fail() {
-  printf '%s\n' "$1" > "$ERROR_FILE"
-  open -a "$TARGET" 2>/dev/null || true
-  exit 1
-}
-[ -n "$STARTED_FILE" ] && printf '%s\n' "$(date -u +%FT%TZ)" > "$STARTED_FILE" 2>/dev/null || true
-if kill -0 "$PID_TO_WAIT" 2>/dev/null; then
-  while kill -0 "$PID_TO_WAIT" 2>/dev/null; do sleep 1; done
-fi
-sleep 1
-if [ "$MODE" = "dmg" ]; then
-  open "$PAYLOAD" || fail "Could not open the downloaded disk image."
-else
-  fail "Unknown update mode $MODE"
-fi
-'''
-
 # Fallback for machines where PowerShell cannot be started hidden/detached (policy, antivirus,
 # or a console host that exits at once). Plain cmd.exe, no PowerShell involved.
 HELPER_CMD = r"""@echo off
@@ -529,25 +500,16 @@ exit /b 1
 
 
 def write_helper(directory: Path, windows: Optional[bool] = None, flavor: str = "ps1") -> Path:
+    """Writes the Windows update helper. macOS helpers are no longer supported."""
     directory.mkdir(parents=True, exist_ok=True)
-    if windows is None:
-        windows = sys.platform == "win32"
-    if windows and flavor == "cmd":
+    if flavor == "cmd":
         path = directory / "apply-update.cmd"
         path.write_text(HELPER_CMD, encoding="utf-8", newline="\r\n")
         return path
-    if windows:
-        path = directory / "apply-update.ps1"
-        # Windows PowerShell 5.1 reads a script without a BOM as ANSI; the BOM keeps any
-        # non-ASCII text in the script from being mangled on a non-English machine.
-        path.write_text(HELPER_PS1, encoding="utf-8-sig", newline="\r\n")
-        return path
-    path = directory / "apply-update.sh"
-    path.write_text(HELPER_SH, encoding="utf-8", newline="\n")
-    try:
-        path.chmod(path.stat().st_mode | 0o111)
-    except OSError:
-        pass
+    path = directory / "apply-update.ps1"
+    # Windows PowerShell 5.1 reads a script without a BOM as ANSI; the BOM keeps any
+    # non-ASCII text in the script from being mangled on a non-English machine.
+    path.write_text(HELPER_PS1, encoding="utf-8-sig", newline="\r\n")
     return path
 
 
@@ -573,10 +535,7 @@ def install_command(payload: Path, target: Path, mode: str, pid: int, helper: Pa
         if started_file is not None:
             cmd += ["-StartedFile", str(started_file)]
         return cmd
-    cmd = ["bash", str(helper), str(payload), str(target), str(pid), mode, str(error_file)]
-    if started_file is not None:
-        cmd.append(str(started_file))
-    return cmd
+    raise ValueError(f"Unsupported update helper: {helper.name}")
 
 
 def clean_child_env(env: Optional[dict] = None) -> dict:
@@ -625,7 +584,7 @@ def spawn_installer(payload: Path, target: Path, mode: str, directory: Path,
 
     flavor "ps1" uses PowerShell, "cmd" the plain batch fallback (Windows only).
     """
-    helper = write_helper(directory, windows=sys.platform == "win32", flavor=flavor)
+    helper = write_helper(directory, flavor=flavor)
     base = directory.parent if directory.name == "updates" else directory
     error_file = last_error_path(base)
     started_file = started_path(base)

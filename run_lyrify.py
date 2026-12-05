@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Lyrify: word-by-word synced lyrics for Windows and macOS.
+Lyrify: word-by-word synced lyrics for Windows.
 
 Settings are saved between runs; command-line options override them for one run.
 On Windows it also works as a screensaver when renamed to .scr (/s, /c, /p arguments).
@@ -28,7 +28,7 @@ MODES = {
 
 
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Lyrify: word-by-word synced lyrics for Windows and macOS")
+    parser = argparse.ArgumentParser(description="Lyrify: word-by-word synced lyrics for Windows")
     parser.add_argument("--demo", action="store_true", help="Offline demo mode with the built-in original songs")
     parser.add_argument("--style", choices=STYLES, help="Display style for this run")
     parser.add_argument("--desktop", action="store_true", help="Floating window mode for this run")

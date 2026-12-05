@@ -194,3 +194,10 @@ def test_old_spotify_green_default_moves_to_the_neutral_one_but_a_chosen_colour_
     assert ConfigStore(tmp_path).load().highlight_color == "#12abef"
     p.write_text(json.dumps({"highlight_color": "#1DB954", "settings_version": 3}))     # chosen after the change: kept
     assert ConfigStore(tmp_path).load().highlight_color.lower() == "#1db954"
+
+
+def test_update_checks_are_on_by_default(tmp_path):
+    from src.core.config import ConfigStore
+    from src.models.settings import AppSettings
+    assert AppSettings().check_updates is True
+    assert ConfigStore(tmp_path).load().check_updates is True

@@ -1,8 +1,0 @@
-pywebview==6.2.1
-pyobjc-framework-Cocoa>=10.0
-pyobjc-framework-WebKit>=10.0
-pyobjc-framework-Quartz>=10.0
-syncedlyrics==1.0.1
-pillow>=12.2.0
-pystray==0.19.5
-numpy>=2.4.6

@@ -376,13 +376,10 @@
 
       function fill(data) {
         info = data || {};
-        const mac = info.platform === 'macos';
         const tray = info.tray_name || 'tray';
         $('trayName').textContent = tray;
         document.querySelectorAll('.trayWord').forEach(el => { el.textContent = tray; });
-        $('lead0').textContent = mac
-          ? 'Word-by-word lyrics for whatever is playing in Spotify or Apple Music.'
-          : 'Word-by-word lyrics for whatever is playing in Spotify, Apple Music, YouTube Music, Tidal or a browser tab.';
+        $('lead0').textContent = 'Word-by-word lyrics for whatever is playing in Spotify, Apple Music, YouTube Music, Tidal or a browser tab.';
         $('sources').textContent = 'Play it in your usual app. There is nothing to connect and no account to make.';
         ['hk', 'hk2', 'hk3'].forEach(id => { const el = $(id); if (el) el.textContent = info.hotkey_mods || 'Ctrl+Alt'; });
         $('artistThemes').checked = info.artist_themes !== false;

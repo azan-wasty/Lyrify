@@ -118,7 +118,7 @@ class AppSettings:
     timing_offset_ms: int = 0          # global; per-song offsets are stored separately
     preferred_player: str = "auto"     # "auto" or part of an app id, e.g. "Spotify"
     ignore_browsers: bool = False
-    check_updates: bool = False
+    check_updates: bool = True         # on by default: one quiet GitHub check a day, nothing personal sent
     update_repo: str = "azan-wasty/Lyrify"   # GitHub repo whose releases are checked
     last_update_check: float = 0.0     # when we last looked (daily at most)
     welcomed: bool = False             # first-run welcome shown

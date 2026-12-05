@@ -106,6 +106,7 @@ class AppCoordinator:
         self._quick_window = None          # the quick menu the tray icon opens
         self._quick_closed_at = 0.0
         self._geom_saved_at = 0.0
+        self._geom_quiet_until = 0.0       # window events before this are our own moves/resizes, not the user's
         self.audio = AudioAnalyzer()
         self.genre = GenreTags(config.dir / "genre_tags.json" if config else None)
         self.artwork = ArtworkFinder(config.dir / "artwork.json" if config else None)
@@ -387,6 +388,9 @@ class AppCoordinator:
         """Where the miniplayer goes: its remembered spot, or (first run) bottom-right, clear of the taskbar."""
         s = self.settings
         x, y, w, h = self._monitor_rect_dip()
+        if self._is_screen_sized(s.mini_w, s.mini_h):
+            s.mini_x, s.mini_y = -1, -1
+            s.mini_w, s.mini_h = self.MINI_SIZE
         if s.mini_x >= 0 and s.mini_y >= 0:
             return self._fit_rect((s.mini_x, s.mini_y, s.mini_w, s.mini_h), (x, y, w, h), self.MINI_MIN)
         mw = max(self.MINI_MIN[0], min(int(s.mini_w), w))
@@ -495,9 +499,25 @@ class AppCoordinator:
             return False
         return self._resize_to(self._widget_window, width, height, anchor)
 
+    def _quiet_geometry(self, seconds: float = 1.5):
+        self._geom_quiet_until = max(self._geom_quiet_until, time.monotonic() + seconds)
+
+    def _is_screen_sized(self, w, h) -> bool:
+        if w is None or h is None:
+            return False
+        try:
+            _, _, mw, mh = self._monitor_rect_dip()
+            return int(w) >= mw * 0.9 and int(h) >= mh * 0.9
+        except Exception:
+            return False
+
     def _remember_geometry(self, kind: str, **values):
         """Stores a window rectangle the user just dragged/resized (debounced save)."""
         s = self.settings
+        if time.monotonic() < self._geom_quiet_until:
+            return
+        if kind == "mini" and self._is_screen_sized(values.get("w"), values.get("h")):
+            values = {k: v for k, v in values.items() if k not in ("w", "h")}
         fields = ("x", "y", "w", "h")
         changed = False
         for name in fields:
@@ -780,6 +800,7 @@ class AppCoordinator:
     def set_display_mode(self, mode: DisplayMode):
         if mode == DisplayMode.DESKTOP_WIDGET and self.settings.display_mode != DisplayMode.DESKTOP_WIDGET:
             self._mode_before_widget = self.settings.display_mode
+        self._quiet_geometry()
         self.settings.display_mode = mode
         self.push()
         self.save()
@@ -818,6 +839,7 @@ class AppCoordinator:
             else:
                 self._set_min_size(self.WINDOW_MIN)
             self._reposition()
+            self._quiet_geometry()
             # a miniplayer is only useful if it stays visible
             self._set_on_top(True if mini else self.settings.always_on_top)
             self._sync_miniplayer_window()
@@ -2070,6 +2092,7 @@ class AppCoordinator:
         )
 
         def _on_shown():
+            self._quiet_geometry(2.5)
             if self.settings.display_mode == DisplayMode.DESKTOP_WIDGET:
                 self._mode_before_widget = DisplayMode.FULLSCREEN_AMBIENT
                 self._sync_widget_window()

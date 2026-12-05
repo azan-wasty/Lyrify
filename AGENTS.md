@@ -4,7 +4,7 @@ Guidance for any AI agent (or human) working in this repo. Read fully before cha
 
 ## 1. What we're building
 
-A Windows desktop app like **lyrify** (github.com/BhavyaKarnawat/lyrify, MIT): live, **word-by-word synced lyrics** for whatever is playing in Spotify / Apple Music / YouTube Music / browser. Original code, not a fork. We borrow the *architecture and ideas*, not the source.
+A Windows desktop app: live, **word-by-word synced lyrics** for whatever is playing in Spotify / Apple Music / YouTube Music / browser. Original code, not a fork. We borrow the *architecture and ideas*, not the source.
 
 ## 2. Reference analysis (lyrify, ~8.2k LOC)
 
@@ -54,7 +54,7 @@ lyricflow/
 
 - **Original code only.** Do not copy lyrify source. Same ideas, our implementation.
 - **No copyrighted lyrics** in repo, tests, or demos. Demo songs must be original.
-- **Windows-only code stays isolated** (`gsmtc_provider.py`, tray, hotkeys, desktop pinning) behind try/except imports so everything else imports and tests on Linux/macOS.
+- **Windows-only code stays isolated** (`gsmtc_provider.py`, tray, hotkeys, desktop pinning) behind try/except imports so everything else imports and tests off Windows. macOS support is in development: don't build, test or ship it yet.
 - **No telemetry, no accounts.** Every network call is listed in README's Privacy section.
 - **Never block the UI thread.** Python pushes snapshots; JS pulls.
 - Keep it light: poll ≤ 4 Hz, animate with CSS transitions, no per-frame Python.
