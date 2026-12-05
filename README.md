@@ -63,6 +63,13 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development details.
 
+## Website deployment
+
+The static website is in `site/` and is configured for Vercel in `vercel.json`.
+Import this repository into Vercel with the repository root as the project root;
+no build command is needed. Vercel uses `site/` as the output directory. Add
+`lyrify.app` to the Vercel project if you own the domain.
+
 ## License
 
 [MIT](LICENSE). Free to use, share and build on.
