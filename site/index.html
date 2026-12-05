@@ -38,7 +38,7 @@
     </div>
     <section id="features"><h2>Made for music</h2><div class="grid"><div class="card"><b>17 styles</b><p>Animated lyric styles and artist-reactive themes.</p></div><div class="card"><b>5 displays</b><p>Wallpaper, fullscreen, overlay, miniplayer and widget.</p></div><div class="card"><b>Private</b><p>No accounts, ads or telemetry. Timing caches stay local.</p></div></div></section>
   </main>
-  <footer><div class="wrap">Lyrify - MIT licensed - <a href="https://github.com/azan-wasty/Lyrify">GitHub</a></div></footer>
+  <footer><div class="wrap">Lyrify - MIT licensed - <a href="https://github.com/azan-wasty/Lyrify">GitHub</a> - <a href="https://github.com/azan-wasty/Lyrify/blob/main/PRIVACY.md">Privacy</a></div></footer>
   <script>
     const words="Hold the chorus carry us home".split(" "), el=document.querySelector("#lyrics");el.innerHTML=words.map(w=>`<span>${w}</span>`).join(" ");let i=-1;
     setInterval(()=>{i=(i+1)%words.length;[...el.children].forEach((s,n)=>{s.className=n<i?"done":n===i?"active":""})},700);

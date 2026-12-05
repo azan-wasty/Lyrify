@@ -9,7 +9,7 @@ import io
 import pytest
 
 from src.media import macos_provider as mp
-from src.models.track import PlaybackStatus
+from src.models.track import PlaybackStatus, TrackInfo
 
 SEP = mp.SEP
 
@@ -57,6 +57,15 @@ def test_parse_probe_title_may_contain_punctuation():
     # the separator is ASCII 31, so commas, pipes and quotes in titles are safe
     info = mp.parse_probe(probe(title='Hello, "World" | Part 2'))
     assert info["title"] == 'Hello, "World" | Part 2'
+
+
+def test_spotify_artwork_fetch_respects_online_lookup_preference(monkeypatch):
+    provider = mp.MacOSMediaProvider()
+    provider.allow_remote_artwork = False
+    monkeypatch.setattr(provider, "_load_art", lambda *args: pytest.fail("remote artwork fetch was started"))
+
+    provider._fetch_art_async(TrackInfo("Title", "Artist", app_name="Spotify"), "https://example.test/cover.jpg")
+    assert not provider._art_pending
 
 
 # ---------------------------------------------------------------- scripts / order

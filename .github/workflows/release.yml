@@ -3,15 +3,16 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
-  build-windows:
+  build-and-sign:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
+    environment: signpath-release
     steps:
       - uses: actions/checkout@v5
 
@@ -38,9 +39,90 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
-      - name: Build Lyrify.exe, Lyrify.scr, and Installer
+      - name: Build unsigned application binaries
         shell: powershell
-        run: powershell -ExecutionPolicy Bypass -File build.ps1
+        run: "& .\\build.ps1 -Stage App"
+
+      - id: upload-unsigned-app
+        name: Upload unsigned application binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: lyrify-unsigned-app
+          path: |
+            dist/Lyrify.exe
+            dist/Lyrify.scr
+          if-no-files-found: error
+
+      - id: sign-app
+        name: Sign application binaries
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned-app.outputs.artifact-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-app
+
+      - name: Verify and stage signed application binaries
+        shell: powershell
+        run: |
+          $version = (python -c "from src.version import APP_VERSION; print(APP_VERSION)").Trim()
+          foreach ($name in @("Lyrify.exe", "Lyrify.scr")) {
+            $file = Get-ChildItem dist\signed-app -Recurse -File -Filter $name | Select-Object -First 1
+            if (-not $file) { throw "SignPath output is missing $name" }
+            $signature = Get-AuthenticodeSignature $file.FullName
+            if ($signature.Status -ne "Valid") { throw "$name signature status is $($signature.Status)" }
+            $info = (Get-Item $file.FullName).VersionInfo
+            if ($info.ProductName -ne "Lyrify" -or $info.ProductVersion -ne $version) {
+              throw "$name has unexpected product metadata: $($info.ProductName) $($info.ProductVersion)"
+            }
+            Copy-Item $file.FullName (Join-Path dist $name) -Force
+          }
+
+      - name: Build installer around signed binaries
+        shell: powershell
+        run: "& .\\build.ps1 -Stage Installer"
+
+      - id: upload-unsigned-installer
+        name: Upload unsigned installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: lyrify-unsigned-installer
+          path: dist/Lyrify-Setup-*.exe
+          if-no-files-found: error
+
+      - id: sign-installer
+        name: Sign installer
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-installer
+
+      - name: Verify signed installer and generate checksums
+        shell: powershell
+        run: |
+          $version = (python -c "from src.version import APP_VERSION; print(APP_VERSION)").Trim()
+          $file = Get-ChildItem dist\signed-installer -Recurse -File -Filter "Lyrify-Setup-$version.exe" | Select-Object -First 1
+          if (-not $file) { throw "SignPath output is missing Lyrify-Setup-$version.exe" }
+          $signature = Get-AuthenticodeSignature $file.FullName
+          if ($signature.Status -ne "Valid") { throw "Installer signature status is $($signature.Status)" }
+          $info = (Get-Item $file.FullName).VersionInfo
+          if ($info.ProductName -ne "Lyrify" -or $info.ProductVersion -ne $version) {
+            throw "Installer has unexpected product metadata: $($info.ProductName) $($info.ProductVersion)"
+          }
+          Copy-Item $file.FullName (Join-Path dist $file.Name) -Force
+          & .\build.ps1 -Stage Checksums
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

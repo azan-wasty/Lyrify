@@ -50,5 +50,5 @@ Build the exe and installer with `powershell -ExecutionPolicy Bypass -File build
 
 - **No copyrighted lyrics in the repo.** Tests, demos and screenshots use the original demo songs only.
 - **Keep it light.** lyrify runs all day; measure CPU before and after anything that animates.
-- **Privacy first.** No telemetry, no accounts. Anything that goes online must be listed in the README's privacy section.
+- **Privacy first.** No telemetry or accounts. Any new external request must be documented in `PRIVACY.md` and guarded by the online-lookups preference when it uses track data.
 - Run `python -m pytest -q` before opening a pull request.

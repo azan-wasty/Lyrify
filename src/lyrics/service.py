@@ -37,7 +37,9 @@ class LyricsService:
         cache_dir: Optional[str] = None,
         parser: Optional[LRCParser] = None,
         icon_mapper: Optional[LyricIconMapper] = None,
+        online_lookup_enabled: bool = True,
     ):
+        self.online_lookup_enabled = online_lookup_enabled
         if cache_dir:
             self.cache_dir = Path(cache_dir)
         else:
@@ -193,6 +195,8 @@ class LyricsService:
 
     def _fetch_lrclib(self, title: str, artist: str, duration: float = 0.0):
         """LRCLIB exact lookup, then a checked search. Returns (synced, plain, reachable)."""
+        if not self.online_lookup_enabled:
+            return None, None, False
         base, tag = self._parse_title(title)
         params = {"track_name": base, "artist_name": artist}
         if duration > 0:
@@ -257,6 +261,8 @@ class LyricsService:
         Returns (raw_lrc, source). Sets last_fetch_offline when no source could be reached,
         and last_fetch_partial when some failed (so "not found" isn't remembered).
         """
+        if not self.online_lookup_enabled:
+            return None, ""
         clean_title, tag = self._parse_title(title)
         self.last_fetch_offline = self.last_fetch_partial = self.last_fetch_instrumental = False
         plain = None
@@ -400,6 +406,8 @@ class LyricsService:
 
     def search_alternatives(self, title: str, artist: str, query: str = "") -> list:
         """Other lyric versions on LRCLIB for this song (or a custom search)."""
+        if not self.online_lookup_enabled:
+            return []
         clean_title, tag = self._parse_title(title)
         q = query.strip() or f"{clean_title} {tag.replace('+', ' ').replace('ver:', '')} {artist}".strip()
         q = " ".join(q.split())
@@ -433,6 +441,8 @@ class LyricsService:
         return self.icon_mapper.enrich_document(doc)
 
     def use_alternative(self, title: str, artist: str, lrclib_id: int) -> Optional[LyricsDocument]:
+        if not self.online_lookup_enabled:
+            return None
         try:
             data = self._http_json(f"https://lrclib.net/api/get/{int(lrclib_id)}")
         except Exception:
@@ -452,6 +462,9 @@ class LyricsService:
         cached = self.get_cached_lyrics(title, artist)
         if cached:
             return cached
+
+        if not self.online_lookup_enabled:
+            return self.create_empty_or_placeholder_doc(title, artist, "Online lookups disabled")
 
         norm_key = self._normalize_key(title, artist)
         cache_path = self._get_cache_path(norm_key)

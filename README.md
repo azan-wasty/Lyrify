@@ -45,9 +45,9 @@ In fullscreen or floating modes, use `Space` for play/pause, arrow keys for prev
 
 ## Privacy
 
-No accounts, no ads, no telemetry. The app reads the Windows media session and analyses playing audio locally. It contacts LRCLIB for lyrics, MusicBrainz for genres, iTunes for cover art, and GitHub for update checks.
+No accounts, ads or telemetry. Track-title and artist lookups are off by default. Turn on **Online lyrics and artist lookups** in Settings to send song information to external providers; update checks are a separate setting. Audio analysis and media-session reading stay on your device.
 
-Settings and caches stay in `%APPDATA%\Lyrify` and `%USERPROFILE%\.lyrify`.
+See the [privacy policy](PRIVACY.md) for providers, data sent and local storage details. Settings and caches stay on your device.
 
 ## Run or build from source
 
@@ -69,6 +69,12 @@ The static website is in `site/` and is configured for Vercel in `vercel.json`.
 Import this repository into Vercel with the repository root as the project root;
 no build command is needed. Vercel uses `site/` as the output directory. Add
 `lyrify.vercel.app` as the project's domain in Vercel.
+
+## Release signing setup
+
+The release workflow is prepared for SignPath but does not publish a code-signing
+claim. Follow [the SignPath setup guide](docs/SIGNPATH_SETUP.md) before creating
+signed releases. Add the Code signing policy text only after SignPath approval.
 
 ## License
 

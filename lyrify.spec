@@ -43,6 +43,7 @@ exe = EXE(
     [],
     name="Lyrify",
     icon="assets/Lyrify.ico",
+    version="assets/version_info.generated.txt",
     console=False,
     upx=False,
     runtime_tmpdir=None,

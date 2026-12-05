@@ -101,7 +101,7 @@ def test_existing_installs_get_the_new_pause_default(tmp_path):
     from src.core.config import ConfigStore
     (tmp_path / "settings.json").write_text(json.dumps({"hide_when_paused_s": 0, "welcomed": True}))
     s = ConfigStore(tmp_path).load()
-    assert s.hide_when_paused_s == 10 and s.settings_version == 3
+    assert s.hide_when_paused_s == 10 and s.settings_version == 4
     # someone who picks "never" after the update keeps it
     (tmp_path / "settings.json").write_text(json.dumps({"hide_when_paused_s": 0, "settings_version": 2}))
     assert ConfigStore(tmp_path).load().hide_when_paused_s == 0

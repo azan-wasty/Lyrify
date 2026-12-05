@@ -129,6 +129,7 @@ class MacOSMediaProvider(BaseMediaProvider):
     ignore_browsers: bool = False      # no browser capture on macOS; kept for the shared interface
 
     def __init__(self):
+        self.allow_remote_artwork = True
         self._on_track_change: Optional[Callable[[TrackInfo], None]] = None
         self._lock = threading.Lock()
         self._last: Optional[TrackInfo] = None       # as reported by the last probe
@@ -249,6 +250,8 @@ class MacOSMediaProvider(BaseMediaProvider):
 
     # ------------------------------------------------------------------ artwork
     def _fetch_art_async(self, track: TrackInfo, art_url: str) -> None:
+        if track.app_name == "Spotify" and not getattr(self, "allow_remote_artwork", True):
+            return
         with self._lock:
             if track.track_id in self._art or track.track_id in self._art_pending:
                 return
@@ -259,7 +262,7 @@ class MacOSMediaProvider(BaseMediaProvider):
     def _load_art(self, track_id: str, app: str, art_url: str) -> None:
         data = ""
         try:
-            if app == "Spotify" and art_url:
+            if app == "Spotify" and art_url and self.allow_remote_artwork:
                 data = self._download(art_url)
             elif app == "Music":
                 data = self._music_art()

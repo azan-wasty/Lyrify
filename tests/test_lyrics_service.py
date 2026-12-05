@@ -58,6 +58,19 @@ def test_lyrics_service_fallback_document():
     assert "No lyrics found" in doc.lines[0].text
 
 
+def test_disabled_online_lookups_keep_local_data_and_block_network(tmp_path, monkeypatch):
+    service = LyricsService(cache_dir=str(tmp_path), online_lookup_enabled=False)
+    monkeypatch.setattr(service, "_fetch_online", lambda *args: pytest.fail("online lyric fetch was attempted"))
+
+    unavailable = service.get_lyrics("Unlisted Song", "Nobody")
+    assert unavailable.source == "Online lookups disabled"
+    assert service.search_alternatives("Unlisted Song", "Nobody") == []
+    assert service.use_alternative("Unlisted Song", "Nobody", 1) is None
+
+    service._store_override("Unlisted Song", "Nobody", SYNCED, "Imported")
+    cached = service.get_lyrics("Unlisted Song", "Nobody")
+    assert cached.source == "Imported"
+
 
 def test_offline_is_not_mistaken_for_not_found(monkeypatch):
     import urllib.error, urllib.request

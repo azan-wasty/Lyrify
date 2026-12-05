@@ -41,6 +41,20 @@ def settings_to_dict(s: AppSettings, include_runtime: bool = True) -> Dict[str, 
     return out
 
 
+def _installed_online_lookup_choice() -> Optional[bool]:
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Lyrify\Privacy") as key:
+            value, value_type = winreg.QueryValueEx(key, "OnlineLookups")
+        if value_type == winreg.REG_DWORD:
+            return bool(value)
+    except (ImportError, OSError):
+        pass
+    return None
+
+
 def coerce(name: str, value: Any, current: Any) -> Any:
     """Validates one setting value; raises ValueError when it doesn't fit."""
     if name == "display_style":
@@ -170,6 +184,13 @@ class ConfigStore:
             if str(saved.get("highlight_color", "")).strip().lower() == "#1db954":
                 s.highlight_color = AppSettings().highlight_color
             s.settings_version = 3
+        if saved and int(saved.get("settings_version", 1) or 1) < 4:
+            s.settings_version = 4
+        if "online_lookups" not in saved:
+            installed_choice = _installed_online_lookup_choice()
+            if installed_choice is not None:
+                s.online_lookups = installed_choice
+                self.save(s)
         return s
 
     def save(self, s: AppSettings) -> bool:

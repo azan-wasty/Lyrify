@@ -66,7 +66,7 @@ class AppCoordinator:
         self.bridge = UIBridge()
         self.palette_extractor = PaletteExtractor()
         self.power_manager = PowerManager()
-        self.lyrics_service = LyricsService()
+        self.lyrics_service = LyricsService(online_lookup_enabled=self.settings.online_lookups)
 
         self.mock_provider = MockMediaProvider()
         self.gsmtc_provider = MacOSMediaProvider() if sys.platform == "darwin" else GSMTCMediaProvider()
@@ -184,6 +184,8 @@ class AppCoordinator:
     def _apply_player_prefs(self):
         self.gsmtc_provider.preferred_player = self.settings.preferred_player
         self.gsmtc_provider.ignore_browsers = self.settings.ignore_browsers
+        if hasattr(self.gsmtc_provider, "allow_remote_artwork"):
+            self.gsmtc_provider.allow_remote_artwork = self.settings.online_lookups
 
     # ------------------------------------------------------------------ settings
     def set_setting(self, name: str, value):
@@ -216,6 +218,11 @@ class AppCoordinator:
                 self.current_track = None          # re-pick the session on the next poll
             elif name == "hotkeys_enabled":
                 self._start_hotkeys() if value else self._stop_hotkeys()
+            elif name == "online_lookups":
+                self.lyrics_service.online_lookup_enabled = value
+                self._apply_player_prefs()
+                if value:
+                    self.current_track = None
             elif name == "auto_theme" and self.current_track:
                 self._refresh_palette()
             elif name == "artist_themes" and self.current_track:
@@ -1612,7 +1619,7 @@ class AppCoordinator:
 
     def _fetch_artwork(self, track: TrackInfo):
         self.runtime["art_hd"] = ""
-        if not self.settings.hd_artwork or self.settings.mock_mode:
+        if not self.settings.online_lookups or not self.settings.hd_artwork or self.settings.mock_mode:
             return
         tid = track.track_id
 
@@ -1671,7 +1678,7 @@ class AppCoordinator:
                             mood_bpm=0)
         self._apply_artist_theme(track, override)
         self.push()
-        if not self._tags and not self.settings.mock_mode:
+        if self.settings.online_lookups and not self._tags and not self.settings.mock_mode:
             artist = track.artist
 
             def _fetch():
