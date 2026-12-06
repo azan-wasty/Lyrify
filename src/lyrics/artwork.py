@@ -18,12 +18,20 @@ from pathlib import Path
 from typing import Dict, Optional
 
 log = logging.getLogger("Lyrify")
-SEARCH = "https://itunes.apple.com/search?term={q}&entity=song&limit=8"
+SEARCH = "https://itunes.apple.com/search?term={q}&entity=song&limit=25"
 
 
 def _norm(s: str) -> str:
-    s = re.sub(r"[\(\[].*?[\)\]]", "", s or "").lower()
-    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+    s = re.sub(r"[\(\[].*?[\)\]]", "", s or "").casefold()
+    return re.sub(r"[\W_]+", " ", s).strip()      # keeps non-Latin letters (Urdu, Japanese, ...)
+
+
+def _clean_artist(s: str) -> str:
+    return re.sub(r"\s*-\s*topic$", "", s or "", flags=re.I)      # YouTube's "Artist - Topic"
+
+
+def _primary(artist: str) -> str:
+    return _norm(re.split(r",|&|;|\bfeat\b|\bft\b", artist, flags=re.I)[0])
 
 
 class ArtworkFinder:
@@ -37,24 +45,33 @@ class ArtworkFinder:
                 self.cache = {}
         self._lock = threading.Lock()
 
-    def lookup(self, title: str, artist: str) -> str:
+    def lookup(self, title: str, artist: str, album: str = "") -> str:
         """URL of a large cover, or "" if none was found (also cached, so we don't keep asking)."""
-        key = f"{_norm(artist)} - {_norm(title)}"
+        artist = _clean_artist(artist)
+        # "v2" so that misses cached by the older, stricter matching are looked up again
+        key = f"v2:{_norm(artist)} - {_norm(title)} - {_norm(album)}"
         if key in self.cache:
             return self.cache[key]
         url = ""
         try:
-            q = urllib.parse.quote(f"{title} {artist}")
+            q = urllib.parse.quote(f"{title} {_primary(artist)}")
             req = urllib.request.Request(SEARCH.format(q=q), headers={"User-Agent": "Lyrify/1.0"})
             with urllib.request.urlopen(req, timeout=6) as resp:
                 results = json.loads(resp.read().decode("utf-8")).get("results", [])
-            want_t, want_a = _norm(title), _norm(artist)
+            want_t, want_a, want_al = _norm(title), _primary(artist), _norm(album)
+            best = 0
             for r in results:
                 a, t = _norm(r.get("artistName", "")), _norm(r.get("trackName", ""))
-                if (want_a and (want_a in a or a in want_a)) and (want_t and (want_t in t or t in want_t)):
-                    small = r.get("artworkUrl100", "")
-                    url = re.sub(r"/\d+x\d+bb\.", "/1200x1200bb.", small) if small else ""
-                    break
+                small = r.get("artworkUrl100", "")
+                if not (small and a and t and want_a and want_t):
+                    continue
+                if not ((want_a in a or a in want_a) and (want_t in t or t in want_t)):
+                    continue
+                # prefer the album being played, then the exact title (not a remix or live take)
+                score = 1 + 4 * (bool(want_al) and _norm(r.get("collectionName", "")) == want_al) + 2 * (t == want_t)
+                if score > best:
+                    best = score
+                    url = re.sub(r"/\d+x\d+bb\.", "/1200x1200bb.", small)
         except Exception as e:
             log.info("Artwork lookup failed for %s: %s", title, e.__class__.__name__)
             return ""            # not cached: try again next time (e.g. we were offline)

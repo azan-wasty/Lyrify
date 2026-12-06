@@ -1670,7 +1670,7 @@ class AppCoordinator:
         tid = track.track_id
 
         def _get():
-            url = self.artwork.lookup(track.title, track.artist)
+            url = self.artwork.lookup(track.title, track.artist, track.album)
             if not (url and self.current_track and self.current_track.track_id == tid):
                 return
             self.runtime["art_hd"] = url

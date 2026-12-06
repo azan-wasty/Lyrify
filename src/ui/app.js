@@ -521,7 +521,8 @@
   }
   function applyArt() {
     const sharp = cfg.art_hd || '';
-    const thumb = track && track.thumbnail_base64 && track.thumbnail_base64.length > 20 ? track.thumbnail_base64 : '';
+    let thumb = track && track.thumbnail_base64 && track.thumbnail_base64.length > 20 ? track.thumbnail_base64 : '';
+    if (thumb && !/^(data:|https?:)/.test(thumb)) thumb = 'data:image/jpeg;base64,' + thumb;   // macOS sends bare base64
     const src = sharp || thumb;
     if (src) document.documentElement.style.setProperty('--art', `url("${src}")`);
     else document.documentElement.style.removeProperty('--art');

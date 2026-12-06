@@ -138,10 +138,12 @@ body.mode-fullscreen[data-fsbg="wallpaper"] .bg-wall {
 /* the album art, blurred */
 .bg-blur {
   position: fixed;
-  inset: 0;
+  /* bleed past the window by twice the blur, so its soft edge never shows in the corners */
+  top: calc(var(--album-blur) * -2);
+  left: calc(var(--album-blur) * -2);
   z-index: 0;
-  width: 100%;
-  height: 100%;
+  width: calc(100% + var(--album-blur) * 4);
+  height: calc(100% + var(--album-blur) * 4);
   object-fit: cover;
   filter: blur(var(--album-blur)) saturate(1.5) brightness(calc(1 - var(--wall-dim)));
   transform: scale(1.26);
@@ -162,20 +164,13 @@ body.mode-fullscreen[data-fsbg="wallpaper"] .bg-wall {
   transition: none;
 }
 
-/* fullscreen: album art by default; hidden for the black and wallpaper backgrounds */
-body.mode-fullscreen .bg-blur {
-  opacity: 1;
-}
+/* Only .show makes a layer visible (a mode rule forcing opacity: 1 would leave the old cover
+   showing too). Hidden for the black and wallpaper backgrounds. */
 
 body.mode-fullscreen[data-fsbg="black"] .bg-blur,
 body.mode-fullscreen[data-fsbg="wallpaper"] .bg-blur,
 body.mode-wallpaper:not(.album-bg) .bg-blur {
   opacity: 0;
-}
-
-/* desktop view: the art sits over the wallpaper when "Album art background" is on */
-body.mode-wallpaper .bg-blur {
-  opacity: 1;
 }
 
 .bg-overlay {
