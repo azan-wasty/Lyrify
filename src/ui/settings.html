@@ -1142,6 +1142,24 @@
             data-setting="secondary_color" aria-label="Secondary text colour">
         </div>
       </div>
+      <h2>Emojis</h2>
+      <div class="card">
+        <div class="row">
+          <div class="lbl"><b>Emojis in lyrics</b><span>Picked from the meaning of the line. The Base and Code styles
+              never show them</span></div>
+          <label class="sw"><input type="checkbox" data-setting="emojis_enabled" aria-label="Emojis in lyrics"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Your own emoji for a word</b><span>Leave the emoji empty to never show one for that
+              word</span></div>
+          <div class="inline">
+            <input type="text" id="emojiWord" placeholder="Word" aria-label="Word" maxlength="40" style="width:120px">
+            <input type="text" id="emojiChar" placeholder="Emoji" aria-label="Emoji" maxlength="16" style="width:80px">
+            <button class="btn primary" id="emojiAdd">Save</button>
+          </div>
+        </div>
+        <div id="emojiList"></div>
+      </div>
       <h2>Type</h2>
       <div class="card">
         <div class="row">
@@ -1699,6 +1717,7 @@
           $$('[data-theme]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.theme)));
         }
         paintThemes(themeOpts);
+        paintEmojis();
 
         // mood
         const moods = M.moods || [];
@@ -1736,6 +1755,30 @@
         beatPeriod = (M.beat && M.beat.period) ? M.beat.period * 1000 : 0;
         if (M.beat && M.beat.beat_age != null) beatLast = performance.now() - M.beat.beat_age * 1000;
       }
+      function paintEmojis() {
+        const entries = Object.entries(S.emoji_custom || {}).sort((a, b) => a[0].localeCompare(b[0]));
+        const sig = JSON.stringify(entries);
+        if ($('emojiList').dataset.sig === sig) return;
+        $('emojiList').dataset.sig = sig;
+        $('emojiList').innerHTML = entries.map(([word, emoji]) => `
+        <div class="row"><div class="lbl"><b>${esc(word)}</b><span>${emoji ? esc(emoji) : 'No emoji'}</span></div>
+          <button class="btn" data-unemoji="${esc(word)}" aria-label="Remove ${esc(word)}">Remove</button></div>`).join('');
+        $$('[data-unemoji]').forEach(b => b.addEventListener('click', () => {
+          const next = Object.assign({}, S.emoji_custom);
+          delete next[b.dataset.unemoji];
+          set('emoji_custom', next);
+        }));
+      }
+      async function addEmoji() {
+        // the same trimming Python does, so the list shows the word that will be matched
+        const word = $('emojiWord').value.replace(/\u2019/g, "'").toLowerCase()
+          .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, '');
+        if (!word || /\s/.test(word)) { showError('Type one word, without spaces.'); return; }
+        await set('emoji_custom', Object.assign({}, S.emoji_custom, { [word]: $('emojiChar').value.trim() }));
+        if (word in (S.emoji_custom || {})) { $('emojiWord').value = ''; $('emojiChar').value = ''; }
+      }
+      $('emojiAdd').addEventListener('click', addEmoji);
+      ['emojiWord', 'emojiChar'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') addEmoji(); }));
       let editing = '';
       function paintThemes(themeOpts) {
         fill($('ruleStyle'), [['none', 'Theme off'], ['', 'Automatic']].concat(themeOpts.map(o => [o.id, o.label])));

@@ -14,6 +14,7 @@ from dataclasses import fields
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from src.core.icon_mapper import clean_custom_emojis
 from src.models.settings import (AUTO_MOOD, DEFAULT_MOOD_STYLES, FRAME_RATES, FULLSCREEN_BG, FULLSCREEN_LAYOUTS, VARIETY, AppSettings, DisplayMode, DisplayStyle,
                                  POSITIONS, REDUCE_MOTION, SHUFFLE_MODES, SLAB_SHAPES)
 
@@ -65,6 +66,8 @@ def coerce(name: str, value: Any, current: Any) -> Any:
         raise ValueError(name)
     if name == "fullscreen_layout" and value not in FULLSCREEN_LAYOUTS:
         raise ValueError(name)
+    if name == "emoji_custom":
+        return clean_custom_emojis(value)
     if name == "mood_styles":
         # {mood: style or [styles]} -> {mood: [styles]}; an empty pool falls back to the default one
         if not isinstance(value, dict):

@@ -3,6 +3,7 @@ import logging
 import time
 from typing import Any, Callable, Dict, Optional
 from src.core.config import settings_to_dict
+from src.core.icon_mapper import LyricIconMapper
 from src.models.settings import DisplayMode, DisplayStyle
 
 
@@ -11,6 +12,8 @@ class UIBridge:
 
     def __init__(self):
         self._window = None
+        self._icon_mapper = LyricIconMapper()
+        self._lyrics_doc = None
         self._on_style_change: Optional[Callable[[DisplayStyle], None]] = None
         self._on_mode_change: Optional[Callable[[DisplayMode], None]] = None
         self._on_always_on_top: Optional[Callable[[bool], None]] = None
@@ -137,18 +140,8 @@ class UIBridge:
         self._current_status = track_info.status.value
         self._current_track_id = track_info.track_id
 
-        lines_data = []
-        for line in lyrics_doc.lines:
-            words_data = [
-                {"text": w.text, "start_time": w.start_time, "end_time": w.end_time}
-                for w in line.words
-            ]
-            lines_data.append({
-                "text": line.text,
-                "start_time": line.start_time,
-                "end_time": line.end_time,
-                "words": words_data,
-            })
+        self._lyrics_doc = lyrics_doc
+        lines_data = self._lines_data(lyrics_doc, settings)
 
         self._cached_lyrics = {
             "track_title": lyrics_doc.track_title,
@@ -167,6 +160,24 @@ class UIBridge:
         }
 
         self._cached_settings = dict(settings_to_dict(settings), **self._runtime)
+
+    def _lines_data(self, doc, settings) -> list:
+        if settings.emojis_enabled:
+            icons = self._icon_mapper.annotate(doc, settings.emoji_custom)
+        else:
+            icons = [[None] * len(line.words) for line in doc.lines]
+        return [{
+            "text": line.text,
+            "start_time": line.start_time,
+            "end_time": line.end_time,
+            "words": [{"text": w.text, "start_time": w.start_time, "end_time": w.end_time, "icon": icon or ""}
+                      for w, icon in zip(line.words, line_icons)],
+        } for line, line_icons in zip(doc.lines, icons)]
+
+    def refresh_emojis(self, settings) -> None:
+        """Re-picks emojis for the song on screen, leaving the playback position alone."""
+        if self._lyrics_doc is not None and self._cached_lyrics:
+            self._cached_lyrics = dict(self._cached_lyrics, lines=self._lines_data(self._lyrics_doc, settings))
 
     def push_settings(self, settings, runtime: Optional[Dict[str, Any]] = None) -> None:
         """Publishes changed settings and live state (hidden, battery, per-song offset) so the page re-syncs."""

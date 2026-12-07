@@ -1,7 +1,18 @@
-"""Maps lyric words to semantic icons and emojis for Visual and Fisheye Visual styles."""
-import re
-from typing import Dict, Optional
+"""Puts emojis on lyric words.
+
+Order of precedence for each word: the user's own word -> emoji list, then the
+context rules in emoji_context (for words with more than one meaning), then the
+plain dictionary below.
+"""
+import unicodedata
+from typing import Dict, List, Optional
+from src.core import emoji_context
 from src.models.lyrics import LyricsDocument
+
+MAX_PER_LINE = 3          # automatic emojis; the user's own are always shown
+MAX_CUSTOM = 500
+MAX_WORD_LEN = 40
+MAX_EMOJI_LEN = 16
 
 
 class LyricIconMapper:
@@ -14,7 +25,7 @@ class LyricIconMapper:
         "heart": "🫀", "hearts": "❤️", "heartbreak": "💔", "heartbroken": "💔",
         "kiss": "💋", "kisses": "💋", "kissing": "💋", "kissed": "💋",
         "hug": "🫂", "hugs": "🫂", "embrace": "🫂",
-        "sweet": "🍯", "honey": "🍯", "darling": "🧸", "baby": "👶", "babe": "👶",
+        "sweet": "🍯", "honey": "🍯", "darling": "🧸", "baby": "🥰", "babe": "🥰",
         "romance": "🌹", "romantic": "🌹", "crush": "💌", "passion": "🔥",
         "marry": "💍", "married": "💍", "wedding": "💒", "ring": "💍",
 
@@ -85,7 +96,7 @@ class LyricIconMapper:
         "hand": "🖐️", "hands": "🤲", "hold": "🤝", "touch": "👉",
         "lips": "👄", "mouth": "👄", "face": "👤", "head": "🧠", "hair": "💇",
         "breath": "🫁", "breathe": "😮‍💨", "alive": "💓", "life": "🌱",
-        "die": "💀", "death": "☠️", "dead": "🪦", "grave": "🪦", "kill": "🗡️",
+        "die": "🥀", "death": "🥀", "dead": "🥀", "grave": "🪦", "kill": "🗡️",
 
         # Travel & Motion
         "run": "🏃", "running": "🏃", "walk": "🚶", "walking": "🚶",
@@ -132,15 +143,12 @@ class LyricIconMapper:
         "heart": "🫀", "soul": "✨", "mind": "🧠", "head": "🧠",
     }
 
-    CLEAN_PUNCT_REGEX = re.compile(r"^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$")
-
     def normalize_word(self, word: str) -> str:
-        """Strips leading/trailing punctuation and lowers case."""
-        clean = self.CLEAN_PUNCT_REGEX.sub("", word).lower()
-        return clean
+        """Strips surrounding punctuation and lowers case, in any script."""
+        return normalize_word(word)
 
     def get_icon(self, word: str) -> Optional[str]:
-        """Finds matched emoji/icon for word, checking direct match, plurals, and stems."""
+        """The dictionary emoji for a word on its own (no context): direct match, plurals, stems."""
         norm = self.normalize_word(word)
         if not norm:
             return None
@@ -173,12 +181,89 @@ class LyricIconMapper:
 
         return None
 
+    def annotate(self, doc: LyricsDocument, custom: Optional[Dict[str, str]] = None) -> List[List[Optional[str]]]:
+        """One emoji (or None) per word, per line, chosen in context. Doesn't change `doc`.
+
+        `custom` is the user's {word: emoji}; an empty emoji means "never put one on this word".
+        """
+        custom = custom or {}
+        lines = [[_context_token(w.text) for w in line.words] for line in doc.lines]
+        result = []
+        for li, tokens in enumerate(lines):
+            nearby = (lines[li - 1] if li else []) + (lines[li + 1] if li + 1 < len(lines) else [])
+            icons: List[Optional[str]] = [None] * len(tokens)
+            found = []                                   # (priority, position, emoji)
+            used = set()
+            for i, token in enumerate(tokens):
+                own = custom.get(normalize_word(doc.lines[li].words[i].text))
+                if own is None:
+                    own = custom.get(token)
+                if own is not None:
+                    icons[i] = own or None
+                    used.add(own)
+                    continue
+                if not token or (token in emoji_context.NEGATABLE and emoji_context.is_negated(tokens, i)):
+                    continue
+                if token in emoji_context.SENSES:
+                    emoji, priority = emoji_context.resolve(tokens, i, nearby), 0
+                elif token in emoji_context.FILLER:
+                    continue
+                else:
+                    emoji, priority = self.get_icon(token), 1
+                if emoji:
+                    found.append((priority, i, emoji))
+            room = MAX_PER_LINE - sum(1 for icon in icons if icon)
+            for _, i, emoji in sorted(found):            # words read in context win the limited room
+                if room <= 0:
+                    break
+                if emoji not in used:
+                    icons[i] = emoji
+                    used.add(emoji)
+                    room -= 1
+            result.append(icons)
+        return result
+
     def enrich_document(self, doc: LyricsDocument) -> LyricsDocument:
-        """Injects matched icons into each LyricWord of a LyricsDocument."""
-        for line in doc.lines:
-            for word in line.words:
-                icon = self.get_icon(word.text)
+        """Sets each LyricWord's icon using the automatic (context aware) choice."""
+        for line, icons in zip(doc.lines, self.annotate(doc)):
+            for word, icon in zip(line.words, icons):
                 if icon:
                     word.icon = icon
         return doc
 
+
+def normalize_word(word: str) -> str:
+    text = unicodedata.normalize("NFC", str(word)).replace("\u2019", "'").lower()
+    start, end = 0, len(text)
+    while start < end and unicodedata.category(text[start])[0] in "PSZC":
+        start += 1
+    while end > start and unicodedata.category(text[end - 1])[0] in "PSZC":
+        end -= 1
+    return text[start:end]
+
+
+def _context_token(word: str) -> str:
+    """normalize_word, plus dropped g's: "dyin'" reads as "dying"."""
+    token = normalize_word(word)
+    raw = str(word).replace("\u2019", "'").lower().rstrip(" ,.!?;:\"")
+    if token.endswith("in") and raw.endswith(token + "'"):
+        token += "g"
+    return token
+
+
+def clean_custom_emojis(value) -> Dict[str, str]:
+    """Validates the user's {word: emoji} list; entries that can't work are dropped."""
+    if not isinstance(value, dict):
+        raise ValueError("emoji_custom")
+    out: Dict[str, str] = {}
+    for word, emoji in value.items():
+        key = normalize_word(word)
+        if not key or len(key) > MAX_WORD_LEN or any(c.isspace() for c in key) or not isinstance(emoji, str):
+            continue
+        emoji = emoji.strip()
+        if len(emoji) > MAX_EMOJI_LEN:
+            continue
+        out[key] = emoji
+        if len(out) >= MAX_CUSTOM:
+            break
+    return out

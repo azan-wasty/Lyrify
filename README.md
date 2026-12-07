@@ -16,6 +16,7 @@ Each word lights up the moment it's sung. Works with Spotify, Apple Music, YouTu
 
 - **Lyrics on your desktop.** Lyrify sits behind your desktop icons like a live wallpaper. When music plays the words appear; when it stops, your desktop looks normal again.
 - **Word by word, in time.** Real word timing is used when available, with timing estimation for the rest.
+- **Emojis that read the line.** "Baby" in a love song isn't a 👶. Turn them off, or pick your own emoji for any word, under Settings, Look.
 - **17 lyric styles and artist themes.** Pick a look or let the artist and mood choose one.
 - **Your own themes.** Build custom looks, and change or turn off the theme for any artist under Settings, Themes.
 - **Five display modes.** Desktop, fullscreen, floating window, miniplayer and lyrics widget.

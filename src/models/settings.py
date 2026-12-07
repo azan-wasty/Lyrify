@@ -1,7 +1,7 @@
 """Application settings and display configuration."""
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import List
+from typing import Dict, List
 
 
 class DisplayStyle(Enum):
@@ -95,6 +95,10 @@ class AppSettings:
     widget_backdrop: float = 0.0       # 0 = fully see-through .. 0.85 = a dark glass panel behind the words
     widget_locked: bool = False        # lock position and size (no accidental drags)
     widget_show_info: bool = True      # small "title - artist" line under the lyrics
+
+    # emojis next to lyric words
+    emojis_enabled: bool = True
+    emoji_custom: Dict[str, str] = field(default_factory=dict)   # your own word -> emoji ("" = never)
 
     # motion
     shuffle: str = "off"               # one of SHUFFLE_MODES

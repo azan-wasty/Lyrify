@@ -228,6 +228,8 @@ class AppCoordinator:
                 self.current_track = None          # re-pick the session on the next poll
             elif name == "hotkeys_enabled":
                 self._start_hotkeys() if value else self._stop_hotkeys()
+            elif name in ("emojis_enabled", "emoji_custom"):
+                self.bridge.refresh_emojis(self.settings)
             elif name == "auto_theme" and self.current_track:
                 self._refresh_palette()
             elif name == "artist_themes" and self.current_track:
