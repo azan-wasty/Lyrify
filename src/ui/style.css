@@ -4022,3 +4022,20 @@ body[data-layout="split"] .il-eq u {
     inset: 52% 0 var(--nb-h) 0;
   }
 }
+
+/* split view: no black bottom bar; view tabs and tools sit top right */
+body.mode-fullscreen[data-layout="split"] { --nb-h: 0px !important; }
+body.mode-fullscreen[data-layout="split"] .now-bar {
+  top: 0; right: 0; bottom: auto; left: auto;
+  display: flex; min-height: 0; padding: 14px 20px;
+  background: transparent; border: 0;
+}
+body.mode-fullscreen[data-layout="split"] .now-bar .nb-left,
+body.mode-fullscreen[data-layout="split"] .now-bar .nb-centre { display: none; }
+body.mode-fullscreen[data-layout="split"] .lyric-stage,
+body.mode-fullscreen[data-layout="split"] .interlude { top: 64px; }
+@media (max-aspect-ratio: 5/4) {
+  body.mode-fullscreen[data-layout="split"] .split-view { padding-top: 64px; }
+  body.mode-fullscreen[data-layout="split"] .lyric-stage,
+  body.mode-fullscreen[data-layout="split"] .interlude { top: 52%; }
+}}

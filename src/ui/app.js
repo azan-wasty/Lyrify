@@ -128,7 +128,8 @@
   // The now-bar changes height as the window narrows (it wraps onto two rows). Measure it and
   // hand the number to CSS, so the lyrics, cover and idle message never slide underneath it.
   function syncBarHeight() {
-    const h = body.classList.contains('mode-wallpaper') || body.classList.contains('mode-mini') || !nowBar
+    const h = body.classList.contains('mode-wallpaper') || body.classList.contains('mode-mini') || !nowBar ||
+      (body.classList.contains('mode-fullscreen') && body.dataset.layout === 'split')
       ? 0 : Math.ceil(nowBar.getBoundingClientRect().height);
     if (h === lastBarH) return;
     lastBarH = h;
@@ -474,6 +475,7 @@
     body.dataset.layout = next;
     if (coverView) coverView.hidden = (next !== 'art');
     document.querySelectorAll('[data-layout-pick]').forEach(b => b.classList.toggle('on', b.dataset.layoutPick === next));
+    syncBarHeight();
     computeUnit();                  // the split view gives the lyrics a narrower stage
     fx.dirty = true;
     layoutKey = '';
@@ -655,6 +657,8 @@
   function interludeWanted(loc) {
     if (!cfg.interlude_view || !loc || mode !== 'FULLSCREEN_AMBIENT') return false;
     if (layout !== 'lyrics' && layout !== 'split') return false;
+    const NOTE_ONLY = /^(?=.*[♪♫♬♩🎵🎶])[♪♫♬♩🎵🎶\s\uFE0F]+$/u;
+    if (loc.kind === 'word') return NOTE_ONLY.test(loc.words.map(w => w.text).join(' '));
     if (loc.kind === 'gap') return loc.until > 1.4;                 // the last moment before a line shows its first word instead
     if (loc.kind === 'none') return !!(track && track.title) && (playing || standalone);
     return false;
@@ -1024,6 +1028,7 @@
     if (loc.kind === 'status') {
       return [{ key: 'status:' + loc.text, text: loc.text, icon: '', role: 'ghost', s: 0.34, x: 0, y: area.centre, r: 0, o: 0.75 }];
     }
+    if (ilOn) return [];
     if (layout === 'player' && body.classList.contains('mode-fullscreen')) return [];   // the card is the whole view
     if (loc.kind === 'none') {
       if (mode === 'DESKTOP_WALLPAPER' || ilOn) return []; // plain desktop until music plays; the cover + icon fills a no-lyrics song
