@@ -4039,3 +4039,29 @@ body.mode-fullscreen[data-layout="split"] .interlude { top: 64px; }
   body.mode-fullscreen[data-layout="split"] .lyric-stage,
   body.mode-fullscreen[data-layout="split"] .interlude { top: 52%; }
 }}
+
+
+/* instrumental break on the desktop wallpaper and in the lyrics widget */
+body.mode-wallpaper .interlude,
+body.mode-widget .interlude {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5vmin;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .6s ease;
+}
+body.mode-wallpaper.interlude-on .interlude,
+body.mode-widget.interlude-on .interlude { opacity: 1; }
+body.mode-widget.lyrics-hidden .interlude { display: none; }
+body.mode-wallpaper .interlude .il-cover { display: block; width: 30vmin; }
+body.mode-widget .interlude .il-cover { display: block; width: 44vmin; }
+body.mode-wallpaper .interlude .il-eq { height: 7vmin; gap: 1.2vmin; }
+body.mode-widget .interlude .il-eq { height: 14vmin; gap: 2vmin; }
+body.mode-wallpaper .interlude .il-eq u { width: 1.2vmin; }
+body.mode-widget .interlude .il-eq u { width: 2.4vmin; }

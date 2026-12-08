@@ -157,9 +157,10 @@ class LyricsService:
             return "close"
         return "different"
 
-    def _is_match(self, r: dict, title: str, artist: str, duration: float) -> bool:
+    def _is_match(self, r: dict, title: str, artist: str, duration: float,
+                  allow_instrumental: bool = False) -> bool:
         """True when a search result is plausibly this song (not just the first hit)."""
-        if r.get("instrumental"):
+        if r.get("instrumental") and not allow_instrumental:
             return False
         want_clean, want_tag = self._parse_title(title)
         got_clean, got_tag = self._parse_title(r.get("trackName") or "")
@@ -233,6 +234,11 @@ class LyricsService:
                 if r.get("syncedLyrics") and self.fits_duration(r["syncedLyrics"], duration):
                     return r["syncedLyrics"], None, True
             plain = plain or next((r["plainLyrics"] for r in matches if r.get("plainLyrics")), None)
+            # no words anywhere, but this very song is listed as instrumental
+            if not matches and not plain and isinstance(results, list) and any(
+                    isinstance(r, dict) and r.get("instrumental") and not r.get("syncedLyrics")
+                    and self._is_match(r, title, artist, duration, allow_instrumental=True) for r in results):
+                self.last_fetch_instrumental = True
         except urllib.error.HTTPError:
             reached = True
         except Exception:
@@ -289,6 +295,10 @@ class LyricsService:
             except Exception:
                 unreachable += 1
                 continue
+            text = (lrc.synced or lrc.unsynced or "") if lrc else ""
+            if re.search(r"纯音乐[，,]\s*请欣赏|純音樂[，,]\s*請欣賞|此歌曲为没有填词的纯音乐", text):
+                self.last_fetch_instrumental = True       # a "pure music, enjoy" placeholder, not lyrics
+                return None, ""
             if lrc and lrc.synced and self.fits_duration(lrc.synced, duration):
                 return lrc.synced, name
             if lrc and lrc.unsynced and not plain:

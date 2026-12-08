@@ -655,8 +655,9 @@
   const ilVals = ilBars.map(() => 0);
   let ilAnimating = false, ilLast = 0;
   function interludeWanted(loc) {
-    if (!cfg.interlude_view || !loc || mode !== 'FULLSCREEN_AMBIENT') return false;
-    if (layout !== 'lyrics' && layout !== 'split') return false;
+    if (!cfg.interlude_view || !loc) return false;
+    const desk = mode === 'DESKTOP_WALLPAPER' || mode === 'DESKTOP_WIDGET';
+    if (!desk && !(mode === 'FULLSCREEN_AMBIENT' && (layout === 'lyrics' || layout === 'split'))) return false;
     const NOTE_ONLY = /^(?=.*[♪♫♬♩🎵🎶])[♪♫♬♩🎵🎶\s\uFE0F]+$/u;
     if (loc.kind === 'word') return NOTE_ONLY.test(loc.words.map(w => w.text).join(' '));
     if (loc.kind === 'gap') return loc.until > 1.4;                 // the last moment before a line shows its first word instead
@@ -928,6 +929,9 @@
     if (next && pos > lineEnd + 1.2 && next.start_time - pos > 0.9) {
       return { kind: 'gap', next, nextIdx: li + 1, until: next.start_time - pos };
     }
+
+    // outro: the last line is over and the music carries on
+    if (!next && pos > lineEnd + 1.2) return { kind: 'none' };
 
     let wi = 0;
     for (let w = 0; w < words.length; w++) { if (pos >= words[w].start_time) wi = w; else break; }
