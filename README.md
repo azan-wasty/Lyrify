@@ -44,6 +44,7 @@ Requires Windows 10 or 11. macOS support is still in development; there is no Ma
 | `Ctrl+Alt+S` | Next style |
 | `Ctrl+Alt+Left / Right` | Adjust timing for this song |
 | `Ctrl+Alt+O` | Open settings |
+| `[` / `]` or `Ctrl` + wheel | Smaller / bigger lyrics (in the Lyrify window) |
 
 In fullscreen or floating modes, use `Space` for play/pause, arrow keys for previous/next, `L` to switch view, `M` for the miniplayer and `F11` to change mode.
 

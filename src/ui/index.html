@@ -87,6 +87,7 @@
       <div class="il-ph">♫</div>
     </div>
     <div class="il-eq" id="ilEq"><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u></div>
+    <div class="il-note" id="ilNote"></div>
   </div>
 
   <!-- ───────── Miniplayer (compact mode) ───────── -->
@@ -127,7 +128,9 @@
           </button>
         </div>
       </div>
-      <div class="mini-lyric" id="miniLyric" aria-live="off"><span id="miniLyricText"></span></div>
+      <div class="mini-lyric" id="miniLyric" aria-live="off"><span id="miniLyricText"></span>
+        <div class="il-eq mini-eq" aria-hidden="true"><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u></div>
+      </div>
       <div class="mini-ctl">
         <div class="mini-transport">
           <button class="nb-btn" data-cmd="prev_track" title="Previous (←)">

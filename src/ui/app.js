@@ -113,6 +113,10 @@
     return Math.max(w, 0.72);
   }
 
+  // One base size does not suit every style: Pop shows a single huge word, while these draw many small
+  // ones (graph words are .3 to .6 of the base, line and code rows about .4 to .6).
+  const STYLE_ZOOM = { CONSTELLATION: 1.65, BRANCHES: 1.5, WEB: 1.4, LINE: 1.25, BASE: 1.25 };
+
   function computeUnit() {
     const floating = mode === 'DESKTOP_OVERLAY';
     const widget = mode === 'DESKTOP_WIDGET';
@@ -120,6 +124,7 @@
     unit = widget
       ? Math.min(w * 0.12, stageH() * 0.3) * (cfg.font_scale || 1)          // follows the widget's own size
       : Math.min(w * (floating ? 0.13 : 0.105), stageH() * (floating ? 0.22 : 0.16)) * (cfg.font_scale || 1);
+    unit *= STYLE_ZOOM[style] || 1;
     document.documentElement.style.setProperty('--u', unit + 'px');
     layoutKey = '';
   }
@@ -156,7 +161,7 @@
     body.classList.add(...STYLE_CLASS[s].split(' '));
     segs.forEach(b => b.classList.toggle('active', b.dataset.style === s));
     if (styleSelect && styleSelect.value !== s) styleSelect.value = s;
-    layoutKey = '';
+    computeUnit();                                  // each style has its own size
     if (notify) call('set_display_style', s);
   }
 
@@ -651,18 +656,20 @@
   // gap, or for a song with no lyrics). The bars follow the real spectrum when Lyrify can hear the music;
   // otherwise they dance to the tempo (or a gentle pattern), so they are never dead.
   const ilEl = document.getElementById('interlude');
-  const ilBars = ilEl ? Array.from(ilEl.querySelectorAll('.il-eq u')) : [];
+  const ilBars = ilEl ? Array.from(document.querySelectorAll('.il-eq u')) : [];
   const ilVals = ilBars.map(() => 0);
+  const ilNote = document.getElementById('ilNote');
   let ilAnimating = false, ilLast = 0;
   function interludeWanted(loc) {
-    if (!cfg.interlude_view || !loc) return false;
-    const desk = mode === 'DESKTOP_WALLPAPER' || mode === 'DESKTOP_WIDGET';
-    if (!desk && !(mode === 'FULLSCREEN_AMBIENT' && (layout === 'lyrics' || layout === 'split'))) return false;
+    if (!cfg.interlude_view || !loc || cfg.hidden) return false;
+    const live = playing || standalone;
     const NOTE_ONLY = /^(?=.*[♪♫♬♩🎵🎶])[♪♫♬♩🎵🎶\s\uFE0F]+$/u;
+    // the "no lyrics" placeholder is not lyrics, whatever the reason it was made
+    if (lyrics && lyrics.source === 'Online lookups disabled') return live;
     if (loc.kind === 'word') return NOTE_ONLY.test(loc.words.map(w => w.text).join(' '));
     if (loc.kind === 'gap') return loc.until > 1.4;                 // the last moment before a line shows its first word instead
-    if (loc.kind === 'none') return !!(track && track.title) && (playing || standalone);
-    return false;
+    // no lyrics at all (looking, none found, instrumental, offline, untimed, outro): every view shows the icon
+    return live && !!(track && track.title);
   }
   function ilFrame(now) {
     ilAnimating = false;
@@ -673,18 +680,19 @@
     ilLast = now;
     const kick = calm ? 0 : fxKick(now), bands = live && !calm ? fx.bands : null;
     let sum = 0;
-    ilBars.forEach((u, i) => {
+    ilBars.forEach((u, n) => {
+      const i = n % 8;                             // two sets of 8 bars: the stage and the miniplayer
       let target;
       if (!live) target = 0.12;
       else if (calm) target = 0.35;
       else if (bands) target = Math.min(1, bands[Math.min(i, bands.length - 1)] * 1.05 + (i < 3 ? kick * 0.22 : 0));
       else {
-        const env = Math.sin(((i + 1) / (ilBars.length + 1)) * Math.PI);
+        const env = Math.sin(((i + 1) / (9)) * Math.PI);
         target = 0.15 + 0.85 * env * (0.4 * Math.min(1, kick) + 0.6 * Math.abs(Math.sin(now / 1000 * (4.5 + i * 0.7) + i * 0.9)));
       }
-      ilVals[i] += (target - ilVals[i]) * (1 - Math.exp(-dt / (target > ilVals[i] ? 0.045 : 0.16)));   // quick up, soft down
-      sum += ilVals[i];
-      const sc = 0.1 + 0.9 * ilVals[i];
+      ilVals[n] += (target - ilVals[n]) * (1 - Math.exp(-dt / (target > ilVals[n] ? 0.045 : 0.16)));   // quick up, soft down
+      sum += ilVals[n];
+      const sc = 0.1 + 0.9 * ilVals[n];
       if (Math.abs(sc - (u._sc ?? -1)) > 0.008) { u._sc = sc; u.style.transform = `scaleY(${sc.toFixed(3)})`; }
     });
     const pulse = live && !calm ? Math.min(1, 0.6 * Math.min(1, kick) + 0.7 * (sum / Math.max(1, ilBars.length))) : 0;
@@ -692,6 +700,29 @@
     // the split view's cover leans in with the beat too
     document.documentElement.style.setProperty('--beat-cover', pulse.toFixed(3));
   }
+
+  // ---------- Back from minimised ----------
+  // The webview can throw away what it had drawn while the window was minimised (the effect canvas, the
+  // blurred layers), and nothing redraws a still picture on its own. So draw the background again.
+  function repaintBackground() {
+    if (document.hidden) return;
+    fx.dirty = true; fx.key = ''; fx.last = 0;
+    wallpaperLoaded = false;
+    if (!forcedMini && !forcedWidget && (cfg.fullscreen_bg === 'wallpaper' || mode === 'DESKTOP_WALLPAPER')) loadWallpaper();
+    const front = bgLayers[bgFront];
+    if (front && bgSrc) { front.src = bgSrc; front.classList.add('show'); }
+    const layers = [document.getElementById('bgWall'), fxCanvas, ...bgLayers].filter(Boolean);
+    layers.forEach(l => { l.style.display = 'none'; });
+    void body.offsetWidth;
+    layers.forEach(l => { l.style.display = ''; });
+    layoutKey = '';
+    computeUnit();
+  }
+  window.lyrifyRestored = repaintBackground;          // Python calls this when the window comes back
+  document.addEventListener('visibilitychange', repaintBackground);
+  addEventListener('focus', repaintBackground);
+  addEventListener('resize', () => { fx.dirty = true; });
+  if (fxCanvas) fxCanvas.addEventListener('contextrestored', repaintBackground);
 
   // Two stacked background layers: the new cover fades in on top of the old one, which stays
   // opaque underneath until the fade has finished (so a song change never dips to black).
@@ -1029,13 +1060,13 @@
 
   function layoutFor(loc) {
     const area = safeArea();
+    if (ilOn) return [];                          // the icon stands in; any status message goes under it
     if (loc.kind === 'status') {
       return [{ key: 'status:' + loc.text, text: loc.text, icon: '', role: 'ghost', s: 0.34, x: 0, y: area.centre, r: 0, o: 0.75 }];
     }
-    if (ilOn) return [];
     if (layout === 'player' && body.classList.contains('mode-fullscreen')) return [];   // the card is the whole view
     if (loc.kind === 'none') {
-      if (mode === 'DESKTOP_WALLPAPER' || ilOn) return []; // plain desktop until music plays; the cover + icon fills a no-lyrics song
+      if (mode === 'DESKTOP_WALLPAPER') return [];          // plain desktop until music plays
       const label = track && track.title ? track.title : 'Play something';
       return [{ key: 'idle:' + label, text: label, icon: '', role: 'ghost', s: 0.42, x: 0, y: area.centre, r: 0, o: 0.8 }];
     }
@@ -1296,7 +1327,7 @@
     void p0;
     const slots = [];
     // older stars that have panned out of view fade away instead of sitting half-cut at the edge
-    const halfW = innerWidth * 0.46;
+    const halfW = innerWidth * 0.5 - unit * 0.8;        // room for half a word, so none is cut at the edge
     const onScreen = k => { const q = P(k); return Math.abs(q.x) < halfW && q.y > area.top + unit * 0.2 && q.y < area.bottom - unit * 0.35; };
     const fade = k => (k !== wi && !onScreen(k)) ? 0 : Math.max(0.28, 1 - (wi - k) * (style === 'WEB' ? 0.07 : 0.06));
     // connector lines join the stars, not the node blocks (the star hangs above its word; see .w.node in the CSS)
@@ -1831,6 +1862,8 @@
     }
     const il = interludeWanted(loc);
     if (il !== ilOn) { ilOn = il; body.classList.toggle('interlude-on', il); }
+    const note = il && loc.kind === 'status' ? loc.text : '';
+    if (ilNote && ilNote.textContent !== note) ilNote.textContent = note;
     const key = loc.kind === 'status' ? `status|${loc.text}` : loc.kind === 'word'
       ? `${loc.li}|${loc.wi}|${loc.prog > 0.55 ? 1 : 0}|${loc.prog > 0.4 ? 1 : 0}`
       : loc.kind === 'gap' ? `gap|${loc.nextIdx}|${loc.until <= 1.4 ? 1 : 0}` : `none|${track && track.title}`;
@@ -1942,6 +1975,9 @@
     if (mode === 'MINIPLAYER') {
       loc = locate(pos);
       miniFrame(loc, pos);
+      const il = interludeWanted(loc);
+      if (il !== ilOn) { ilOn = il; body.classList.toggle('interlude-on', il); layoutKey = ''; }
+      ilFrame(now);
     } else if (!cfg.hidden) {
       loc = update(pos);
       stepMotion(now);
@@ -2183,9 +2219,41 @@
     });
   }
 
+  // ---------- Lyric size: [ and ] or Ctrl + mouse wheel ----------
+  let sizeWanted = 0, sizeAt = 0, toastTimer = 0;
+  function showToast(text) {
+    let el = document.getElementById('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); body.appendChild(el); }
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1200);
+  }
+  function nudgeSize(d) {
+    // quick presses build on the last value asked for, before Python has sent it back
+    const from = performance.now() - sizeAt < 800 ? sizeWanted : (cfg.font_scale || 1);
+    sizeWanted = Math.max(0.4, Math.min(1.8, +(from + d).toFixed(2)));
+    sizeAt = performance.now();
+    cfg.font_scale = sizeWanted;
+    computeUnit();
+    call('set_setting', 'font_scale', sizeWanted);
+    showToast(`Lyric size ${Math.round(sizeWanted * 100)}%`);
+  }
+  addEventListener('wheel', e => {
+    if (!e.ctrlKey || mode === 'MINIPLAYER' || !e.deltaY) return;
+    e.preventDefault();                               // size the lyrics, don't zoom the page
+    nudgeSize(e.deltaY < 0 ? 0.05 : -0.05);
+  }, { passive: false });
+
   addEventListener('keydown', e => {
     const k = e.key;
-    if (k === '1') setStyle('SHIP');
+    // leave Ctrl / Alt / Cmd combinations (the global hotkeys) and keys typed into a control alone
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (k === '[' || k === ']') nudgeSize(k === ']' ? 0.05 : -0.05);
+    else if (k === ',') document.getElementById('btnSettings').click();
+    else if (k === 'a' || k === 'A') { setLayout('art', true); call('set_setting', 'fullscreen_layout', 'art'); }
+    else if (k === '1') setStyle('SHIP');
     else if (k === '2') setStyle('FISHEYE');
     else if (k === '3') setStyle('FISHEYE_VISUAL');
     else if (k === '4') setStyle('VISUAL');

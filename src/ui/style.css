@@ -3945,7 +3945,8 @@ body.mode-fullscreen[data-layout="split"] .interlude {
   left: 46%;
 }
 
-body.interlude-on .interlude {
+/* must outrank the per-layout rule above, which sets opacity: 0 */
+body.mode-fullscreen.interlude-on[data-layout] .interlude {
   opacity: 1;
 }
 
@@ -4038,11 +4039,12 @@ body.mode-fullscreen[data-layout="split"] .interlude { top: 64px; }
   body.mode-fullscreen[data-layout="split"] .split-view { padding-top: 64px; }
   body.mode-fullscreen[data-layout="split"] .lyric-stage,
   body.mode-fullscreen[data-layout="split"] .interlude { top: 52%; }
-}}
+}
 
 
-/* instrumental break on the desktop wallpaper and in the lyrics widget */
+/* instrumental break on the desktop wallpaper, floating window and lyrics widget */
 body.mode-wallpaper .interlude,
+body.mode-floating .interlude,
 body.mode-widget .interlude {
   position: fixed;
   inset: 0;
@@ -4057,11 +4059,75 @@ body.mode-widget .interlude {
   transition: opacity .6s ease;
 }
 body.mode-wallpaper.interlude-on .interlude,
+body.mode-floating.interlude-on .interlude,
 body.mode-widget.interlude-on .interlude { opacity: 1; }
+body.mode-floating.lyrics-hidden .interlude,
 body.mode-widget.lyrics-hidden .interlude { display: none; }
 body.mode-wallpaper .interlude .il-cover { display: block; width: 30vmin; }
+body.mode-floating .interlude .il-cover,
 body.mode-widget .interlude .il-cover { display: block; width: 44vmin; }
 body.mode-wallpaper .interlude .il-eq { height: 7vmin; gap: 1.2vmin; }
+body.mode-floating .interlude .il-eq,
 body.mode-widget .interlude .il-eq { height: 14vmin; gap: 2vmin; }
 body.mode-wallpaper .interlude .il-eq u { width: 1.2vmin; }
+body.mode-floating .interlude .il-eq u,
 body.mode-widget .interlude .il-eq u { width: 2.4vmin; }
+
+/* cover view: the art is already on screen, so only the bars, along the bottom of it */
+body.mode-fullscreen[data-layout="art"] .interlude {
+  position: fixed;
+  inset: auto 0 calc(var(--nb-h) + 2vh) 0;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .6s ease;
+}
+body.mode-fullscreen[data-layout="art"].interlude-on .interlude { opacity: 1; }
+/* make room under the title and artist */
+body.mode-fullscreen[data-layout="art"].interlude-on .cover-view { padding-bottom: calc(clamp(36px, 7vmin, 72px) + 4vh); }
+body[data-layout="art"] .interlude .il-cover,
+body[data-layout="art"] .interlude .il-note { display: none; }
+
+.il-note {
+  max-width: 80%;
+  text-align: center;
+  font-size: clamp(11px, 2.2vmin, 22px);
+  color: var(--secondary);
+}
+.il-note:empty { display: none; }
+
+/* miniplayer: small bars where the lyric line would be */
+.mini-eq { display: none; }
+body.mode-mini.interlude-on .mini-eq { display: flex; height: 18px; gap: 3px; flex: none; }
+body.mode-mini.interlude-on .mini-eq u { width: 3px; }
+body.mode-mini.interlude-on #miniLyricText { display: none; }
+
+/* fullscreen: the mouse pointer hides along with the controls */
+body.mode-fullscreen:not(.controls-revealed),
+body.mode-fullscreen:not(.controls-revealed) * {
+  cursor: none !important;
+}
+
+/* a short confirmation, e.g. the new lyric size */
+#toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, .72);
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease;
+}
+
+#toast.show {
+  opacity: 1;
+}

@@ -605,6 +605,24 @@ class AppCoordinator:
         elif mode == DisplayMode.DESKTOP_OVERLAY:
             self._remember_geometry("float", w=w, h=h)
 
+    def _on_main_restored(self):
+        """Back from minimised: cover the monitor again and make the webview draw itself again."""
+        threading.Timer(0.15, self._refresh_after_restore).start()
+
+    def _refresh_after_restore(self):
+        if not (self.window and HAS_WEBVIEW):
+            return
+        try:
+            if self.settings.display_mode == DisplayMode.FULLSCREEN_AMBIENT:
+                from src.core.desktop import cover_monitor
+                hwnd, (x, y, w, h) = self._window_hwnd(), self._monitor_rect()
+                # a one-pixel size change makes WebView2 repaint instead of leaving a black surface
+                cover_monitor(hwnd, (x, y, w, h - 1), topmost=self.screensaver)
+                cover_monitor(hwnd, (x, y, w, h), topmost=self.screensaver)
+            self.window.evaluate_js("window.lyrifyRestored && window.lyrifyRestored()")
+        except Exception:
+            log.debug("Refreshing after restore failed", exc_info=True)
+
     def _overlay_wanted(self) -> bool:
         return bool(self.settings.miniplayer_overlay) and not self.screensaver \
             and self.settings.display_mode != DisplayMode.MINIPLAYER
@@ -2254,6 +2272,8 @@ class AppCoordinator:
         self.window.events.shown += _on_shown
         self.window.events.moved += self._on_main_moved
         self.window.events.resized += self._on_main_resized
+        self.window.events.restored += self._on_main_restored
+        self.window.events.maximized += self._on_main_restored
         self.window.events.closed += lambda: self.pinner.detach()
         self.bridge.set_window(self.window)
 
