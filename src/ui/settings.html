@@ -1196,11 +1196,11 @@
               data-show="album_blur" data-fmt="px"></span></div>
         </div>
         <div class="row">
-          <div class="lbl"><b>Fullscreen view</b><span>Lyrics, a now-playing card, or the album cover filling the screen
-              with the lyrics on top. Press L to switch.</span></div>
+          <div class="lbl"><b>Fullscreen view</b><span>Lyrics, the split view (cover and controls on the left, lyrics on
+              the right), or the album cover filling the screen. Press L to switch.</span></div>
           <div class="seg" data-setting="fullscreen_layout"><button data-v="lyrics">Lyrics</button><button
-              data-v="player">Player</button><button data-v="art">Album art</button><button
-              data-v="miniplayer">Miniplayer</button></div>
+              data-v="split">Split</button><button data-v="player">Player</button><button data-v="art">Album
+              art</button><button data-v="miniplayer">Miniplayer</button></div>
         </div>
         <div class="row">
           <div class="lbl"><b>Sharp album covers</b><span>Looks up a large version of the cover (song title and artist
@@ -1211,6 +1211,25 @@
           <div class="lbl"><b>Fullscreen and screensaver background</b></div>
           <div class="seg" data-setting="fullscreen_bg"><button data-v="black">Black</button><button
               data-v="wallpaper">Wallpaper</button><button data-v="album">Album art</button></div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Split view background</b><span>Use the fullscreen background above, or always show the
+              blurred album cover behind the split view</span></div>
+          <div class="seg" data-setting="split_bg"><button data-v="follow">Fullscreen background</button><button
+              data-v="album">Blurred cover</button></div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Background effect</b><span>Moves the album background while a song plays. Drift is a slow
+              pan and zoom, Fluid swirls the cover's colours, Aurora glows in them, Pulse kicks with the beat. Needs the
+              album art background; Reduce motion and the battery saver keep it still.</span></div>
+          <div class="seg" data-setting="bg_effect"><button data-v="none">Still</button><button
+              data-v="drift">Drift</button><button data-v="fluid">Fluid</button><button
+              data-v="aurora">Aurora</button><button data-v="pulse">Pulse</button></div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Instrumental breaks</b><span>While nobody is singing (intros, solos, songs without lyrics)
+              show the album cover with a music-reactive icon under it</span></div>
+          <label class="sw"><input type="checkbox" data-setting="interlude_view"><i></i></label>
         </div>
       </div>
     </section>

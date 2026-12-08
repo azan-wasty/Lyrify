@@ -42,7 +42,9 @@ FULLSCREEN_BG = ["black", "wallpaper", "album"]
 DEFAULT_MOOD_STYLES = {"NEON": ["SQUEEZE", "POP", "STAMP", "INKBLOT", "CODE_VISUAL"], "BRIGHT": ["POP", "LINE", "VISUAL", "ORBIT", "WEB"], "HEAVY": ["STAMP", "SQUEEZE", "SHIP", "CODE"], "SMOOTH": ["REMOLD", "ORBIT", "LINE", "FISHEYE", "WEB", "BRANCHES"], "SOFT": ["FISHEYE", "LINE", "REMOLD", "SHIP", "CONSTELLATION", "BRANCHES"]}
 VARIETY = ["off", "subtle", "lively"]
 FRAME_RATES = ["battery", "balanced", "smooth"]
-FULLSCREEN_LAYOUTS = ["lyrics", "player", "art", "miniplayer"]
+FULLSCREEN_LAYOUTS = ["lyrics", "player", "art", "miniplayer", "split"]
+BG_EFFECTS = ["none", "drift", "fluid", "aurora", "pulse"]     # how the album-art background moves
+SPLIT_BG = ["follow", "album"]                                  # split view: the usual background, or the blurred cover
 
 
 @dataclass
@@ -89,6 +91,9 @@ class AppSettings:
     fullscreen_bg: str = "album"       # fullscreen + screensaver background: black, wallpaper, album
     fullscreen_layout: str = "lyrics"  # lyrics, player (now-playing card), art (cover fills the screen)
     hd_artwork: bool = True            # look up a sharp cover for the fullscreen views (iTunes search)
+    bg_effect: str = "none"            # one of BG_EFFECTS: drift, fluid, aurora, pulse (animates the album background)
+    split_bg: str = "follow"           # split view background: follow the fullscreen background, or always the blurred cover
+    interlude_view: bool = True        # during instrumental breaks show the cover with a music-reactive icon
 
     # lyrics widget (the transparent, always-on-top mode)
     widget_opacity: float = 1.0        # 0.2..1: fades the whole widget

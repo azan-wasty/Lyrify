@@ -19,6 +19,7 @@ import numpy as np
 
 class BeatTracker:
     MIN_BPM, MAX_BPM = 60.0, 200.0
+    N_BANDS = 8
 
     def __init__(self, sr: int = 48000, hop: int = 1024, win: int = 2048, history_s: float = 8.0):
         self.sr, self.hop, self.win = sr, hop, win
@@ -50,6 +51,13 @@ class BeatTracker:
         self.onset_rate = 0.0             # strong onsets per second
         self.loud_db = -90.0
         self.last_drop: Optional[float] = None
+        # a few log-spaced bands (bass .. treble) for the music-reactive icon; each is scaled against
+        # its own recent peak, so the bars move the same at any volume
+        edges = np.geomspace(40.0, min(12000.0, sr / 2 - 1), self.N_BANDS + 1)
+        bins = np.searchsorted(freqs, edges)
+        self.band_bins = [(int(a), int(max(a + 1, b))) for a, b in zip(bins[:-1], bins[1:])]
+        self.bands = np.zeros(self.N_BANDS)
+        self._band_peak = np.full(self.N_BANDS, 2.0)
 
     # ------------------------------------------------------------------ input
     def feed(self, mono: np.ndarray, end_time: float) -> None:
@@ -80,6 +88,11 @@ class BeatTracker:
         # an onset shows up once it is inside the FFT window; date the frame at the window centre
         self.frame_times.append(t - (self.win / 2) / self.sr)
         self.rms_hist.append(20 * np.log10(rms))
+
+        lev = np.log1p(100.0 * np.array([float(np.mean(mag[a:b])) for a, b in self.band_bins]))
+        self._band_peak = np.maximum(lev, self._band_peak * 0.9995)
+        norm = np.clip((lev - 0.35 * self._band_peak) / (0.65 * self._band_peak), 0.0, 1.0)
+        self.bands = np.where(norm > self.bands, norm, self.bands * 0.85 + norm * 0.15)   # fast attack, soft release
 
         total = float(np.sum(mag)) + 1e-9
         a = 0.05
@@ -201,4 +214,6 @@ class BeatTracker:
             "brightness": round(self.brightness, 3),
             "drop_age": round(now - self.last_drop, 2) if self.last_drop else None,
             "loud_db": round(self.loud_db, 1),
+            "bands": [round(float(x), 2) for x in self.bands],
+            "level": round(float(np.mean(self.bands)), 2),
         }

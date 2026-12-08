@@ -65,7 +65,8 @@ class AudioAnalyzer:
         with self._lock:
             if not self.tracker or not self.active:
                 return {"bpm": 0, "confidence": 0, "beat_age": None, "period": 0, "energy": 0,
-                        "harshness": 0, "brightness": 0, "drop_age": None, "status": self.status,
+                        "harshness": 0, "brightness": 0, "drop_age": None, "bands": [], "level": 0,
+                        "status": self.status,
                         "listened_s": round(self.listened_s, 1)}
             snap = self.tracker.snapshot(time.monotonic())
         snap["status"] = self.status

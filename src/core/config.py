@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from src.core.icon_mapper import clean_custom_emojis
-from src.models.settings import (AUTO_MOOD, DEFAULT_MOOD_STYLES, FRAME_RATES, FULLSCREEN_BG, FULLSCREEN_LAYOUTS, VARIETY, AppSettings, DisplayMode, DisplayStyle,
+from src.models.settings import (AUTO_MOOD, BG_EFFECTS, DEFAULT_MOOD_STYLES, FRAME_RATES, FULLSCREEN_BG, FULLSCREEN_LAYOUTS, SPLIT_BG, VARIETY, AppSettings, DisplayMode, DisplayStyle,
                                  POSITIONS, REDUCE_MOTION, SHUFFLE_MODES, SLAB_SHAPES)
 
 RUNTIME_ONLY = {"start_with_windows", "mock_mode", "window_opacity"}
@@ -65,6 +65,10 @@ def coerce(name: str, value: Any, current: Any) -> Any:
     if name == "frame_rate" and value not in FRAME_RATES:
         raise ValueError(name)
     if name == "fullscreen_layout" and value not in FULLSCREEN_LAYOUTS:
+        raise ValueError(name)
+    if name == "bg_effect" and value not in BG_EFFECTS:
+        raise ValueError(name)
+    if name == "split_bg" and value not in SPLIT_BG:
         raise ValueError(name)
     if name == "emoji_custom":
         return clean_custom_emojis(value)

@@ -3743,3 +3743,282 @@ body.widget-locked::after {
     --wg-info-h: 0px;
   }
 }
+/* ══════════════════════════════════════════════
+   BACKGROUND EFFECTS  (settings: Background effect)
+   A canvas that redraws the album cover each frame (drift, fluid, aurora, pulse). It takes the
+   blurred cover's place (app.js hides the still layers while it runs) and gets the same dim and
+   saturation, so every background setting still applies. --fx-blur is set from app.js.
+   ══════════════════════════════════════════════ */
+.bg-fx {
+  position: fixed;
+  top: -40px;
+  left: -40px;
+  z-index: 0;
+  width: calc(100% + 80px);
+  height: calc(100% + 80px);
+  filter: blur(var(--fx-blur, 24px)) saturate(1.5) brightness(calc(1 - var(--wall-dim)));
+  opacity: 0;
+  transition: opacity .6s ease;
+  pointer-events: none;
+}
+
+body.bgfx-on .bg-fx {
+  opacity: 1;
+}
+
+/* ══════════════════════════════════════════════
+   SPLIT VIEW  (fullscreen view: cover + seek bar + controls on the left, lyrics on the right)
+   ══════════════════════════════════════════════ */
+.split-view,
+.interlude {
+  display: none;
+}
+
+/* the split view can use the blurred cover whatever the fullscreen background is set to */
+body.mode-fullscreen[data-layout="split"][data-splitbg="album"] .bg-blur.show {
+  opacity: 1;
+}
+
+body.mode-fullscreen[data-layout="split"][data-splitbg="album"] .bg-overlay {
+  opacity: 1;
+}
+
+body.mode-fullscreen[data-layout="split"][data-splitbg="album"] .bg-wall {
+  opacity: 0;
+}
+
+body.mode-fullscreen[data-layout="split"] .split-view {
+  position: fixed;
+  inset: 0 0 var(--nb-h) 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46%;
+  padding: clamp(14px, 4vh, 48px) clamp(16px, 3vw, 56px);
+  pointer-events: none;
+}
+
+body.mode-fullscreen[data-layout="split"] .lyric-stage {
+  inset: 0 0 var(--nb-h) 46%;
+}
+
+/* the split view has its own seek bar and controls, so the bar's copies step aside */
+body.mode-fullscreen[data-layout="split"] .nb-centre {
+  display: none;
+}
+
+.sp-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 2.2vh, 22px);
+  width: 100%;
+  max-width: 560px;
+  min-height: 0;
+  pointer-events: auto;
+}
+
+.sp-cover {
+  position: relative;
+  /* as big as the height allows after the title, seek bar and controls, never wider than the column */
+  width: min(100%, calc(100vh - var(--nb-h) - clamp(210px, 34vh, 330px)));
+  min-width: 120px;
+  aspect-ratio: 1 / 1;
+  border-radius: clamp(10px, 1.6vmin, 22px);
+  overflow: hidden;
+  background: var(--border);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 255, 255, .06);
+  transform: scale(calc(1 + var(--beat-cover, 0) * .018));
+}
+
+.sp-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sp-ph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(36px, 8vmin, 96px);
+  color: var(--secondary);
+}
+
+.sp-art[src]+.sp-ph {
+  display: none;
+}
+
+.sp-meta {
+  width: 100%;
+  text-align: center;
+  min-width: 0;
+}
+
+.sp-title {
+  font-size: clamp(1rem, 2.4vh, 1.45rem);
+  font-weight: 700;
+  color: var(--lyric);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-artist {
+  margin-top: 2px;
+  font-size: clamp(.8rem, 1.7vh, 1rem);
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-seek {
+  width: 100%;
+}
+
+.sp-ctl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3vw, 40px);
+}
+
+.sp-ctl .nb-btn {
+  padding: 8px;
+}
+
+.sp-ctl .nb-play {
+  width: clamp(48px, 7.5vh, 68px);
+  height: clamp(48px, 7.5vh, 68px);
+}
+
+/* Tall or narrow windows: the cover and controls go on top, the lyrics underneath */
+@media (max-aspect-ratio: 5/4) {
+  body.mode-fullscreen[data-layout="split"] .split-view {
+    width: 100%;
+    inset: 0 0 auto 0;
+    height: 52%;
+    align-items: flex-start;
+    padding-top: clamp(12px, 3vh, 32px);
+    padding-bottom: 0;
+  }
+
+  body.mode-fullscreen[data-layout="split"] .sp-cover {
+    width: min(100%, 30vh, 56vw);
+  }
+
+  body.mode-fullscreen[data-layout="split"] .sp-meta {
+    display: none;
+  }
+
+  body.mode-fullscreen[data-layout="split"] .lyric-stage {
+    inset: 52% 0 var(--nb-h) 0;
+  }
+}
+
+/* ══════════════════════════════════════════════
+   INSTRUMENTAL BREAK  (the cover with a music-reactive icon under it)
+   Shown in the fullscreen lyrics and split views while nobody is singing. In the split view the
+   cover is already on the left, so only the icon shows, in the lyrics' half.
+   ══════════════════════════════════════════════ */
+body.mode-fullscreen[data-layout="lyrics"] .interlude,
+body.mode-fullscreen[data-layout="split"] .interlude {
+  position: fixed;
+  inset: 0 0 var(--nb-h) 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 4vh, 40px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .6s ease;
+}
+
+body.mode-fullscreen[data-layout="split"] .interlude {
+  left: 46%;
+}
+
+body.interlude-on .interlude {
+  opacity: 1;
+}
+
+.il-cover {
+  position: relative;
+  width: min(36vmin, 460px);
+  aspect-ratio: 1 / 1;
+  border-radius: clamp(12px, 2vmin, 26px);
+  overflow: hidden;
+  background: var(--border);
+  box-shadow: 0 32px 90px rgba(0, 0, 0, .75), 0 0 70px rgba(255, 255, 255, .08);
+  border: 2px solid rgba(255, 255, 255, .22);
+  /* the cover breathes with the beat (--il-pulse, 0..1, is set from app.js) */
+  transform: scale(calc(.95 + var(--il-pulse, 0) * .07));
+  transition: transform .09s ease-out;
+}
+
+.il-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.il-ph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(40px, 9vmin, 110px);
+  color: var(--secondary);
+}
+
+.il-cover img[src]+.il-ph {
+  display: none;
+}
+
+body[data-layout="split"] .il-cover {
+  display: none;
+}
+
+.il-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(6px, 1.2vmin, 14px);
+  height: clamp(36px, 7vmin, 72px);
+  filter: drop-shadow(0 0 14px var(--hl));
+}
+
+.il-eq u {
+  display: block;
+  width: clamp(6px, 1.2vmin, 14px);
+  height: 100%;
+  background: var(--hl);
+  border-radius: 99px;
+  transform: scaleY(.12);
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+body[data-layout="split"] .il-eq {
+  height: clamp(80px, 16vmin, 170px);
+  gap: clamp(8px, 1.8vmin, 20px);
+}
+
+body[data-layout="split"] .il-eq u {
+  width: clamp(10px, 2vmin, 22px);
+}
+
+/* stacked split view: the icon takes the lower (lyrics) part, after the rule above that sets its left edge */
+@media (max-aspect-ratio: 5/4) {
+  body.mode-fullscreen[data-layout="split"] .interlude {
+    inset: 52% 0 var(--nb-h) 0;
+  }
+}

@@ -15,6 +15,8 @@
   <div class="bg-wall" id="bgWall" aria-hidden="true"></div>
   <img class="bg-blur" id="bgBlur" alt="" aria-hidden="true">
   <img class="bg-blur" id="bgBlur2" alt="" aria-hidden="true">
+  <!-- animated version of the same cover (drift / fluid / aurora / pulse); empty unless an effect is on -->
+  <canvas class="bg-fx" id="bgFx" aria-hidden="true"></canvas>
   <div class="bg-overlay" aria-hidden="true"></div>
 
   <!-- ───────── Lyrics Stage ───────── -->
@@ -33,6 +35,58 @@
       <div class="cover-title" id="coverTitle">Waiting for music…</div>
       <div class="cover-artist" id="coverArtist"></div>
     </div>
+  </div>
+
+  <!-- ───────── Split view: cover + seek bar + controls on the left, lyrics on the right ───────── -->
+  <section class="split-view" id="splitView" aria-label="Now playing">
+    <div class="sp-left">
+      <div class="sp-cover">
+        <img class="sp-art" id="spArt" alt="Album art">
+        <div class="sp-ph">♫</div>
+      </div>
+      <div class="sp-meta">
+        <div class="sp-title" id="spTitle">Waiting for music</div>
+        <div class="sp-artist" id="spArtist"></div>
+      </div>
+      <div class="nb-progress-row sp-seek">
+        <span class="nb-time t-cur">0:00</span>
+        <div class="nb-track" role="slider" tabindex="0" aria-label="Song position" aria-valuemin="0"
+          aria-valuemax="100" aria-valuenow="0" title="Click or drag to jump">
+          <div class="nb-fill"></div>
+          <div class="nb-thumb"></div>
+        </div>
+        <span class="nb-time t-tot">0:00</span>
+      </div>
+      <div class="sp-ctl">
+        <button class="nb-btn" data-cmd="prev_track" title="Previous (←)">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 5h2v14H6zM20 5v14L9 12z" />
+          </svg>
+        </button>
+        <button class="nb-play play-btn" data-cmd="toggle_playback" title="Play / Pause (Space)">
+          <svg class="i-play" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 4v16l13-8z" />
+          </svg>
+          <svg class="i-pause" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+          </svg>
+        </button>
+        <button class="nb-btn" data-cmd="next_track" title="Next (→)">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M16 5h2v14h-2zM4 5v14l11-7z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── Instrumental break: the cover with a music-reactive icon under it ───────── -->
+  <div class="interlude" id="interlude" aria-hidden="true">
+    <div class="il-cover">
+      <img id="ilArt" alt="">
+      <div class="il-ph">♫</div>
+    </div>
+    <div class="il-eq" id="ilEq"><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u></div>
   </div>
 
   <!-- ───────── Miniplayer (compact mode) ───────── -->
@@ -177,6 +231,7 @@
     <div class="nb-right">
       <div class="view-tabs" role="group" aria-label="View">
         <button class="vt on" data-layout-pick="lyrics" title="Lyrics (L)">Lyrics</button>
+        <button class="vt" data-layout-pick="split" title="Split view (L)">Split</button>
         <button class="vt" data-layout-pick="art" title="Cover (A)">Cover</button>
       </div>
       <div class="nb-util">

@@ -28,6 +28,9 @@
   let unit = 100;
   let currentTrackId = '';
   let lastPos = 0;
+  // background effects + the instrumental-break icon (see "Background effects" below)
+  const fx = { cur: null, prev: null, fadeAt: 0, effect: '', key: '', t: 0, last: 0, dirty: true, animating: false, bands: null, lvl: 0 };
+  let ilOn = false;
 
   const body = document.getElementById('appBody');
   // The floating miniplayer window loads this same page with #view=mini (a fragment: a ?query on a file:// URL can make WebView2 look for a file that does not exist): it stays in the
@@ -65,6 +68,10 @@
   const coverFull = document.getElementById('coverFull');
   const coverTitle = document.getElementById('coverTitle');
   const coverArtist = document.getElementById('coverArtist');
+  const spArt = document.getElementById('spArt');
+  const spTitle = document.getElementById('spTitle');
+  const spArtist = document.getElementById('spArtist');
+  const ilArt = document.getElementById('ilArt');
   const btnPin = document.getElementById('btnPinToggle');
   const btnMode = document.getElementById('btnModeToggle');
   const btnDemo = document.getElementById('btnDemoToggle');
@@ -253,6 +260,7 @@
   const BEAT_GAIN = { NEON: 1, HEAVY: 1, BRIGHT: 0.8, SMOOTH: 0.35, SOFT: 0 };
   const beat = { period: 0, last: 0, conf: 0, dropAt: 0, lastDropSeen: null };
   function applyBeat(b) {
+    fx.bands = b && Array.isArray(b.bands) && b.bands.length ? b.bands : null;   // for the reactive icon and the effects
     if (!b || !b.bpm || !b.period || b.beat_age == null) { beat.period = 0; return; }
     const now = performance.now();
     const fresh = now - b.beat_age * 1000;
@@ -341,6 +349,8 @@
     body.classList.toggle('widget-noinfo', s.widget_show_info === false);
     body.classList.toggle('album-bg', !!s.album_background);
     body.dataset.fsbg = s.fullscreen_bg || 'black';
+    body.dataset.splitbg = s.split_bg || 'follow';
+    fx.dirty = true;
     setLayout(s.fullscreen_layout || 'lyrics');
     applyArt();
     if (!forcedMini && !forcedWidget && (s.fullscreen_bg === 'wallpaper' || mode === 'DESKTOP_WALLPAPER')) loadWallpaper();
@@ -458,12 +468,14 @@
   let layout = 'lyrics';
   function setLayout(next, animate) {
     if (next === 'player') next = 'art';
-    if (next !== 'lyrics' && next !== 'art') next = 'lyrics';
+    if (next !== 'lyrics' && next !== 'art' && next !== 'split') next = 'lyrics';
     if (next === layout) return;
     layout = next;
     body.dataset.layout = next;
     if (coverView) coverView.hidden = (next !== 'art');
     document.querySelectorAll('[data-layout-pick]').forEach(b => b.classList.toggle('on', b.dataset.layoutPick === next));
+    computeUnit();                  // the split view gives the lyrics a narrower stage
+    fx.dirty = true;
     layoutKey = '';
   }
   document.querySelectorAll('[data-layout-pick]').forEach(b => b.addEventListener('click', () => {
@@ -471,10 +483,211 @@
     call('set_setting', 'fullscreen_layout', b.dataset.layoutPick);
   }));
   function cycleLayout() {
-    const next = layout === 'lyrics' ? 'art' : 'lyrics';
+    const next = layout === 'lyrics' ? 'split' : layout === 'split' ? 'art' : 'lyrics';
     setLayout(next, true);
     call('set_setting', 'fullscreen_layout', next);
   }
+  // ---------- Background effects: drift / fluid / aurora / pulse ----------
+  // The album cover is redrawn every frame on a small canvas that takes the place of the blurred cover
+  // (CSS gives it the same blur, dim and saturation, so those settings still apply). The old and the new
+  // cover cross-fade on the canvas, so a song change never dips. Effects move only while a song plays;
+  // Reduce motion and the battery saver keep the still blurred cover.
+  const fxCanvas = document.getElementById('bgFx');
+  const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
+  let fxSeq = 0;
+  const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+
+  // average colour and a few vivid colours of a cover (for the aurora glow); falls back to the palette
+  function fxScene(img) {
+    const sc = { img, avg: [24, 24, 28], cols: [] };
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 8;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, 8, 8);
+      const d = x.getImageData(0, 0, 8, 8).data;
+      let r = 0, g = 0, b = 0; const px = [];
+      for (let i = 0; i < 64; i++) {
+        const R = d[i * 4], G = d[i * 4 + 1], B = d[i * 4 + 2];
+        r += R; g += G; b += B;
+        px.push({ c: [R, G, B], s: (Math.max(R, G, B) - Math.min(R, G, B)) * (0.4 + Math.max(R, G, B) / 400) });
+      }
+      sc.avg = [r / 64, g / 64, b / 64];
+      px.sort((a, z) => z.s - a.s);
+      for (const p of px) {
+        if (sc.cols.every(q => Math.hypot(q[0] - p.c[0], q[1] - p.c[1], q[2] - p.c[2]) > 60)) sc.cols.push(p.c);
+        if (sc.cols.length >= 4) break;
+      }
+    } catch (_) { /* a cover the canvas may not read: use the average / palette below */ }
+    if (!sc.cols.length) sc.cols = [sc.avg];
+    for (let i = 0; sc.cols.length < 4; i++) sc.cols.push(sc.cols[i % sc.cols.length]);
+    return sc;
+  }
+  function fxSetSrc(src) {
+    const seq = ++fxSeq;
+    if (!src) { fx.cur = fx.prev = null; fx.dirty = true; return; }
+    const img = new Image();
+    img.onload = () => {
+      if (seq !== fxSeq) return;                         // a newer cover arrived meanwhile
+      fx.prev = fx.cur; fx.cur = fxScene(img); fx.fadeAt = performance.now(); fx.dirty = true;
+    };
+    img.src = src;
+  }
+  // one cover-fitted copy of the image, centred on (cx, cy), `size` px on its short side
+  function fxCover(ctx, img, cx, cy, size, rot, a) {
+    const iw = img.naturalWidth || 1, ih = img.naturalHeight || 1, k = size / Math.min(iw, ih);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, a));
+    ctx.translate(cx, cy); ctx.rotate(rot);
+    ctx.drawImage(img, -iw * k / 2, -ih * k / 2, iw * k, ih * k);
+    ctx.restore();
+  }
+  // t: seconds of effect time; kick: 0..1 on every beat; lvl: 0..1 how loud the music is; ga: fade-in 0..1
+  function fxDraw(ctx, W, H, effect, sc, t, kick, lvl, ga) {
+    const m = Math.max(W, H), img = sc.img;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = ga;
+    ctx.fillStyle = rgba(effect === 'aurora' ? sc.avg.map(v => v * 0.38) : sc.avg);
+    ctx.fillRect(0, 0, W, H);
+    if (effect === 'drift' || effect === 'pulse') {
+      // a slow pan and zoom, with a bigger copy drifting the other way behind it
+      const beatZoom = effect === 'pulse' ? kick * 0.075 + lvl * 0.04 : 0;
+      const z = 1.3 + 0.05 * Math.sin(t * 0.11) + beatZoom;
+      fxCover(ctx, img, W / 2 + Math.cos(t * 0.06) * W * 0.12, H / 2 + Math.sin(t * 0.08) * H * 0.1, m * z * 1.45, -t * 0.02, ga * 0.35);
+      fxCover(ctx, img, W / 2 + Math.sin(t * 0.07) * W * 0.07, H / 2 + Math.cos(t * 0.05) * H * 0.07, m * z, Math.sin(t * 0.03) * 0.05, ga);
+      if (effect === 'pulse') {                        // a soft flash of the cover's colour from the middle on each beat
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, m * 0.75);
+        g.addColorStop(0, rgba(sc.cols[0], 0.32 * kick * ga)); g.addColorStop(1, rgba(sc.cols[0], 0));
+        ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+    } else if (effect === 'fluid') {
+      // four big copies of the cover swirl around the middle, turning at different speeds: liquid colour
+      for (let i = 0; i < 4; i++) {
+        const ph = i * 1.7 + 0.6, ang = t * (0.09 + i * 0.037) * (i % 2 ? -1 : 1) + ph;
+        const cx = W / 2 + Math.cos(ang) * W * (0.22 + 0.06 * i) + Math.sin(t * 0.13 + ph) * W * 0.05;
+        const cy = H / 2 + Math.sin(ang * 1.3) * H * (0.28 + 0.05 * i);
+        const size = m * (0.95 + i * 0.22 + kick * 0.05 + lvl * 0.06) * (1 + 0.06 * Math.sin(t * 0.2 + ph));
+        fxCover(ctx, img, cx, cy, size, ang * 0.8 + t * 0.05, ga * (i === 0 ? 1 : 0.7 - i * 0.1));
+      }
+    } else if (effect === 'aurora') {
+      // glowing blobs in the cover's own colours drift over a dark base and swell with the music
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 5; i++) {
+        const c = sc.cols[i % sc.cols.length], ph = i * 1.9;
+        const cx = W * (0.5 + 0.38 * Math.sin(t * (0.10 + i * 0.031) + ph));
+        const cy = H * (0.5 + 0.36 * Math.cos(t * (0.085 + i * 0.027) + ph * 1.3));
+        const r = m * (0.42 + 0.06 * Math.sin(t * 0.2 + ph)) * (1 + lvl * 0.25 + kick * 0.1);
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        g.addColorStop(0, rgba(c, 0.6 * ga)); g.addColorStop(1, rgba(c, 0));
+        ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // is the blurred cover showing at all in the current view? (the effect takes its place)
+  function albumBgVisible() {
+    if (!body.classList.contains('has-art')) return false;
+    if (mode === 'FULLSCREEN_AMBIENT') return (layout === 'split' && cfg.split_bg === 'album') || cfg.fullscreen_bg === 'album';
+    if (mode === 'DESKTOP_WALLPAPER') return !!cfg.album_background;
+    return false;
+  }
+  function fxWanted() {
+    const e = cfg.bg_effect || 'none';
+    if (e === 'none' || !fxCtx || cfg.hidden || reduceMotion() || body.classList.contains('lowpower')) return '';
+    return albumBgVisible() ? e : '';
+  }
+  // 0..1 right on each beat, fading over ~0.12 s (nothing without a steady tempo, or with beat effects off)
+  function fxKick(now) {
+    if (!beat.period || cfg.auto_mood === 'off' || beat.conf < 0.2) return 0;
+    const since = ((now - beat.last) % beat.period + beat.period) % beat.period;
+    return Math.exp(-since / 120) * Math.min(1.5, cfg.beat_strength ?? 1);
+  }
+  function fxFrame(now) {
+    const e = fxWanted();
+    if (e !== fx.effect) {
+      fx.effect = e; fx.dirty = true;
+      body.classList.toggle('bgfx-on', !!e);
+      bgLayers.forEach(l => { l.style.visibility = e ? 'hidden' : ''; });   // the still layers rest while the canvas runs
+    }
+    if (!e) { fx.animating = false; return; }
+    const live = playing || standalone;
+    const fading = !!fx.cur && now - fx.fadeAt < 1500;
+    fx.animating = live || fading;
+    if (!fx.animating && !fx.dirty) return;
+    // a small canvas for the swirling effects (the CSS blur smooths it), a bigger one for the ones that keep the cover recognisable
+    const blur = cfg.album_blur ?? 18, wide = e === 'drift' || e === 'pulse';
+    const base = wide ? (blur < 6 ? 640 : 384) : 128;
+    const key = e + '|' + innerWidth + '|' + innerHeight + '|' + base + '|' + blur;
+    if (key !== fx.key) {
+      fx.key = key;
+      fxCanvas.width = base;
+      fxCanvas.height = Math.max(16, Math.round(base * innerHeight / Math.max(1, innerWidth)));
+      fxCanvas.style.setProperty('--fx-blur', (wide ? blur : Math.max(24, blur * 0.8)) + 'px');
+    }
+    const dt = fx.last ? Math.min(0.1, (now - fx.last) / 1000) : 0.016;
+    fx.last = now;
+    const kick = live ? fxKick(now) : 0;
+    let target = 0;
+    if (live) {
+      if (fx.bands) { for (const v of fx.bands) target += v; target /= fx.bands.length; } else target = 0.3 + 0.25 * Math.min(1, kick);
+    }
+    fx.lvl += (target - fx.lvl) * (1 - Math.exp(-dt / 0.25));
+    if (live) fx.t += dt * (cfg.motion ?? 1) * (1 + 0.35 * fx.lvl);       // time runs a little faster when the music is loud
+    fx.dirty = false;
+    const W = fxCanvas.width, H = fxCanvas.height;
+    fxCtx.globalCompositeOperation = 'source-over'; fxCtx.globalAlpha = 1;
+    fxCtx.fillStyle = '#000'; fxCtx.fillRect(0, 0, W, H);
+    const a = fx.cur ? Math.min(1, (now - fx.fadeAt) / 1400) : 0, ease = a * a * (3 - 2 * a);
+    if (fx.prev && ease < 1) fxDraw(fxCtx, W, H, e, fx.prev, fx.t, kick, fx.lvl, 1);
+    else if (ease >= 1) fx.prev = null;
+    if (fx.cur) fxDraw(fxCtx, W, H, e, fx.cur, fx.t, kick, fx.lvl, ease);
+  }
+
+  // ---------- Instrumental break: the cover with a music-reactive icon ----------
+  // Shown in the fullscreen lyrics and split views while nobody is singing (before the first line, in a long
+  // gap, or for a song with no lyrics). The bars follow the real spectrum when Lyrify can hear the music;
+  // otherwise they dance to the tempo (or a gentle pattern), so they are never dead.
+  const ilEl = document.getElementById('interlude');
+  const ilBars = ilEl ? Array.from(ilEl.querySelectorAll('.il-eq u')) : [];
+  const ilVals = ilBars.map(() => 0);
+  let ilAnimating = false, ilLast = 0;
+  function interludeWanted(loc) {
+    if (!cfg.interlude_view || !loc || mode !== 'FULLSCREEN_AMBIENT') return false;
+    if (layout !== 'lyrics' && layout !== 'split') return false;
+    if (loc.kind === 'gap') return loc.until > 1.4;                 // the last moment before a line shows its first word instead
+    if (loc.kind === 'none') return !!(track && track.title) && (playing || standalone);
+    return false;
+  }
+  function ilFrame(now) {
+    ilAnimating = false;
+    if (!ilEl || !ilOn) return;
+    const live = playing || standalone, calm = reduceMotion();
+    ilAnimating = live && !calm;
+    const dt = ilLast ? Math.min(0.1, (now - ilLast) / 1000) : 0.016;
+    ilLast = now;
+    const kick = calm ? 0 : fxKick(now), bands = live && !calm ? fx.bands : null;
+    let sum = 0;
+    ilBars.forEach((u, i) => {
+      let target;
+      if (!live) target = 0.12;
+      else if (calm) target = 0.35;
+      else if (bands) target = Math.min(1, bands[Math.min(i, bands.length - 1)] * 1.05 + (i < 3 ? kick * 0.22 : 0));
+      else {
+        const env = Math.sin(((i + 1) / (ilBars.length + 1)) * Math.PI);
+        target = 0.15 + 0.85 * env * (0.4 * Math.min(1, kick) + 0.6 * Math.abs(Math.sin(now / 1000 * (4.5 + i * 0.7) + i * 0.9)));
+      }
+      ilVals[i] += (target - ilVals[i]) * (1 - Math.exp(-dt / (target > ilVals[i] ? 0.045 : 0.16)));   // quick up, soft down
+      sum += ilVals[i];
+      const sc = 0.1 + 0.9 * ilVals[i];
+      if (Math.abs(sc - (u._sc ?? -1)) > 0.008) { u._sc = sc; u.style.transform = `scaleY(${sc.toFixed(3)})`; }
+    });
+    const pulse = live && !calm ? Math.min(1, 0.6 * Math.min(1, kick) + 0.7 * (sum / Math.max(1, ilBars.length))) : 0;
+    ilEl.style.setProperty('--il-pulse', pulse.toFixed(3));
+    // the split view's cover leans in with the beat too
+    document.documentElement.style.setProperty('--beat-cover', pulse.toFixed(3));
+  }
+
   // Two stacked background layers: the new cover fades in on top of the old one, which stays
   // opaque underneath until the fade has finished (so a song change never dips to black).
   const bgLayers = [document.getElementById('bgBlur'), document.getElementById('bgBlur2')].filter(Boolean);
@@ -482,6 +695,7 @@
   function setBackground(src) {
     if (!bgLayers.length || src === bgSrc) return;
     bgSrc = src;
+    fxSetSrc(src);
     const seq = ++bgSeq;
     if (!src) { bgLayers.forEach(l => l.classList.remove('show')); return; }
     const pre = new Image();
@@ -528,7 +742,7 @@
     else document.documentElement.style.removeProperty('--art');
     body.classList.toggle('has-art', !!src);
     setBackground(src);
-    for (const img of [albumArt, coverFull, miniArt]) swapImage(img, src);
+    for (const img of [albumArt, coverFull, miniArt, spArt, ilArt]) swapImage(img, src);
     body.classList.toggle('art-soft', !sharp);
   }
   document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => {
@@ -571,6 +785,8 @@
     if (miniArtist) miniArtist.textContent = artistStr;
     if (coverTitle) coverTitle.textContent = titleStr;
     if (coverArtist) coverArtist.textContent = artistStr;
+    if (spTitle) spTitle.textContent = titleStr;
+    if (spArtist) spArtist.textContent = artistStr;
     duration = t.duration || 0;
     const id = t.track_id || (t.artist + ' - ' + t.title);
     applyArt();
@@ -810,7 +1026,7 @@
     }
     if (layout === 'player' && body.classList.contains('mode-fullscreen')) return [];   // the card is the whole view
     if (loc.kind === 'none') {
-      if (mode === 'DESKTOP_WALLPAPER') return []; // plain desktop until music plays
+      if (mode === 'DESKTOP_WALLPAPER' || ilOn) return []; // plain desktop until music plays; the cover + icon fills a no-lyrics song
       const label = track && track.title ? track.title : 'Play something';
       return [{ key: 'idle:' + label, text: label, icon: '', role: 'ghost', s: 0.42, x: 0, y: area.centre, r: 0, o: 0.8 }];
     }
@@ -1604,10 +1820,12 @@
       if (lastShuffleLine !== -1) pickShuffle();
       lastShuffleLine = loc.li;
     }
+    const il = interludeWanted(loc);
+    if (il !== ilOn) { ilOn = il; body.classList.toggle('interlude-on', il); }
     const key = loc.kind === 'status' ? `status|${loc.text}` : loc.kind === 'word'
       ? `${loc.li}|${loc.wi}|${loc.prog > 0.55 ? 1 : 0}|${loc.prog > 0.4 ? 1 : 0}`
       : loc.kind === 'gap' ? `gap|${loc.nextIdx}|${loc.until <= 1.4 ? 1 : 0}` : `none|${track && track.title}`;
-    const full = key + '|' + style + '|' + unit;
+    const full = key + '|' + style + '|' + unit + (il ? '|il' : '');
     if (full === layoutKey) return loc;
     layoutKey = full;
     const slots = layoutFor(loc);
@@ -1663,6 +1881,7 @@
     if (cfg.hidden) return 400;
     if (moving.size || body.classList.contains('controls-revealed') || body.classList.contains('morphing') ||
       body.classList.contains('drop') || remold.el && remold.letters.some(L => L.el.getAnimations().length)) return 0;
+    if (fx.animating || ilAnimating) return 0;       // an animated background / the reactive icon redraw every frame
     if (!playing && !standalone) return 250;
     if (drifting || lastBeatVar > 0 || (beat.period && cfg.auto_mood && cfg.auto_mood !== 'off' && beat.conf >= 0.2 && !reduceMotion())) return 0;
     if (loc && loc.kind === 'word' && (style === 'LINE' || style === 'CODE' || style === 'CODE_VISUAL')) return 0;   // wipe / typing
@@ -1709,6 +1928,7 @@
     lastPos = pos;
     if (duration > 0 && !seeking) paintBars(pos);
     const now = performance.now();
+    fxFrame(now);                                  // also clears the effect when this view has no album background
     let loc = null, drifting = false;
     if (mode === 'MINIPLAYER') {
       loc = locate(pos);
@@ -1719,6 +1939,7 @@
       beatFrame(now);
       drifting = (playing || standalone) && driftFrame(now);
       progressFrame(loc);
+      ilFrame(now);
     }
     if (cfg.debug) perfSample();
     const wake = mode === 'MINIPLAYER' ? (playing || standalone ? 66 : 250) : nextWake(loc, pos, drifting);
