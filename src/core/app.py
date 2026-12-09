@@ -13,6 +13,7 @@ from src.core import autostart, volume
 from src.core.bridge import UIBridge
 from src.core.config import ConfigStore, coerce, settings_to_dict
 from src.core.desktop import DesktopPinner, primary_screen_size
+from src.core.telemetry import CURRENT_TELEMETRY_NOTICE_VERSION, maybe_send_telemetry
 from src.core.palette import PaletteExtractor
 from src.core.power import PowerManager
 from src.core import system
@@ -173,6 +174,7 @@ class AppCoordinator:
             "welcome": self.welcome_action,
             "welcome_info": self.welcome_info,
             "open_welcome": self.open_welcome_window,
+            "telemetry_notice_action": self.telemetry_notice_action,
             "resize_window": self.resize_window,
             "resize_miniplayer": self.resize_miniplayer,
             "miniplayer_size": self.set_miniplayer_size,
@@ -1241,6 +1243,7 @@ class AppCoordinator:
             "hotkey_mods": system.HOTKEY_MODS_LABEL,
             "style": self.settings.display_style.value,
             "artist_themes": self.settings.artist_themes,
+            "telemetry_enabled": self.settings.telemetry_enabled,
             "styles": [{"id": k, "label": v} for k, v in STYLE_LABELS.items()],
             "themes": themes[:18],
             "theme_count": len(themes),
@@ -1252,7 +1255,12 @@ class AppCoordinator:
         elif name == "demo":
             self.toggle_mock_mode(True)
         self.settings.welcomed = True
+        self.settings.telemetry_notice_version = max(
+            self.settings.telemetry_notice_version,
+            CURRENT_TELEMETRY_NOTICE_VERSION,
+        )
         self.save()
+        maybe_send_telemetry(self.settings, save_fn=self.save)
         w = getattr(self, "welcome_window", None)
         if w is not None:
             try:
@@ -1260,6 +1268,39 @@ class AppCoordinator:
             except Exception:
                 pass
             self.welcome_window = None
+        return True
+
+    def open_telemetry_notice_window(self):
+        """One-time first-boot notice for this version explaining the anonymous usage count."""
+        if not HAS_WEBVIEW:
+            return
+        if getattr(self, "telemetry_notice_window", None):
+            return
+        self.telemetry_notice_window = webview.create_window(
+            "A quick note from Lyrify", self._ui("telemetry_notice.html"), js_api=self.bridge,
+            width=540, height=430, resizable=False, background_color="#121212", on_top=True,
+        )
+        self.telemetry_notice_window.events.closed += lambda: setattr(self, "telemetry_notice_window", None)
+
+    def telemetry_notice_action(self, choice: str):
+        if choice == "opt_out":
+            self.settings.telemetry_enabled = False
+        elif choice == "accept":
+            self.settings.telemetry_enabled = True
+        self.settings.telemetry_notice_version = max(
+            self.settings.telemetry_notice_version,
+            CURRENT_TELEMETRY_NOTICE_VERSION,
+        )
+        self.save()
+        self.push()
+        maybe_send_telemetry(self.settings, save_fn=self.save)
+        w = getattr(self, "telemetry_notice_window", None)
+        if w is not None:
+            try:
+                w.destroy()
+            except Exception:
+                pass
+            self.telemetry_notice_window = None
         return True
 
     def _daily_update_check(self):
@@ -2152,6 +2193,7 @@ class AppCoordinator:
                 threading.Thread(target=self._topmost_keeper, daemon=True, name="topmost-keeper").start()
             threading.Thread(target=self.lyrics_service.prune_cache, daemon=True).start()
             if not self.screensaver:
+                threading.Timer(5, maybe_send_telemetry, args=(self.settings, self.save)).start()
                 threading.Timer(20, self._daily_update_check).start()
 
     def stop(self):
@@ -2268,6 +2310,8 @@ class AppCoordinator:
                 threading.Timer(0.4, self.open_settings_window).start()
             elif open_on_start == "welcome":
                 threading.Timer(0.4, self.open_welcome_window).start()
+            elif open_on_start == "telemetry_notice" and not self.screensaver:
+                threading.Timer(0.4, self.open_telemetry_notice_window).start()
 
         self.window.events.shown += _on_shown
         self.window.events.moved += self._on_main_moved

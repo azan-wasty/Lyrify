@@ -197,6 +197,10 @@ def _main(argv=None):
         coordinator._open_on_start = "settings"
     elif not settings.welcomed:
         coordinator._open_on_start = "welcome"
+    else:
+        from src.core.telemetry import CURRENT_TELEMETRY_NOTICE_VERSION
+        if settings.telemetry_notice_version < CURRENT_TELEMETRY_NOTICE_VERSION:
+            coordinator._open_on_start = "telemetry_notice"
     try:
         coordinator.launch_window()
     except KeyboardInterrupt:

@@ -441,6 +441,9 @@ class UIBridge:
         self._act("open_welcome")
         return True
 
+    def telemetry_notice_action(self, choice: str) -> bool:
+        return bool(self._act("telemetry_notice_action", choice))
+
     def open_settings(self) -> bool:
         self._act("open_settings")
         return True

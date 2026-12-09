@@ -256,4 +256,5 @@ fetch('https://api.github.com/repos/azan-wasty/Lyrify/releases/latest').then(r=>
 const w=f(/Setup.*\.exe$/)||f(/^Lyrify\.exe$/);
 if(w){$('#dw').href=w.browser_download_url;$('#dwv').textContent=r.tag_name+' · '+w.name}
 if(w)$('#heroDl').href=w.browser_download_url}).catch(()=>{});
+['heroDl','dw'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('click',()=>{try{fetch('/api/ping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event:'download'}),keepalive:true}).catch(()=>{})}catch(_){}})});
 </script></body></html>

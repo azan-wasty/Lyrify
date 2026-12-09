@@ -323,6 +323,14 @@
       </div>
       <div class="themes" id="themes" style="margin-top:12px"></div>
       <p class="note" id="themeCount"></p>
+      <div class="card" style="margin-top:16px">
+        <div class="row">
+          <div class="lbl"><b>Anonymous usage count</b>
+            <span>Hey, thanks for using Lyrify — I originally built this for fun, then decided to publish it. To keep it free and have real numbers for future collabs, Lyrify counts unique installs and version only (never songs, artists, or personal info).</span>
+          </div>
+          <label class="sw"><input type="checkbox" id="telemetryEnabled" checked aria-label="Anonymous usage count"><i></i></label>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -367,6 +375,7 @@
       $('next').addEventListener('click', () => { if (step < LAST) go(1); else act('done'); });
       $('demo').addEventListener('click', () => act('demo'));
       $('artistThemes').addEventListener('change', () => set('artist_themes', $('artistThemes').checked));
+      $('telemetryEnabled').addEventListener('change', () => set('telemetry_enabled', $('telemetryEnabled').checked));
       addEventListener('keydown', e => {
         if (e.key === 'Escape') act('done');
         else if (e.key === 'ArrowRight') { e.preventDefault(); $('next').click(); }
@@ -383,6 +392,7 @@
         $('sources').textContent = 'Play it in your usual app. There is nothing to connect and no account to make.';
         ['hk', 'hk2', 'hk3'].forEach(id => { const el = $(id); if (el) el.textContent = info.hotkey_mods || 'Ctrl+Alt'; });
         $('artistThemes').checked = info.artist_themes !== false;
+        $('telemetryEnabled').checked = info.telemetry_enabled !== false;
 
         const styles = info.styles || [];
         $('styles').innerHTML = styles.map(st => `

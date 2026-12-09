@@ -1,8 +1,19 @@
 Lyrify Privacy Policy
 =====================
 
-Lyrify is a desktop lyrics application. It has no accounts, advertising,
-analytics or telemetry, and does not operate a server that receives song data.
+Lyrify is a desktop lyrics application. It has no accounts or advertising,
+and does not operate a server that receives song data.
+
+Anonymous usage count (optional, on by default):
+To understand how many people use Lyrify, the app sends an anonymous count on
+first run of a version and at most once per day while running. It sends only:
+
+- A randomly generated install ID (UUID v4, not tied to your hardware or identity)
+- App version and operating system (Windows or macOS)
+
+Track titles, artists, audio, and personal information are never included. You
+can turn this off at any time in Settings › Behaviour › Privacy (or from the
+first-boot notice).
 
 Online lyrics and artist lookups are always enabled and cannot be disabled in
 Lyrify. Lyrics and artist lookups send track information to external providers.

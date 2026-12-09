@@ -131,6 +131,11 @@ class AppSettings:
     update_repo: str = "azan-wasty/Lyrify"   # GitHub repo whose releases are checked
     last_update_check: float = 0.0     # when we last looked (daily at most)
     welcomed: bool = False             # first-run welcome shown
+    telemetry_enabled: bool = True     # anonymous unique-install & version count
+    telemetry_notice_version: int = 0  # bumped once the user sees the usage-count notice
+    install_id: str = ""               # random local UUID4; never tied to hardware or identity
+    last_telemetry_ping: float = 0.0   # unix timestamp of the last daily ping
+    last_telemetry_version: str = ""   # last version that recorded an install event
     settings_version: int = 5          # bumped when a default changes for existing installs
 
     # runtime only (not saved)

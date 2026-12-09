@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A quick note from Lyrify</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --hl: #A78BFA;
+      --on-hl: #0b0b0c;
+      --deep: #0f0f10;
+      --bg: #121212;
+      --card: #19191b;
+      --raised: #232325;
+      --raised-2: #2c2c2f;
+      --line: rgba(237, 237, 237, .08);
+      --line-2: rgba(237, 237, 237, .14);
+      --text: #ededed;
+      --dim: #a1a1a6;
+      --faint: #85858b;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --ui: "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", system-ui, sans-serif;
+      --display: "Segoe UI Variable Display", "Segoe UI", "SF Pro Display", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font: 400 14px/20px var(--ui);
+    }
+
+    body { display: grid; grid-template-rows: auto 1fr auto; }
+
+    button { font: inherit; color: inherit; }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 24px;
+      height: 52px;
+      background: var(--deep);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      font: 600 16px/1 var(--display);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand i {
+      width: 8px;
+      height: 16px;
+      border-radius: 2px;
+      background: var(--hl);
+      display: inline-block;
+    }
+
+    main {
+      overflow: auto;
+      padding: 24px 28px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      animation: rise 240ms var(--ease) both;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    h1 { font: 500 22px/28px var(--display); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      color: var(--dim);
+      font-size: 13.5px;
+      line-height: 21px;
+    }
+
+    .card p strong { color: var(--text); font-weight: 500; }
+
+    .meta {
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--faint);
+    }
+
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 24px;
+      background: var(--deep);
+      border-top: 1px solid var(--line);
+    }
+
+    .spacer { flex: 1; }
+
+    .btn {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--raised);
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 150ms var(--ease), transform 120ms var(--ease), filter 150ms var(--ease);
+    }
+
+    .btn:hover { background: var(--raised-2); }
+    .btn:active { transform: scale(.98); }
+
+    .btn.primary {
+      background: var(--hl);
+      border-color: transparent;
+      color: var(--on-hl);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+    }
+
+    .btn.primary:hover { filter: brightness(1.08); }
+    .btn.ghost { background: none; color: var(--dim); }
+    .btn.ghost:hover { background: var(--raised); color: var(--text); }
+
+    button:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="brand"><i></i>Lyrify</div>
+  </header>
+
+  <main>
+    <h1>Hey, thanks for using Lyrify</h1>
+    <div class="card">
+      <p>I originally built this just for fun, then decided to take it a step further and publish it for everyone.</p>
+      <p>To keep Lyrify <strong>completely free</strong> while still making it worthwhile — and to have real numbers for future collabs and partnerships — I just need to know how many people are actually using it.</p>
+      <p>Starting with this version, Lyrify sends a single anonymous count (just a random install ID, app version, and OS). <strong>Never</strong> your songs, artists, or personal info.</p>
+    </div>
+    <p class="meta">You can turn this off anytime under Settings › Behaviour › Privacy.</p>
+  </main>
+
+  <footer>
+    <button class="btn ghost" id="optOut">Opt out</button>
+    <span class="spacer"></span>
+    <button class="btn primary" id="accept" autofocus>Sounds good</button>
+  </footer>
+
+  <script>
+    (function () {
+      const api = () => (window.pywebview && window.pywebview.api) || null;
+      async function send(choice) {
+        const a = api();
+        if (a && a.telemetry_notice_action) {
+          await a.telemetry_notice_action(choice);
+        }
+      }
+      document.getElementById('accept').addEventListener('click', () => send('accept'));
+      document.getElementById('optOut').addEventListener('click', () => send('opt_out'));
+      addEventListener('keydown', e => {
+        if (e.key === 'Escape') send('accept');
+        else if (e.key === 'Enter') { e.preventDefault(); send('accept'); }
+      });
+    })();
+  </script>
+</body>
+
+</html>
