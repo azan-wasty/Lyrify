@@ -108,6 +108,8 @@ class AppCoordinator:
         self._widget_window = None         # the transparent lyrics widget (display mode "Lyrics widget")
         self._main_hidden_for_widget = False
         self._mode_before_widget = DisplayMode.FULLSCREEN_AMBIENT
+        self._icon_window = None           # transparent desktop icon + mode dock for Desktop Wallpaper / None modes
+        self._main_hidden_for_icon = False
         self._quick_window = None          # the quick menu the tray icon opens
         self._quick_closed_at = 0.0
         self._geom_saved_at = 0.0
@@ -714,7 +716,7 @@ class AppCoordinator:
             log.exception("Closing a window failed")
 
     def _sync_miniplayer_visibility(self):
-        for win in (self._mini_window, self._widget_window):
+        for win in (self._mini_window, self._widget_window, self._icon_window):
             if win is None:
                 continue
             try:
@@ -864,6 +866,106 @@ class AppCoordinator:
             except Exception:
                 log.exception("Showing the lyrics widget failed")
 
+    def _icon_rect(self):
+        mx, my, mw, mh = self._monitor_rect_dip()
+        iw, ih = 216, 224
+        x = self.settings.icon_x if self.settings.icon_x >= 0 else mx + 24
+        y = self.settings.icon_y if self.settings.icon_y >= 0 else my + max(24, mh - ih - 64)
+        return (x, y, iw, ih)
+
+    def _make_tool_window(self, win):
+        """Hide the window from the taskbar/Alt+Tab and keep it as a frameless desktop widget."""
+        if sys.platform != "win32" or win is None:
+            return
+        hwnd = self._native_window(win)
+        if not hwnd:
+            return
+        try:
+            import ctypes
+            GWL_EXSTYLE = -20
+            WS_EX_TOOLWINDOW = 0x00000080
+            WS_EX_APPWINDOW = 0x00040000
+            user32 = ctypes.windll.user32
+            ex = user32.GetWindowLongPtrW(ctypes.c_void_p(hwnd), GWL_EXSTYLE)
+            user32.SetWindowLongPtrW(ctypes.c_void_p(hwnd), GWL_EXSTYLE, (ex & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW)
+        except Exception:
+            log.debug("Setting WS_EX_TOOLWINDOW failed", exc_info=True)
+
+    def _create_icon_window(self):
+        gx, gy, gw, gh = self._icon_rect()
+        win = webview.create_window(
+            "Lyrify Icon", self._ui("index.html") + "#view=icon", js_api=self.bridge,
+            frameless=True, easy_drag=True, resizable=False, on_top=False,
+            x=gx, y=gy, width=gw, height=gh,
+            background_color="#000000", transparent=True,
+        )
+        self._icon_window = win
+
+        def _shown():
+            self._make_transparent(win)
+            self._make_tool_window(win)
+            if self.runtime.get("hidden"):
+                try:
+                    win.hide()
+                except Exception:
+                    pass
+
+        def _loaded():
+            self._make_transparent(win)
+            self._make_tool_window(win)
+
+        win.events.shown += _shown
+        win.events.loaded += _loaded
+        win.events.moved += lambda x, y: self._remember_geometry("icon", x=x, y=y)
+        win.events.closed += lambda w=win: self._forget_icon_window(w)
+
+    def _forget_icon_window(self, win=None):
+        if win is None or self._icon_window is win:
+            self._icon_window = None
+
+    def _sync_icon_window(self):
+        """Shows the clickable, movable desktop icon + mode switcher in Desktop Wallpaper and None modes."""
+        if not (HAS_WEBVIEW and self.window):
+            return
+        mode = self.settings.display_mode
+        wanted = mode in (DisplayMode.DESKTOP_WALLPAPER, DisplayMode.NONE) and not self.screensaver
+        if not wanted:
+            win, self._icon_window = self._icon_window, None
+            if win is not None:
+                threading.Thread(target=self._destroy_window, args=(win,), daemon=True, name="icon-close").start()
+            if self._main_hidden_for_icon:
+                self._main_hidden_for_icon = False
+                if not self._main_hidden_for_widget:
+                    try:
+                        self.window.show()
+                    except Exception:
+                        log.exception("Showing main window after None mode failed")
+            return
+        if mode == DisplayMode.NONE:
+            if not self._main_hidden_for_icon:
+                self._main_hidden_for_icon = True
+                try:
+                    self.window.hide()
+                except Exception:
+                    log.exception("Hiding main window for None mode failed")
+        elif self._main_hidden_for_icon:
+            self._main_hidden_for_icon = False
+            try:
+                self.window.show()
+            except Exception:
+                log.exception("Showing main window failed")
+        if self._icon_window is None:
+            try:
+                self._create_icon_window()
+            except Exception:
+                log.exception("Creating desktop icon window failed")
+                self._icon_window = None
+        elif not self.runtime.get("hidden"):
+            try:
+                self._icon_window.show()
+            except Exception:
+                log.exception("Showing desktop icon window failed")
+
     def close_widget(self):
         """The widget's own close button: back to the mode that was showing before it."""
         back = self._mode_before_widget
@@ -889,18 +991,30 @@ class AppCoordinator:
                 if self.pinner.attached:
                     self.pinner.detach()
                 self._sync_extra_windows()
+                self._sync_icon_window()
                 self._sync_widget_window()
                 self._sync_miniplayer_window()
                 return
             if self._widget_window is not None or self._main_hidden_for_widget:
                 self._sync_widget_window()          # leaving the widget: close it, bring the main window back
+            if mode == DisplayMode.NONE:
+                if self.window.fullscreen:
+                    self.window.toggle_fullscreen()
+                if self.pinner.attached:
+                    self.pinner.detach()
+                self._sync_extra_windows()
+                self._sync_icon_window()
+                self._sync_miniplayer_window()
+                return
             if mode == DisplayMode.DESKTOP_WALLPAPER:
                 if self.window.fullscreen:
                     self.window.toggle_fullscreen()
                 self.pinner.attach(self._window_hwnd(), self._monitor_rect())
                 self._sync_extra_windows()
+                self._sync_icon_window()
                 self._sync_miniplayer_window()
                 return
+            self._sync_icon_window()
             if self.pinner.attached:
                 self.pinner.detach()
             self._sync_extra_windows()
@@ -2219,7 +2333,7 @@ class AppCoordinator:
                 pin.detach()
         except Exception:
             pass
-        windows = [self._quick_window, self._mini_window, self._widget_window, self.settings_window, self._sync_window, self.window] + [win for win, _ in self.extra_windows]
+        windows = [self._quick_window, self._mini_window, self._widget_window, self._icon_window, self.settings_window, self._sync_window, self.window] + [win for win, _ in self.extra_windows]
         self._fade_out(windows)
         for w in windows:
             if w is not None:
@@ -2296,6 +2410,9 @@ class AppCoordinator:
                     self.set_display_mode(DisplayMode.FULLSCREEN_AMBIENT)
                 else:
                     self._sync_extra_windows()
+                    self._sync_icon_window()
+            elif self.settings.display_mode == DisplayMode.NONE:
+                self._sync_icon_window()
             elif self.settings.display_mode == DisplayMode.FULLSCREEN_AMBIENT:
                 # pywebview's fullscreen stops at the taskbar; cover the whole monitor ourselves
                 from src.core.desktop import cover_monitor

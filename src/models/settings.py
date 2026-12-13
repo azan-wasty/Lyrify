@@ -30,6 +30,7 @@ class DisplayMode(Enum):
     DESKTOP_OVERLAY = "DESKTOP_OVERLAY"       # Transparent floating desktop HUD
     MINIPLAYER = "MINIPLAYER"                 # Small always-on-top player: cover, controls, seek bar, current line
     DESKTOP_WIDGET = "DESKTOP_WIDGET"         # Transparent, movable, resizable animated-lyrics widget that floats above every window
+    NONE = "NONE"                             # Everything off except the always-on desktop music icon
 
 
 POSITIONS = ["center", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right", "custom"]
@@ -74,6 +75,8 @@ class AppSettings:
     widget_y: int = -1
     widget_w: int = 720
     widget_h: int = 220
+    icon_x: int = -1
+    icon_y: int = -1
 
     # look
     auto_theme: bool = False           # colours from the album art ("Auto Sync")

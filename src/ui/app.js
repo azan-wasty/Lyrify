@@ -31,7 +31,7 @@
   // background effects + the instrumental-break icon (see "Background effects" below)
   const fx = { cur: null, prev: null, fadeAt: 0, effect: '', key: '', t: 0, last: 0, dirty: true, animating: false, bands: null, lvl: 0 };
   let ilOn = false;
-  let ilDocked = false;
+  let deskIconOn = false;
 
   const body = document.getElementById('appBody');
   // The floating miniplayer window loads this same page with #view=mini (a fragment: a ?query on a file:// URL can make WebView2 look for a file that does not exist): it stays in the
@@ -42,6 +42,8 @@
   // The lyrics widget window loads this page with #view=widget: transparent, always on top, lyrics only.
   const forcedWidget = new URLSearchParams(location.hash.replace(/^#/, '')).get('view') === 'widget';
   if (forcedWidget) body.classList.add('widget-overlay');
+  const forcedIcon = new URLSearchParams(location.hash.replace(/^#/, '')).get('view') === 'icon';
+  if (forcedIcon) body.classList.add('icon-overlay');
   const stageEl = document.getElementById('stage');
   const stageW = () => (stageEl && stageEl.clientWidth) || innerWidth;
   // the lyrics live above the now-bar, so everything is sized from the height that is really left
@@ -166,7 +168,7 @@
     if (notify) call('set_display_style', s);
   }
 
-  const MODES = ['DESKTOP_WALLPAPER', 'FULLSCREEN_AMBIENT', 'DESKTOP_OVERLAY', 'MINIPLAYER', 'DESKTOP_WIDGET'];
+  const MODES = ['DESKTOP_WALLPAPER', 'FULLSCREEN_AMBIENT', 'DESKTOP_OVERLAY', 'MINIPLAYER', 'DESKTOP_WIDGET', 'NONE'];
   let modeBeforeMini = 'FULLSCREEN_AMBIENT';
   let wallpaperLoaded = false;
   let wallpaperRev = 0;
@@ -209,6 +211,7 @@
     body.classList.toggle('mode-floating', m === 'DESKTOP_OVERLAY');
     body.classList.toggle('mode-mini', m === 'MINIPLAYER');
     body.classList.toggle('mode-widget', m === 'DESKTOP_WIDGET');
+    body.classList.toggle('mode-none', m === 'NONE');
     if (m === 'DESKTOP_WALLPAPER' || cfg.fullscreen_bg === 'wallpaper') loadWallpaper();
     if (m === 'MINIPLAYER') miniLine = -2;           // redraw the current line in the new view
     document.querySelectorAll('[data-mode-pick]').forEach(b => b.classList.toggle('active', b.dataset.modePick === m));
@@ -217,6 +220,7 @@
     lastBarKey = '';
     syncBarHeight();
     computeUnit();
+    syncDeskIcon();
     if (notify) call('set_display_mode', m);
   }
 
@@ -404,6 +408,7 @@
     applyPalette();
     computeUnit();
     applyArtistTheme(s);
+    syncDeskIcon();
   }
 
   // ---------- Artist Theme ----------
@@ -501,7 +506,8 @@
     if (coverView) coverView.hidden = (next !== 'art');
     document.querySelectorAll('[data-layout-pick]').forEach(b => b.classList.toggle('on', b.dataset.layoutPick === next));
     syncBarHeight();
-    computeUnit();                  // the split view gives the lyrics a narrower stage
+    computeUnit();
+    syncDeskIcon();                  // the split view gives the lyrics a narrower stage
     fx.dirty = true;
     layoutKey = '';
   }
@@ -743,7 +749,9 @@
   // gap, or for a song with no lyrics). The bars follow the real spectrum when Lyrify can hear the music;
   // otherwise they dance to the tempo (or a gentle pattern), so they are never dead.
   const ilEl = document.getElementById('interlude');
-  const ilBars = ilEl ? Array.from(document.querySelectorAll('.il-eq u')) : [];
+  const deskIconEl = document.getElementById('deskIcon');
+  const diArt = document.getElementById('diArt');
+  const ilBars = Array.from(document.querySelectorAll('.il-eq u, .di-eq u'));
   const ilVals = ilBars.map(() => 0);
   const ilNote = document.getElementById('ilNote');
   let ilAnimating = false, ilLast = 0;
@@ -758,16 +766,79 @@
     // no lyrics at all (looking, none found, instrumental, offline, untimed, outro): every view shows the icon
     return live && !!(track && track.title);
   }
-  function interludeDockedWanted() {
-    if (!cfg.interlude_always_on || cfg.hidden || ilOn) return false;
-    if (!(track && track.title)) return false;
-    if (mode === 'DESKTOP_WALLPAPER' || mode === 'DESKTOP_OVERLAY') return true;
-    if (mode === 'FULLSCREEN_AMBIENT' && layout === 'lyrics') return true;
-    return false;
+  function deskIconWanted() {
+    if (cfg.hidden || forcedMini || forcedWidget) return false;
+    if (forcedIcon) return true;
+    if (!cfg.interlude_always_on) return false;
+    return mode === 'DESKTOP_OVERLAY' || mode === 'FULLSCREEN_AMBIENT';
+  }
+  function syncDeskIcon() {
+    const on = deskIconWanted();
+    if (on !== deskIconOn) {
+      deskIconOn = on;
+      body.classList.toggle('desk-icon-on', on);
+      if (on && !forcedIcon) applyDeskIconPos();
+    }
+    body.classList.toggle('icon-only-dock', !!forcedIcon && !cfg.interlude_always_on);
+  }
+  function applyDeskIconPos() {
+    if (!deskIconEl) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem('lyrify.deskIconPos') || 'null');
+      if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
+        const w = deskIconEl.offsetWidth || 168, h = deskIconEl.offsetHeight || 168;
+        const left = Math.max(8, Math.min(innerWidth - w - 8, saved.x * innerWidth));
+        const top = Math.max(8, Math.min(innerHeight - h - 8, saved.y * innerHeight));
+        deskIconEl.style.left = left + 'px';
+        deskIconEl.style.top = top + 'px';
+        deskIconEl.style.bottom = 'auto';
+        deskIconEl.style.right = 'auto';
+      }
+    } catch (_) { }
+  }
+    if (deskIconEl) {
+    addEventListener('resize', () => { if (!forcedIcon) applyDeskIconPos(); });
+    let dragPid = null, dragOffX = 0, dragOffY = 0;
+    deskIconEl.addEventListener('pointerdown', e => {
+      if (forcedIcon || e.button !== 0 || e.target.closest('button, .nb-track')) return;
+      dragPid = e.pointerId;
+      const r = deskIconEl.getBoundingClientRect();
+      dragOffX = e.clientX - r.left;
+      dragOffY = e.clientY - r.top;
+      deskIconEl.classList.add('dragging');
+      try { deskIconEl.setPointerCapture(e.pointerId); } catch (_) { }
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    deskIconEl.addEventListener('pointermove', e => {
+      if (dragPid !== e.pointerId) return;
+      const w = deskIconEl.offsetWidth || 168, h = deskIconEl.offsetHeight || 168;
+      const left = Math.max(8, Math.min(innerWidth - w - 8, e.clientX - dragOffX));
+      const top = Math.max(8, Math.min(innerHeight - h - 8, e.clientY - dragOffY));
+      deskIconEl.style.left = left + 'px';
+      deskIconEl.style.top = top + 'px';
+      deskIconEl.style.bottom = 'auto';
+      deskIconEl.style.right = 'auto';
+    });
+    const endDrag = e => {
+      if (dragPid !== e.pointerId) return;
+      dragPid = null;
+      deskIconEl.classList.remove('dragging');
+      try { deskIconEl.releasePointerCapture(e.pointerId); } catch (_) { }
+      const r = deskIconEl.getBoundingClientRect();
+      try {
+        localStorage.setItem('lyrify.deskIconPos', JSON.stringify({
+          x: r.left / Math.max(1, innerWidth),
+          y: r.top / Math.max(1, innerHeight),
+        }));
+      } catch (_) { }
+    };
+    deskIconEl.addEventListener('pointerup', endDrag);
+    deskIconEl.addEventListener('pointercancel', endDrag);
   }
   function ilFrame(now) {
     ilAnimating = false;
-    if (!ilEl || (!ilOn && !ilDocked)) return;
+    if ((!ilEl || !ilOn) && (!deskIconEl || !deskIconOn)) return;
     const live = playing || standalone, calm = reduceMotion();
     ilAnimating = live && !calm;
     const dt = ilLast ? Math.min(0.1, (now - ilLast) / 1000) : 0.016;
@@ -790,7 +861,8 @@
       if (Math.abs(sc - (u._sc ?? -1)) > 0.008) { u._sc = sc; u.style.transform = `scaleY(${sc.toFixed(3)})`; }
     });
     const pulse = live && !calm ? Math.min(1, 0.6 * Math.min(1, kick) + 0.7 * (sum / Math.max(1, ilBars.length))) : 0;
-    ilEl.style.setProperty('--il-pulse', pulse.toFixed(3));
+    if (ilEl) ilEl.style.setProperty('--il-pulse', pulse.toFixed(3));
+    if (deskIconEl) deskIconEl.style.setProperty('--il-pulse', pulse.toFixed(3));
     // the split view's cover leans in with the beat too
     document.documentElement.style.setProperty('--beat-cover', pulse.toFixed(3));
   }
@@ -872,7 +944,7 @@
     else document.documentElement.style.removeProperty('--art');
     body.classList.toggle('has-art', !!src);
     setBackground(src);
-    for (const img of [albumArt, coverFull, miniArt, spArt, ilArt]) swapImage(img, src);
+    for (const img of [albumArt, coverFull, miniArt, spArt, ilArt, diArt]) swapImage(img, src);
     body.classList.toggle('art-soft', !sharp);
   }
   document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => {
@@ -2026,8 +2098,7 @@
     }
     const il = interludeWanted(loc);
     if (il !== ilOn) { ilOn = il; body.classList.toggle('interlude-on', il); }
-    const docked = interludeDockedWanted();
-    if (docked !== ilDocked) { ilDocked = docked; body.classList.toggle('interlude-docked', docked); }
+    syncDeskIcon();
     const note = il && loc.kind === 'status' ? loc.text : '';
     if (ilNote && ilNote.textContent !== note) ilNote.textContent = note;
     const key = loc.kind === 'status' ? `status|${loc.text}` : loc.kind === 'word'
@@ -2143,8 +2214,7 @@
       miniFrame(loc, pos);
       const il = interludeWanted(loc);
       if (il !== ilOn) { ilOn = il; body.classList.toggle('interlude-on', il); layoutKey = ''; }
-      const docked = interludeDockedWanted();
-      if (docked !== ilDocked) { ilDocked = docked; body.classList.toggle('interlude-docked', docked); }
+      syncDeskIcon();
       ilFrame(now);
     } else if (!cfg.hidden) {
       loc = update(pos);
@@ -2352,7 +2422,7 @@
   // Controls must keep their own presses, or dragging a seek bar would drag the window instead.
   const canDragWindow = () => forcedMini || forcedWidget
     || body.classList.contains('mode-mini') || body.classList.contains('mode-floating');
-  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz, .wg-bar, .interlude button, .interlude .nb-track, .mode-dock button, .art-mode-bar button, .wall-mode-dock button';
+  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz, .wg-bar, .desk-icon, .mode-dock button, .art-mode-bar button, .wall-mode-dock button';
   ['mousedown', 'touchstart'].forEach(type => addEventListener(type, e => {
     if (e.target && e.target.closest && e.target.closest(NO_WINDOW_DRAG)) e.stopImmediatePropagation();
     // a locked widget cannot be dragged anywhere
@@ -2376,8 +2446,8 @@
     b.addEventListener('click', () => {
       const target = b.dataset.modePick;
       if (!target || target === mode) return;
-      if (forcedMini || forcedWidget) {
-        body.style.visibility = 'hidden';
+      if (forcedMini || forcedWidget || forcedIcon) {
+        if (forcedMini || forcedWidget) body.style.visibility = 'hidden';
         call('set_display_mode', target);
       } else {
         setMode(target, true);

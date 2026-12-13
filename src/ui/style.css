@@ -4245,131 +4245,196 @@ body.mode-fullscreen .cover-art-frame .cover-full {
   background: color-mix(in srgb, var(--hl) 45%, rgba(255, 255, 255, .15));
 }
 
-/* Desktop wallpaper mode corner switcher */
+/* Desktop wallpaper mode corner switcher (handled by #view=icon window when active) */
 .wall-mode-dock {
   display: none;
 }
-body.mode-wallpaper .wall-mode-dock {
-  position: fixed;
-  top: 18px;
-  right: 18px;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 4px;
-  border-radius: 99px;
-  background: rgba(10, 10, 14, .48);
-  border: 1px solid rgba(255, 255, 255, .1);
-  backdrop-filter: blur(14px);
-  opacity: .22;
-  transition: opacity .25s ease, transform .25s ease;
-}
-body.mode-wallpaper .wall-mode-dock:hover,
-body.mode-wallpaper.controls-revealed .wall-mode-dock {
-  opacity: 1;
-}
 
 /* ══════════════════════════════════════════════
-   INSTRUMENTAL CONTROLS & ALWAYS-ON DESKTOP ICON
+   ALWAYS-ON MOVABLE DESKTOP MUSIC ICON
    ══════════════════════════════════════════════ */
-.il-ctl {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  pointer-events: auto;
-}
-.il-ctl .nb-btn,
-.il-ctl .nb-play {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 0;
-  background: rgba(255, 255, 255, .08);
-  color: rgba(255, 255, 255, .86);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background .16s ease, transform .16s ease, color .16s ease;
-}
-.il-ctl .nb-play {
-  width: 34px;
-  height: 34px;
-  background: color-mix(in srgb, var(--hl) 32%, rgba(255, 255, 255, .12));
-  color: #fff;
-}
-.il-ctl .nb-btn:hover,
-.il-ctl .nb-play:hover {
-  background: color-mix(in srgb, var(--hl) 52%, rgba(255, 255, 255, .18));
-  transform: scale(1.08);
-}
-.il-seek {
-  width: clamp(140px, 22vw, 240px);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  pointer-events: auto;
-}
-.il-seek .nb-time {
-  font-size: 11px;
-  opacity: .72;
-}
-body[data-layout="art"] .interlude .il-ctl,
-body[data-layout="art"] .interlude .il-seek {
+.desk-icon {
   display: none;
-}
-
-/* Always-on frameless corner icon (like a desktop clock widget) */
-body.interlude-docked:not(.interlude-on) .interlude {
   position: fixed;
-  inset: auto auto calc(var(--nb-h) + 20px) 22px;
-  z-index: 12;
-  display: flex;
+  left: 24px;
+  bottom: calc(var(--nb-h) + 22px);
+  z-index: 30;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 0;
-  opacity: 1;
+  padding: 6px;
   pointer-events: auto;
-  transition: opacity .45s ease, transform .5s cubic-bezier(.22, 1, .36, 1);
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  transition: opacity .35s ease;
 }
-body.mode-wallpaper.interlude-docked:not(.interlude-on) .interlude {
-  inset: auto auto 28px 28px;
+body.desk-icon-on .desk-icon {
+  display: flex;
 }
-body.interlude-docked:not(.interlude-on) .interlude .il-cover {
+body.mode-wallpaper.desk-icon-on .desk-icon {
+  bottom: 28px;
+}
+.desk-icon.dragging {
+  cursor: grabbing;
+}
+.desk-icon button,
+.desk-icon .nb-track {
+  cursor: pointer !important;
+  pointer-events: auto;
+}
+.di-art-wrap {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .06);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .14);
+  transform: scale(calc(1 + var(--il-pulse, 0) * .045));
+  transition: transform .12s ease;
+}
+.di-art-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+}
+body.has-art .di-art-wrap img {
   display: block;
-  width: 72px;
-  height: 72px;
-  border-radius: 16px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .12);
 }
-body.interlude-docked:not(.interlude-on) .interlude .il-eq {
+.di-ph {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  color: rgba(255, 255, 255, .45);
+}
+body.has-art .di-ph {
+  display: none;
+}
+.di-eq {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
   height: 16px;
   gap: 3px;
 }
-body.interlude-docked:not(.interlude-on) .interlude .il-eq u {
+.di-eq u {
+  display: block;
   width: 3px;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--hl);
+  transform-origin: bottom center;
+  transform: scaleY(.12);
 }
-body.interlude-docked:not(.interlude-on) .interlude .il-ctl {
+.di-ctl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.di-ctl .nb-btn,
+.di-ctl .nb-play {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(16, 16, 22, .58);
+  backdrop-filter: blur(10px);
+  color: rgba(255, 255, 255, .9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .16s ease, transform .16s ease;
+}
+.di-ctl .nb-play {
+  width: 30px;
+  height: 30px;
+  background: color-mix(in srgb, var(--hl) 42%, rgba(16, 16, 22, .72));
+  color: #fff;
+}
+.di-ctl .nb-btn:hover,
+.di-ctl .nb-play:hover {
+  background: color-mix(in srgb, var(--hl) 65%, rgba(255, 255, 255, .2));
+  transform: scale(1.08);
+}
+.di-seek {
+  width: 172px;
+  display: flex;
+  align-items: center;
   gap: 6px;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(16, 16, 22, .45);
+  backdrop-filter: blur(10px);
 }
-body.interlude-docked:not(.interlude-on) .interlude .il-ctl .nb-btn {
-  width: 24px;
-  height: 24px;
-}
-body.interlude-docked:not(.interlude-on) .interlude .il-ctl .nb-play {
-  width: 28px;
-  height: 28px;
-}
-body.interlude-docked:not(.interlude-on) .interlude .il-seek {
-  width: 128px;
-  gap: 5px;
-}
-body.interlude-docked:not(.interlude-on) .interlude .il-seek .nb-time {
+.di-seek .nb-time {
   font-size: 10px;
+  min-width: 28px;
+  opacity: .8;
 }
-body.interlude-docked:not(.interlude-on) .interlude .il-note {
+.di-seek .nb-track {
+  flex: 1;
+  min-width: 72px;
+}
+
+/* Mode switcher inside the #view=icon transparent desktop window */
+.icon-mode-dock {
   display: none;
+  margin-top: 2px;
+  padding: 2px 4px;
+  background: rgba(16, 16, 22, .62);
+}
+body.icon-overlay .icon-mode-dock {
+  display: inline-flex;
+}
+body.icon-overlay .icon-mode-dock .md-btn {
+  width: 22px;
+  height: 20px;
+}
+
+/* Transparent #view=icon window (used in Desktop Wallpaper and None modes) */
+body.icon-overlay,
+body.mode-none {
+  background: transparent !important;
+}
+body.icon-overlay .bg-wall,
+body.icon-overlay .bg-blur,
+body.icon-overlay .bg-fx,
+body.icon-overlay .bg-overlay,
+body.icon-overlay .lyric-stage,
+body.icon-overlay .cover-view,
+body.icon-overlay .split-view,
+body.icon-overlay .interlude,
+body.icon-overlay .now-bar,
+body.icon-overlay .mini,
+body.icon-overlay .wg,
+body.icon-overlay .rz-layer,
+body.mode-none .bg-wall,
+body.mode-none .bg-blur,
+body.mode-none .bg-fx,
+body.mode-none .bg-overlay,
+body.mode-none .lyric-stage,
+body.mode-none .cover-view,
+body.mode-none .split-view,
+body.mode-none .interlude,
+body.mode-none .now-bar {
+  display: none !important;
+}
+body.icon-overlay .desk-icon {
+  display: flex !important;
+  inset: 0 !important;
+  justify-content: center;
+  align-items: center;
+  padding: 6px;
+}
+body.icon-overlay.icon-only-dock .di-art-wrap,
+body.icon-overlay.icon-only-dock .di-eq,
+body.icon-overlay.icon-only-dock .di-ctl,
+body.icon-overlay.icon-only-dock .di-seek {
+  display: none !important;
 }
