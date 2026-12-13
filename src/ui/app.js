@@ -31,6 +31,7 @@
   // background effects + the instrumental-break icon (see "Background effects" below)
   const fx = { cur: null, prev: null, fadeAt: 0, effect: '', key: '', t: 0, last: 0, dirty: true, animating: false, bands: null, lvl: 0 };
   let ilOn = false;
+  let ilDocked = false;
 
   const body = document.getElementById('appBody');
   // The floating miniplayer window loads this same page with #view=mini (a fragment: a ?query on a file:// URL can make WebView2 look for a file that does not exist): it stays in the
@@ -113,9 +114,9 @@
     return Math.max(w, 0.72);
   }
 
-  // One base size does not suit every style: Pop shows a single huge word, while these draw many small
-  // ones (graph words are .3 to .6 of the base, line and code rows about .4 to .6).
-  const STYLE_ZOOM = { CONSTELLATION: 1.65, BRANCHES: 1.5, WEB: 1.4, LINE: 1.25, BASE: 1.25 };
+  // One base size does not suit every style: Pop/Inkblot/Squeeze show a single hero word, while
+  // graph/line/code styles draw many smaller words. Each value calibrates font_scale = 1.0 to its frame.
+  const STYLE_ZOOM = { CONSTELLATION: 1.65, BRANCHES: 1.5, WEB: 1.4, LINE: 1.25, BASE: 1.25, CODE: 1.15, CODE_VISUAL: 1.15 };
 
   function computeUnit() {
     const floating = mode === 'DESKTOP_OVERLAY';
@@ -210,6 +211,9 @@
     body.classList.toggle('mode-widget', m === 'DESKTOP_WIDGET');
     if (m === 'DESKTOP_WALLPAPER' || cfg.fullscreen_bg === 'wallpaper') loadWallpaper();
     if (m === 'MINIPLAYER') miniLine = -2;           // redraw the current line in the new view
+    document.querySelectorAll('[data-mode-pick]').forEach(b => b.classList.toggle('active', b.dataset.modePick === m));
+    const [ax] = anchor();
+    document.documentElement.style.setProperty('--ox', ((ax - 0.5) * innerWidth) + 'px');
     lastBarKey = '';
     syncBarHeight();
     computeUnit();
@@ -244,6 +248,23 @@
   function applyPalette(p) {
     if (p) lastPalette = p;
     const root = document.documentElement.style;
+    const hasArt = body.classList.contains('has-art') && lastPalette && lastPalette.highlight;
+    if (cfg.artist_style) {
+      // Artist themes keep their signature font, weight, tilt, slab and CSS effects, while cover art
+      // determines their accent colour on top of the theme when artwork is available.
+      if (cfg.artist_hl) root.setProperty('--artist-hl', cfg.artist_hl);
+      if (hasArt) {
+        const tuned = activeMood() ? moodColor(lastPalette.highlight, activeMood()) : lastPalette.highlight;
+        root.setProperty('--hl', variant && variant.hue ? hueShift(tuned, variant.hue) : tuned);
+      } else if (cfg.artist_hl) {
+        root.setProperty('--hl', cfg.artist_hl);
+      }
+      if (cfg.artist_lyric) root.setProperty('--lyric', cfg.artist_lyric);
+      else root.removeProperty('--lyric');
+      root.removeProperty('--secondary');
+      return;
+    }
+    root.removeProperty('--artist-hl');
     if (cfg.auto_theme === false) {
       root.setProperty('--hl', cfg.highlight_color);
       root.setProperty('--lyric', cfg.lyric_color);
@@ -255,8 +276,6 @@
       const tuned = activeMood() ? moodColor(base, activeMood()) : base;
       root.setProperty('--hl', variant && variant.hue ? hueShift(tuned, variant.hue) : tuned);
     }
-    if (cfg.artist_style && cfg.artist_hl) root.setProperty('--hl', cfg.artist_hl);   // artist colour wins
-    if (cfg.artist_style && cfg.artist_lyric) root.setProperty('--lyric', cfg.artist_lyric);
   }
 
   // ---------- Mood ----------
@@ -320,6 +339,7 @@
     'top-left': [0.3, 0.24], 'top-right': [0.7, 0.24], 'bottom-left': [0.3, 0.76], 'bottom-right': [0.7, 0.76],
   };
   function anchor() {
+    if (mode === 'FULLSCREEN_AMBIENT') return POSITIONS.center;
     if (cfg.position === 'custom') return [cfg.custom_x ?? 0.5, cfg.custom_y ?? 0.5];
     return POSITIONS[cfg.position] || POSITIONS.center;
   }
@@ -588,6 +608,73 @@
         g.addColorStop(0, rgba(c, 0.6 * ga)); g.addColorStop(1, rgba(c, 0));
         ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       }
+    } else if (effect === 'prism') {
+      // rotating chromatic light beams refracting the cover's palette colours
+      ctx.fillStyle = rgba(sc.avg.map(v => v * 0.32), ga);
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i++) {
+        const c = sc.cols[i % sc.cols.length];
+        const ang = t * (0.08 + i * 0.025) * (i % 2 ? -1 : 1) + i * 0.8;
+        const bw = m * (0.36 + 0.08 * Math.sin(t * 0.3 + i)) * (1 + lvl * 0.2);
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.rotate(ang);
+        const g = ctx.createLinearGradient(-bw, 0, bw, 0);
+        g.addColorStop(0, rgba(c, 0));
+        g.addColorStop(0.5, rgba(c, (0.34 + kick * 0.14) * ga));
+        g.addColorStop(1, rgba(c, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(-bw, -m, bw * 2, m * 2);
+        ctx.restore();
+      }
+    } else if (effect === 'vinyl') {
+      // slow-spinning cover disc in the centre with radial vinyl grooves and a beat halo
+      ctx.fillStyle = rgba(sc.avg.map(v => v * 0.35), ga);
+      ctx.fillRect(0, 0, W, H);
+      const rDisc = Math.min(W, H) * (0.42 + kick * 0.02 + lvl * 0.015);
+      ctx.save();
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, rDisc, 0, Math.PI * 2); ctx.clip();
+      fxCover(ctx, img, W / 2, H / 2, rDisc * 2.1, t * 0.35, ga);
+      ctx.restore();
+      ctx.strokeStyle = rgba([255, 255, 255], 0.09 * ga);
+      ctx.lineWidth = Math.max(1, m * 0.004);
+      for (let k = 1; k <= 4; k++) {
+        ctx.beginPath(); ctx.arc(W / 2, H / 2, rDisc * (0.35 + k * 0.15), 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      const halo = ctx.createRadialGradient(W / 2, H / 2, rDisc * 0.85, W / 2, H / 2, rDisc * 1.45);
+      halo.addColorStop(0, rgba(sc.cols[0], (0.28 + kick * 0.22) * ga));
+      halo.addColorStop(1, rgba(sc.cols[0], 0));
+      ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
+    } else if (effect === 'ripple') {
+      // concentric expanding waves in the cover's vivid colours
+      fxCover(ctx, img, W / 2, H / 2, m * 1.25, t * 0.02, ga * 0.72);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i++) {
+        const phase = (t * 0.22 + i * 0.25) % 1;
+        const r = m * 0.78 * phase;
+        const c = sc.cols[i % sc.cols.length];
+        const alpha = (1 - phase) * (0.32 + kick * 0.22 + lvl * 0.12) * ga;
+        ctx.strokeStyle = rgba(c, alpha);
+        ctx.lineWidth = Math.max(2, m * (0.045 + 0.03 * kick));
+        ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else if (effect === 'ember') {
+      // warm rising bokeh particles in the cover's colours over a deep cover wash
+      ctx.fillStyle = rgba(sc.avg.map(v => v * 0.34), ga);
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 12; i++) {
+        const c = sc.cols[i % sc.cols.length];
+        const seed = (i * 0.6180339) % 1;
+        const px = W * (0.08 + 0.84 * ((seed + 0.04 * Math.sin(t * 0.4 + i * 1.7)) % 1));
+        const py = H * (1.1 - ((t * (0.06 + (i % 4) * 0.02) + seed) % 1.2));
+        const r = m * (0.06 + (i % 3) * 0.035) * (1 + kick * 0.28 + lvl * 0.18);
+        const g = ctx.createRadialGradient(px, py, 0, px, py, r);
+        g.addColorStop(0, rgba(c, (0.55 + kick * 0.2) * ga)); g.addColorStop(1, rgba(c, 0));
+        ctx.fillStyle = g; ctx.fillRect(px - r, py - r, r * 2, r * 2);
+      }
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -623,7 +710,7 @@
     fx.animating = live || fading;
     if (!fx.animating && !fx.dirty) return;
     // a small canvas for the swirling effects (the CSS blur smooths it), a bigger one for the ones that keep the cover recognisable
-    const blur = cfg.album_blur ?? 18, wide = e === 'drift' || e === 'pulse';
+    const blur = cfg.album_blur ?? 18, wide = e === 'drift' || e === 'pulse' || e === 'vinyl' || e === 'ripple';
     const base = wide ? (blur < 6 ? 640 : 384) : 128;
     const key = e + '|' + innerWidth + '|' + innerHeight + '|' + base + '|' + blur;
     if (key !== fx.key) {
@@ -671,9 +758,16 @@
     // no lyrics at all (looking, none found, instrumental, offline, untimed, outro): every view shows the icon
     return live && !!(track && track.title);
   }
+  function interludeDockedWanted() {
+    if (!cfg.interlude_always_on || cfg.hidden || ilOn) return false;
+    if (!(track && track.title)) return false;
+    if (mode === 'DESKTOP_WALLPAPER' || mode === 'DESKTOP_OVERLAY') return true;
+    if (mode === 'FULLSCREEN_AMBIENT' && layout === 'lyrics') return true;
+    return false;
+  }
   function ilFrame(now) {
     ilAnimating = false;
-    if (!ilEl || !ilOn) return;
+    if (!ilEl || (!ilOn && !ilDocked)) return;
     const live = playing || standalone, calm = reduceMotion();
     ilAnimating = live && !calm;
     const dt = ilLast ? Math.min(0.1, (now - ilLast) / 1000) : 0.016;
@@ -1094,23 +1188,23 @@
         // justified typographic wall: every row scaled to the same column width
         for (let k = Math.max(0, wi - 3); k < wi; k++) {
           const d = wi - k;
-          slots.push(slot(li, k, W[k], 'past', { s: fit(W[k].text, 0.38, 1.55), o: d >= 3 ? 0.6 : 1 }));
+          slots.push(slot(li, k, W[k], 'past', { s: fit(W[k].text, 0.35, 1.02), o: d >= 3 ? 0.6 : 1 }));
         }
-        slots.push(slot(li, wi, W[wi], 'active', { s: fit(W[wi].text, 0.38, 1.55) }));
-        if (showGhost) slots.push(slot(li, wi + 1, W[wi + 1], 'ghost', { s: fit(W[wi + 1].text, 0.3, 0.9) * 0.6, o: 0.5 }));
+        slots.push(slot(li, wi, W[wi], 'active', { s: fit(W[wi].text, 0.35, 1.02) }));
+        if (showGhost) slots.push(slot(li, wi + 1, W[wi + 1], 'ghost', { s: fit(W[wi + 1].text, 0.28, 0.65) * 0.72, o: 0.5 }));
         return stackAroundActive(slots, -0.06, 0.85);
       }
 
       case 'FISHEYE':
       case 'FISHEYE_VISUAL': {
         // convex stack: the sung word sits closest to the glass
-        const SCALE = [1.32, 0.8, 0.52];
+        const SCALE = [1.02, 0.68, 0.46];
         const OPAC = [1, 0.95, 0.5];
         for (let d = 2; d >= 1; d--) {
           const k = wi - d;
           if (k >= 0) slots.push(slot(li, k, W[k], 'past', { kind: 'fx', s: SCALE[d], o: OPAC[d], italic: d === 2, z: -40 * d }));
         }
-        slots.push(slot(li, wi, W[wi], 'active', { kind: 'fx', s: Math.min(SCALE[0], fit(W[wi].text, 0.5, SCALE[0])), r: -1.5, z: 30 }));
+        slots.push(slot(li, wi, W[wi], 'active', { kind: 'fx', s: Math.min(SCALE[0], fit(W[wi].text, 0.45, SCALE[0])), r: -1.5, z: 30 }));
         for (let d = 1; d <= 2; d++) {
           const k = wi + d;
           if (k < W.length && (d === 1 || prog > 0.4)) {
@@ -1122,7 +1216,7 @@
 
       case 'INKBLOT':
       case 'SQUEEZE': {
-        const s = fit(W[wi].text, 0.7, 2.0);
+        const s = fit(W[wi].text, 0.55, 1.12);
         slots.push(slot(li, wi, W[wi], 'active', { s, y: area.centre, wpx: emWidth(W[wi].text, W[wi].icon) * unit * s }));
         return slots;
       }
@@ -1131,9 +1225,9 @@
         return [];
 
       case 'POP': {
-        // one word at a time, big, springing in
-        const s = fit(W[wi].text, 0.7, 2.1);
-        const [jx, jy] = jitter(li, wi, emWidth(W[wi].text) * unit * s, unit * s, area, 0.9, 0.35);
+        // one word at a time, hero-sized, springing in
+        const s = fit(W[wi].text, 0.55, 1.12);
+        const [jx, jy] = jitter(li, wi, emWidth(W[wi].text) * unit * s, unit * s, area, 0.85, 0.32);
         slots.push(slot(li, wi, W[wi], 'active', { s, x: jx, y: area.centre + jy }));
         return slots;
       }
@@ -1146,12 +1240,12 @@
           const ang = k * 2.39996 + li * 0.7;          // golden angle spreads them evenly
           const rad = 0.72 + 0.28 * hash01(li * 97 + k);
           slots.push(slot(li, k, W[k], 'past', {
-            s: Math.min(0.5, fit(W[k].text, 0.28, 0.5)),
+            s: Math.min(0.42, fit(W[k].text, 0.25, 0.42)),
             x: Math.cos(ang) * rx * rad, y: area.centre + Math.sin(ang) * ry * rad,
             r: (hash01(li * 31 + k) - 0.5) * 30 * (variant ? variant.scatter : 1), o: 0.42,
           }));
         }
-        const ss = fit(W[wi].text, 0.6, 1.5);
+        const ss = fit(W[wi].text, 0.5, 1.05);
         const [jx, jy] = jitter(li, wi, emWidth(W[wi].text) * unit * ss, unit * ss, area, 0.7, 0.3);
         slots.push(slot(li, wi, W[wi], 'active', {
           s: ss, x: jx, y: area.centre + jy, r: (hash01(li * 13 + wi) - 0.5) * 10,
@@ -1200,7 +1294,7 @@
       case 'ORBIT': {
         // the line rides a carousel that turns to bring the sung word to the front
         const R = Math.min(innerWidth * 0.34, unit * 3.6);
-        const sOf = (w, k) => k === wi ? fit(w.text, 0.5, 1.15) : Math.min(0.8, fit(w.text, 0.35, 0.8));
+        const sOf = (w, k) => k === wi ? fit(w.text, 0.45, 0.96) : Math.min(0.68, fit(w.text, 0.32, 0.68));
         const half = k => emWidth(W[k].text, W[k].icon) * unit * sOf(W[k], k) / 2;
         const gap = unit * 0.38;
         // place words by where they land on screen after the 900px perspective (farther = smaller and
@@ -1247,18 +1341,73 @@
 
       default: {
         // VISUAL: the two words before the sung word gather above it, the next one waits below
-        if (wi >= 2) slots.push(slot(li, wi - 2, W[wi - 2], 'past', { s: Math.min(0.72, fit(W[wi - 2].text, 0.4, 0.72)), italic: true, r: -2.5 }));
-        if (wi >= 1) slots.push(slot(li, wi - 1, W[wi - 1], 'past', { s: fit(W[wi - 1].text, 0.6, 1.35) }));
-        slots.push(slot(li, wi, W[wi], 'active', { s: Math.min(0.95, fit(W[wi].text, 0.5, 0.95)), r: -2 }));
-        if (showGhost) slots.push(slot(li, wi + 1, W[wi + 1], 'ghost', { s: 0.62, o: 0.45 }));
+        if (wi >= 2) slots.push(slot(li, wi - 2, W[wi - 2], 'past', { s: Math.min(0.62, fit(W[wi - 2].text, 0.38, 0.62)), italic: true, r: -2.5 }));
+        if (wi >= 1) slots.push(slot(li, wi - 1, W[wi - 1], 'past', { s: fit(W[wi - 1].text, 0.52, 0.98) }));
+        slots.push(slot(li, wi, W[wi], 'active', { s: Math.min(0.9, fit(W[wi].text, 0.48, 0.9)), r: -2 }));
+        if (showGhost) slots.push(slot(li, wi + 1, W[wi + 1], 'ghost', { s: 0.56, o: 0.45 }));
         return stackAroundActive(slots, 0.04, 0.85);
       }
     }
   }
 
   // ---------- Graph styles: Constellation, Branches, Web ----------
+  // Real astronomical constellation templates (star coordinates in constellation-local units + edges)
+  const CONSTELLATIONS = [
+    { // Orion (shoulders, belt, knees/feet)
+      stars: [[-1.6, -2.0], [1.6, -1.8], [0.8, 0.0], [0.0, 0.2], [-0.8, 0.4], [1.4, 2.1], [-1.5, 2.2], [0.0, -2.6]],
+      edges: [[0, 1], [0, 4], [1, 2], [2, 3], [3, 4], [4, 6], [2, 5], [5, 6], [0, 7], [1, 7]],
+    },
+    { // Ursa Major / Big Dipper
+      stars: [[-3.4, -0.9], [-2.1, -1.2], [-0.9, -0.6], [0.2, 0.1], [0.5, 1.4], [2.2, 1.3], [2.5, -0.1]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
+    },
+    { // Cassiopeia (the W)
+      stars: [[-3.2, -0.6], [-1.6, 1.0], [0.0, -0.4], [1.5, 1.1], [3.1, -0.8]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
+    },
+    { // Cygnus (Northern Cross)
+      stars: [[0.0, -2.6], [0.0, -0.4], [0.0, 2.2], [-2.2, -0.2], [2.2, -0.6]],
+      edges: [[0, 1], [1, 2], [3, 1], [1, 4]],
+    },
+    { // Leo (sickle + body triangle)
+      stars: [[-2.0, -1.8], [-2.8, -1.1], [-2.6, -0.1], [-1.4, 0.3], [-1.6, 1.5], [0.8, 1.3], [2.8, 0.6], [1.1, -0.3]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 3]],
+    },
+    { // Lyra (Vega + parallelogram)
+      stars: [[-1.6, -1.8], [-0.4, -0.6], [1.1, -0.4], [1.3, 1.3], [-0.3, 1.1]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 1]],
+    },
+    { // Scorpius (head + curved stinger tail)
+      stars: [[-2.4, -1.6], [-2.7, -0.4], [-2.1, 0.7], [-1.1, -0.4], [0.0, 0.6], [0.9, 1.7], [2.1, 1.8], [2.7, 0.8], [2.0, 0.2]],
+      edges: [[0, 3], [1, 3], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]],
+    },
+    { // Pegasus (Great Square + wing)
+      stars: [[-1.5, -1.3], [1.3, -1.4], [1.4, 1.2], [-1.4, 1.3], [2.9, -2.2], [-2.8, 2.1]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 0], [1, 4], [3, 5]],
+    },
+  ];
+  function constellationPoints(li, n) {
+    const tpl = CONSTELLATIONS[Math.floor(hash01(li * 31 + 7) * CONSTELLATIONS.length)];
+    const m = tpl.stars.length;
+    const rot = (hash01(li * 19 + 5) - 0.5) * 0.45;
+    const cs = Math.cos(rot), sn = Math.sin(rot);
+    const pts = [];
+    for (let k = 0; k < n; k++) {
+      const tile = Math.floor(k / m);
+      const idx = k % m;
+      const [sx, sy] = tpl.stars[idx];
+      // If a lyric line has more words than stars in this constellation, tile smoothly to the right
+      const ox = tile * 6.8;
+      const oy = (tile % 2 ? 1.2 : 0);
+      const x = sx * cs - sy * sn + ox;
+      const y = sx * sn + sy * cs + oy;
+      pts.push({ x, y, parent: k > 0 ? k - 1 : -1, tpl, tile, idx });
+    }
+    return pts;
+  }
   // Positions are in "steps" (about one word apart); the view pans so the sung word stays centred.
   function graphPoints(kind, li, wi, n) {
+    if (kind === 'CONSTELLATION') return constellationPoints(li, n);
     if (kind === 'WEB') {
       // the sung word is the hub; earlier words sit on rings around it, newest closest
       const pts = [];
@@ -1334,17 +1483,32 @@
     const nodeFs = style === 'WEB' ? 0.76 : style === 'BRANCHES' ? 0.78 : 0.72;     // matches .style-* .w font-size
     const PS = k => { const q = P(k); return { x: q.x, y: q.y - 0.57 * unit * nodeFs * (k === wi ? 0.6 : 0.3) }; };
     // lines first so the stars and words sit on top
-    for (let k = 0; k <= wi; k++) {
-      const p = pts[k];
-      if (style === 'WEB') {
-        if (k === wi) continue;
-        if (p.parent === wi) slots.push(lineSlot(`${li}:sp${k}`, PS(wi), PS(k), 0.55 * fade(k)));
-        const prev = k - 1;                                   // ring links between neighbours
-        if (prev >= 0 && pts[prev].ring === p.ring && prev !== wi) slots.push(lineSlot(`${li}:rg${k}`, PS(prev), PS(k), 0.3 * Math.min(fade(k), fade(prev))));
-      } else if (p.parent >= 0) {
-        slots.push(lineSlot(`${li}:ln${k}`, PS(p.parent), PS(k), 0.6 * Math.min(fade(k), fade(p.parent))));
-        if (style === 'CONSTELLATION' && k >= 2 && hash01(li * 53 + k) < 0.22) {
-          slots.push(lineSlot(`${li}:x${k}`, PS(k - 2), PS(k), 0.35 * Math.min(fade(k), fade(k - 2))));   // the odd extra link
+    if (style === 'CONSTELLATION' && pts.length) {
+      const tpl = pts[0].tpl;
+      const tiles = Math.floor(wi / tpl.stars.length) + 1;
+      for (let t = 0; t < tiles; t++) {
+        const base = t * tpl.stars.length;
+        for (const [ea, eb] of tpl.edges) {
+          const ka = base + ea, kb = base + eb;
+          if (ka <= wi && kb <= wi) {
+            slots.push(lineSlot(`${li}:ce${t}:${ea}-${eb}`, PS(ka), PS(kb), 0.62 * Math.min(fade(ka), fade(kb))));
+          }
+        }
+        // bridge between tiled constellations if the line is extra long
+        if (t > 0 && base <= wi) {
+          slots.push(lineSlot(`${li}:cb${t}`, PS(base - 1), PS(base), 0.42 * Math.min(fade(base - 1), fade(base))));
+        }
+      }
+    } else {
+      for (let k = 0; k <= wi; k++) {
+        const p = pts[k];
+        if (style === 'WEB') {
+          if (k === wi) continue;
+          if (p.parent === wi) slots.push(lineSlot(`${li}:sp${k}`, PS(wi), PS(k), 0.55 * fade(k)));
+          const prev = k - 1;                                   // ring links between neighbours
+          if (prev >= 0 && pts[prev].ring === p.ring && prev !== wi) slots.push(lineSlot(`${li}:rg${k}`, PS(prev), PS(k), 0.3 * Math.min(fade(k), fade(prev))));
+        } else if (p.parent >= 0) {
+          slots.push(lineSlot(`${li}:ln${k}`, PS(p.parent), PS(k), 0.6 * Math.min(fade(k), fade(p.parent))));
         }
       }
     }
@@ -1457,7 +1621,7 @@
     const R = Math.min(innerWidth * 0.34, unit * 3.6);
     if (!el.classList.contains('w') || el.classList.contains('node') || el.classList.contains('tok')) return {};   // just fade
     switch (style) {
-      case 'POP': return { '--s': num('--s') * 1.5 };
+      case 'POP': return { '--s': num('--s') * 1.28 };
       case 'INKBLOT': return { '--s': num('--s') * 1.06 };
       case 'SQUEEZE': return { '--sx': 0.001, '--x': (num('--x') - dir * (parseFloat(el.dataset.w) || 0) / 2) + 'px' };
       case 'STAMP': return { '--s': num('--s') * 0.8 };
@@ -1547,7 +1711,7 @@
     const text = caps(loc.words[loc.wi].text);
     const area = safeArea();
     const maxW = maxWordWidth();
-    const s = Math.max(0.2, Math.min(2.0, maxW / (Math.max(rawEm(text), 0.6) * unit), (area.bottom - area.top) * 0.85 / unit));
+    const s = Math.max(0.2, Math.min(1.12, maxW / (Math.max(rawEm(text), 0.6) * unit), (area.bottom - area.top) * 0.82 / unit));
     remold.el.style.fontSize = (unit * s) + 'px';
     remold.el.style.setProperty('--y', area.centre + 'px');
 
@@ -1862,6 +2026,8 @@
     }
     const il = interludeWanted(loc);
     if (il !== ilOn) { ilOn = il; body.classList.toggle('interlude-on', il); }
+    const docked = interludeDockedWanted();
+    if (docked !== ilDocked) { ilDocked = docked; body.classList.toggle('interlude-docked', docked); }
     const note = il && loc.kind === 'status' ? loc.text : '';
     if (ilNote && ilNote.textContent !== note) ilNote.textContent = note;
     const key = loc.kind === 'status' ? `status|${loc.text}` : loc.kind === 'word'
@@ -1977,6 +2143,8 @@
       miniFrame(loc, pos);
       const il = interludeWanted(loc);
       if (il !== ilOn) { ilOn = il; body.classList.toggle('interlude-on', il); layoutKey = ''; }
+      const docked = interludeDockedWanted();
+      if (docked !== ilDocked) { ilDocked = docked; body.classList.toggle('interlude-docked', docked); }
       ilFrame(now);
     } else if (!cfg.hidden) {
       loc = update(pos);
@@ -2184,7 +2352,7 @@
   // Controls must keep their own presses, or dragging a seek bar would drag the window instead.
   const canDragWindow = () => forcedMini || forcedWidget
     || body.classList.contains('mode-mini') || body.classList.contains('mode-floating');
-  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz, .wg-bar';
+  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz, .wg-bar, .interlude button, .interlude .nb-track, .mode-dock button, .art-mode-bar button, .wall-mode-dock button';
   ['mousedown', 'touchstart'].forEach(type => addEventListener(type, e => {
     if (e.target && e.target.closest && e.target.closest(NO_WINDOW_DRAG)) e.stopImmediatePropagation();
     // a locked widget cannot be dragged anywhere
@@ -2202,6 +2370,20 @@
     on('wgSettings', () => call('open_settings'));
     on('wgClose', () => { body.style.visibility = 'hidden'; call('close_widget'); });
   }
+
+  // mode switcher buttons (in now-bar, miniplayer, widget, cover-art hover, and wallpaper corner)
+  document.querySelectorAll('[data-mode-pick]').forEach(b => {
+    b.addEventListener('click', () => {
+      const target = b.dataset.modePick;
+      if (!target || target === mode) return;
+      if (forcedMini || forcedWidget) {
+        body.style.visibility = 'hidden';
+        call('set_display_mode', target);
+      } else {
+        setMode(target, true);
+      }
+    });
+  });
 
   // miniplayer buttons
   const miniPinBtn = document.getElementById('miniPin');

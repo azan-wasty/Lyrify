@@ -1037,8 +1037,8 @@
           <div class="lbl"><b>Monitor</b></div>
           <select data-setting="monitor" data-number id="monitors"></select>
         </div>
-        <div class="row">
-          <div class="lbl"><b>Position</b><span>Where the sung word sits</span></div>
+        <div class="row" id="posRow">
+          <div class="lbl"><b>Position</b><span id="posDesc">Where the sung word sits</span></div>
           <div class="pos" id="pos">
             <button data-p="top-left" title="Top left"></button><button data-p="top" title="Top"></button><button
               data-p="top-right" title="Top right"></button>
@@ -1048,7 +1048,7 @@
               title="Bottom"></button><button data-p="bottom-right" title="Bottom right"></button>
           </div>
         </div>
-        <div class="row">
+        <div class="row" id="customPosRow">
           <div class="lbl"><b>Custom position</b><span>Fine-tune across and down the screen</span></div>
           <div>
             <div><input type="range" min="0.1" max="0.9" step="0.01" data-setting="custom_x" data-number
@@ -1220,16 +1220,25 @@
         </div>
         <div class="row">
           <div class="lbl"><b>Background effect</b><span>Moves the album background while a song plays. Drift is a slow
-              pan and zoom, Fluid swirls the cover's colours, Aurora glows in them, Pulse kicks with the beat. Needs the
-              album art background; Reduce motion and the battery saver keep it still.</span></div>
+              pan and zoom, Fluid swirls the cover's colours, Aurora glows in them, Pulse kicks with the beat, Prism
+              refracts colour beams, Vinyl spins the cover disc, Ripple radiates beat waves, and Ember floats warm
+              glowing particles. Needs the album art background; Reduce motion and the battery saver keep it
+              still.</span></div>
           <div class="seg" data-setting="bg_effect"><button data-v="none">Still</button><button
               data-v="drift">Drift</button><button data-v="fluid">Fluid</button><button
-              data-v="aurora">Aurora</button><button data-v="pulse">Pulse</button></div>
+              data-v="aurora">Aurora</button><button data-v="pulse">Pulse</button><button
+              data-v="prism">Prism</button><button data-v="vinyl">Vinyl</button><button
+              data-v="ripple">Ripple</button><button data-v="ember">Ember</button></div>
         </div>
         <div class="row">
           <div class="lbl"><b>Instrumental breaks</b><span>While nobody is singing (intros, solos, songs without lyrics)
               show the album cover with a music-reactive icon under it</span></div>
           <label class="sw"><input type="checkbox" data-setting="interlude_view"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Always-on music icon</b><span>Keep the instrumental icon with play controls and seek bar
+              always visible on screen like a desktop widget</span></div>
+          <label class="sw"><input type="checkbox" data-setting="interlude_always_on"><i></i></label>
         </div>
       </div>
     </section>
@@ -1701,7 +1710,20 @@
           else if (document.activeElement !== el) el.value = v;
         });
         $$('[data-show]').forEach(el => el.textContent = fmt(S[el.dataset.show], el.dataset.fmt));
-        $$('#pos button[data-p]').forEach(b => { b.classList.toggle('on', b.dataset.p === S.position); b.setAttribute('aria-pressed', b.dataset.p === S.position); b.setAttribute('aria-label', b.title); });
+        const isFs = S.display_mode === 'FULLSCREEN_AMBIENT';
+        $$('#pos button[data-p]').forEach(b => {
+          const active = isFs ? b.dataset.p === 'center' : b.dataset.p === S.position;
+          b.classList.toggle('on', active);
+          b.setAttribute('aria-pressed', active);
+          b.setAttribute('aria-label', b.title);
+          b.disabled = isFs;
+        });
+        if ($('posRow')) $('posRow').classList.toggle('disabled', isFs);
+        if ($('customPosRow')) {
+          $('customPosRow').classList.toggle('disabled', isFs);
+          $('customPosRow').querySelectorAll('input').forEach(i => { i.disabled = isFs; });
+        }
+        if ($('posDesc')) $('posDesc').textContent = isFs ? 'Always centred in Fullscreen mode' : 'Where the sung word sits';
         $$('[data-manual]').forEach(r => r.classList.toggle('disabled', !!S.auto_theme));
 
         // hotkeys

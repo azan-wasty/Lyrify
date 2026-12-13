@@ -30,7 +30,26 @@
 
   <!-- ───────── Cover Art View ───────── -->
   <div class="cover-view" id="coverView" hidden>
-    <img class="cover-full" id="coverFull" alt="Album art">
+    <div class="cover-art-frame">
+      <img class="cover-full" id="coverFull" alt="Album art">
+      <div class="art-mode-bar" role="group" aria-label="Switch mode">
+        <button class="am-btn" data-mode-pick="FULLSCREEN_AMBIENT" title="Fullscreen">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+        <button class="am-btn" data-mode-pick="DESKTOP_OVERLAY" title="Floating window">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="15" rx="2"/><path d="M3 9h18"/></svg>
+        </button>
+        <button class="am-btn" data-mode-pick="DESKTOP_WALLPAPER" title="On the desktop">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        </button>
+        <button class="am-btn" data-mode-pick="MINIPLAYER" title="Miniplayer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button class="am-btn" data-mode-pick="DESKTOP_WIDGET" title="Lyrics widget">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M7 12h10M9 17h6"/></svg>
+        </button>
+      </div>
+    </div>
     <div class="cover-info">
       <div class="cover-title" id="coverTitle">Waiting for music…</div>
       <div class="cover-artist" id="coverArtist"></div>
@@ -43,6 +62,23 @@
       <div class="sp-cover">
         <img class="sp-art" id="spArt" alt="Album art">
         <div class="sp-ph">♫</div>
+        <div class="art-mode-bar" role="group" aria-label="Switch mode">
+          <button class="am-btn" data-mode-pick="FULLSCREEN_AMBIENT" title="Fullscreen">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          </button>
+          <button class="am-btn" data-mode-pick="DESKTOP_OVERLAY" title="Floating window">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="15" rx="2"/><path d="M3 9h18"/></svg>
+          </button>
+          <button class="am-btn" data-mode-pick="DESKTOP_WALLPAPER" title="On the desktop">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          </button>
+          <button class="am-btn" data-mode-pick="MINIPLAYER" title="Miniplayer">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button class="am-btn" data-mode-pick="DESKTOP_WIDGET" title="Lyrics widget">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M7 12h10M9 17h6"/></svg>
+          </button>
+        </div>
       </div>
       <div class="sp-meta">
         <div class="sp-title" id="spTitle">Waiting for music</div>
@@ -80,13 +116,34 @@
     </div>
   </section>
 
-  <!-- ───────── Instrumental break: the cover with a music-reactive icon under it ───────── -->
+  <!-- ───────── Instrumental break / always-on music icon ───────── -->
   <div class="interlude" id="interlude" aria-hidden="true">
     <div class="il-cover">
       <img id="ilArt" alt="">
       <div class="il-ph">♫</div>
     </div>
     <div class="il-eq" id="ilEq"><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u></div>
+    <div class="il-ctl">
+      <button class="nb-btn" data-cmd="prev_track" title="Previous (←)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>
+      </button>
+      <button class="nb-play play-btn" data-cmd="toggle_playback" title="Play / Pause (Space)">
+        <svg class="i-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z" /></svg>
+        <svg class="i-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
+      </button>
+      <button class="nb-btn" data-cmd="next_track" title="Next (→)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
+      </button>
+    </div>
+    <div class="nb-progress-row il-seek">
+      <span class="nb-time t-cur">0:00</span>
+      <div class="nb-track" role="slider" tabindex="0" aria-label="Song position" aria-valuemin="0"
+        aria-valuemax="100" aria-valuenow="0" title="Click or drag to jump">
+        <div class="nb-fill"></div>
+        <div class="nb-thumb"></div>
+      </div>
+      <span class="nb-time t-tot">0:00</span>
+    </div>
     <div class="il-note" id="ilNote"></div>
   </div>
 
@@ -103,6 +160,20 @@
           <div class="mini-artist" id="miniArtist">Play something in any music app</div>
         </div>
         <div class="mini-tools">
+          <div class="mode-dock mode-dock-mini" role="group" aria-label="Switch mode">
+            <button class="md-btn" data-mode-pick="FULLSCREEN_AMBIENT" title="Fullscreen">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            </button>
+            <button class="md-btn" data-mode-pick="DESKTOP_OVERLAY" title="Floating window">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="15" rx="2"/><path d="M3 9h18"/></svg>
+            </button>
+            <button class="md-btn" data-mode-pick="DESKTOP_WALLPAPER" title="On the desktop">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            </button>
+            <button class="md-btn" data-mode-pick="DESKTOP_WIDGET" title="Lyrics widget">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M7 12h10M9 17h6"/></svg>
+            </button>
+          </div>
           <button class="nb-icon" id="miniPin" title="Always on top (T)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 17v5" />
@@ -247,7 +318,24 @@
             <path d="M5 17h14v-2l-3-3V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v7l-3 3z" />
           </svg>
         </button>
-        <button class="nb-icon" id="btnModeToggle" title="Change display mode (F11) · Miniplayer (M)">
+        <div class="mode-dock" id="modeDock" role="group" aria-label="Display mode">
+          <button class="md-btn" data-mode-pick="FULLSCREEN_AMBIENT" title="Fullscreen">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          </button>
+          <button class="md-btn" data-mode-pick="DESKTOP_OVERLAY" title="Floating window">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="15" rx="2"/><path d="M3 9h18"/></svg>
+          </button>
+          <button class="md-btn" data-mode-pick="DESKTOP_WALLPAPER" title="On the desktop">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          </button>
+          <button class="md-btn" data-mode-pick="MINIPLAYER" title="Miniplayer (M)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button class="md-btn" data-mode-pick="DESKTOP_WIDGET" title="Lyrics widget">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M7 12h10M9 17h6"/></svg>
+          </button>
+        </div>
+        <button class="nb-icon" id="btnModeToggle" title="Change display mode (F11) · Miniplayer (M)" hidden>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
           </svg>
@@ -267,6 +355,20 @@
   <!-- Lyrics widget chrome (only the transparent widget window shows it) -->
   <div class="wg" id="wgUi" aria-label="Lyrics widget">
     <div class="wg-bar" id="wgBar">
+      <div class="mode-dock mode-dock-wg" role="group" aria-label="Switch mode">
+        <button class="md-btn" data-mode-pick="FULLSCREEN_AMBIENT" title="Fullscreen">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+        <button class="md-btn" data-mode-pick="DESKTOP_OVERLAY" title="Floating window">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="15" rx="2"/><path d="M3 9h18"/></svg>
+        </button>
+        <button class="md-btn" data-mode-pick="DESKTOP_WALLPAPER" title="On the desktop">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        </button>
+        <button class="md-btn" data-mode-pick="MINIPLAYER" title="Miniplayer">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </div>
       <button id="wgSmaller" title="Smaller lyrics">A<small>&minus;</small></button>
       <button id="wgBigger" title="Bigger lyrics">A<small>+</small></button>
       <button id="wgLock" title="Lock position and size">
@@ -280,6 +382,22 @@
       </button>
     </div>
     <div class="wg-info" id="wgInfo"><b id="wgTitle"></b><span id="wgArtist"></span></div>
+  </div>
+
+  <!-- Floating corner mode switcher for Desktop Wallpaper mode -->
+  <div class="wall-mode-dock" id="wallModeDock" role="group" aria-label="Switch mode">
+    <button class="md-btn" data-mode-pick="FULLSCREEN_AMBIENT" title="Fullscreen">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+    <button class="md-btn" data-mode-pick="DESKTOP_OVERLAY" title="Floating window">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="15" rx="2"/><path d="M3 9h18"/></svg>
+    </button>
+    <button class="md-btn" data-mode-pick="MINIPLAYER" title="Miniplayer">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button class="md-btn" data-mode-pick="DESKTOP_WIDGET" title="Lyrics widget">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M7 12h10M9 17h6"/></svg>
+    </button>
   </div>
 
   <!-- frameless window resize grips (miniplayer, floating window and lyrics widget) -->

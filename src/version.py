@@ -1,2 +1,2 @@
 APP_NAME = "Lyrify"
-APP_VERSION = "1.1.8"
+APP_VERSION = "1.1.9"
