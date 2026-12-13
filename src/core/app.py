@@ -905,11 +905,31 @@ class AppCoordinator:
         except Exception:
             log.debug("Setting ShowInTaskbar failed", exc_info=True)
 
+    def _send_to_desktop_base(self, win):
+        """Place the icon window at the bottom of the normal window stack (desktop base, behind app windows)."""
+        if sys.platform != "win32" or win is None:
+            return
+        hwnd = self._native_window(win)
+        if not hwnd:
+            return
+        try:
+            import ctypes
+            HWND_BOTTOM = 1
+            SWP_NOSIZE = 0x0001
+            SWP_NOMOVE = 0x0002
+            SWP_NOACTIVATE = 0x0010
+            ctypes.windll.user32.SetWindowPos(
+                ctypes.c_void_p(hwnd), ctypes.c_void_p(HWND_BOTTOM),
+                0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )
+        except Exception:
+            log.debug("Sending icon window to desktop base failed", exc_info=True)
+
     def _create_icon_window(self):
         gx, gy, gw, gh = self._icon_rect()
         win = webview.create_window(
             "Lyrify Icon", self._ui("index.html") + "#view=icon", js_api=self.bridge,
-            frameless=True, easy_drag=True, resizable=False, on_top=True,
+            frameless=True, easy_drag=True, resizable=False, on_top=False,
             min_size=(130, 140), x=gx, y=gy, width=gw, height=gh,
             background_color="#000000", transparent=True,
         )
@@ -917,9 +937,9 @@ class AppCoordinator:
 
         def _shown():
             self._set_min_size((130, 140), win)
-            self._set_on_top(True, win)
             self._make_transparent(win)
             self._make_tool_window(win)
+            self._send_to_desktop_base(win)
             if self.runtime.get("hidden"):
                 try:
                     win.hide()
@@ -927,10 +947,9 @@ class AppCoordinator:
                     pass
 
         def _loaded():
-            self._set_on_top(True, win)
-            self._raise_on_top(win)
             self._make_transparent(win)
             self._make_tool_window(win)
+            self._send_to_desktop_base(win)
 
         win.events.shown += _shown
         win.events.loaded += _loaded
@@ -2394,7 +2413,7 @@ class AppCoordinator:
         elif mode == DisplayMode.MINIPLAYER:
             gx, gy, gw, gh = self._mini_rect()
             size = dict(width=gw, height=gh, x=gx, y=gy)
-        elif mode == DisplayMode.DESKTOP_WIDGET:
+        elif mode in (DisplayMode.DESKTOP_WIDGET, DisplayMode.NONE):
             size = dict(width=1280, height=720)       # never seen: it is hidden as soon as it exists
         else:
             gx, gy, gw, gh = self._float_rect()
@@ -2428,9 +2447,9 @@ class AppCoordinator:
                     self.set_display_mode(DisplayMode.FULLSCREEN_AMBIENT)
                 else:
                     self._sync_extra_windows()
-                    self._sync_icon_window()
+                    threading.Timer(0.6, self._sync_icon_window).start()
             elif self.settings.display_mode == DisplayMode.NONE:
-                self._sync_icon_window()
+                threading.Timer(0.4, self._sync_icon_window).start()
             elif self.settings.display_mode == DisplayMode.FULLSCREEN_AMBIENT:
                 # pywebview's fullscreen stops at the taskbar; cover the whole monitor ourselves
                 from src.core.desktop import cover_monitor

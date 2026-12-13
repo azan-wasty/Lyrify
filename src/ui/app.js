@@ -43,7 +43,7 @@
   const forcedWidget = new URLSearchParams(location.hash.replace(/^#/, '')).get('view') === 'widget';
   if (forcedWidget) body.classList.add('widget-overlay');
   const forcedIcon = new URLSearchParams(location.hash.replace(/^#/, '')).get('view') === 'icon';
-  if (forcedIcon) body.classList.add('icon-overlay');
+  if (forcedIcon) { body.classList.add('icon-overlay'); body.classList.remove('booting'); }
   const stageEl = document.getElementById('stage');
   const stageW = () => (stageEl && stageEl.clientWidth) || innerWidth;
   // the lyrics live above the now-bar, so everything is sized from the height that is really left
