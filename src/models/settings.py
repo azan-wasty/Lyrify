@@ -98,6 +98,7 @@ class AppSettings:
     split_bg: str = "follow"           # split view background: follow the fullscreen background, or always the blurred cover
     interlude_view: bool = True        # during instrumental breaks show the cover with a music-reactive icon
     interlude_always_on: bool = True   # keep the instrumental icon + controls always visible as a frameless corner icon
+    icon_scale: float = 1.0            # 0.6..1.8 size of the always-on desktop music icon
 
     # lyrics widget (the transparent, always-on-top mode)
     widget_opacity: float = 1.0        # 0.2..1: fades the whole widget

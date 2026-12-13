@@ -232,6 +232,14 @@ class AppCoordinator:
                 self.current_track = None          # re-pick the session on the next poll
             elif name == "hotkeys_enabled":
                 self._start_hotkeys() if value else self._stop_hotkeys()
+            elif name == "icon_scale" and self._icon_window is not None:
+                try:
+                    _, _, gw, gh = self._icon_rect()
+                    self._icon_window.resize(gw, gh)
+                except Exception:
+                    log.debug("Resizing desktop icon window failed", exc_info=True)
+            elif name == "interlude_always_on":
+                self._sync_icon_window()
             elif name in ("emojis_enabled", "emoji_custom"):
                 self.bridge.refresh_emojis(self.settings)
             elif name == "auto_theme" and self.current_track:
@@ -868,40 +876,48 @@ class AppCoordinator:
 
     def _icon_rect(self):
         mx, my, mw, mh = self._monitor_rect_dip()
-        iw, ih = 216, 224
+        scale = max(0.6, min(1.8, float(getattr(self.settings, "icon_scale", 1.0) or 1.0)))
+        iw = max(140, round(216 * scale))
+        ih = max(150, round(232 * scale))
         x = self.settings.icon_x if self.settings.icon_x >= 0 else mx + 24
         y = self.settings.icon_y if self.settings.icon_y >= 0 else my + max(24, mh - ih - 64)
         return (x, y, iw, ih)
 
     def _make_tool_window(self, win):
-        """Hide the window from the taskbar/Alt+Tab and keep it as a frameless desktop widget."""
+        """Hide the window from the taskbar/Alt+Tab without disturbing WinForms transparency."""
         if sys.platform != "win32" or win is None:
             return
-        hwnd = self._native_window(win)
-        if not hwnd:
+        form = getattr(win, "native", None)
+        if form is None:
             return
+
+        def _apply():
+            try:
+                form.ShowInTaskbar = False
+            except Exception:
+                log.debug("Hiding icon window from taskbar failed", exc_info=True)
         try:
-            import ctypes
-            GWL_EXSTYLE = -20
-            WS_EX_TOOLWINDOW = 0x00000080
-            WS_EX_APPWINDOW = 0x00040000
-            user32 = ctypes.windll.user32
-            ex = user32.GetWindowLongPtrW(ctypes.c_void_p(hwnd), GWL_EXSTYLE)
-            user32.SetWindowLongPtrW(ctypes.c_void_p(hwnd), GWL_EXSTYLE, (ex & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW)
+            if form.InvokeRequired:
+                from System import Action
+                form.Invoke(Action(_apply))
+            else:
+                _apply()
         except Exception:
-            log.debug("Setting WS_EX_TOOLWINDOW failed", exc_info=True)
+            log.debug("Setting ShowInTaskbar failed", exc_info=True)
 
     def _create_icon_window(self):
         gx, gy, gw, gh = self._icon_rect()
         win = webview.create_window(
             "Lyrify Icon", self._ui("index.html") + "#view=icon", js_api=self.bridge,
-            frameless=True, easy_drag=True, resizable=False, on_top=False,
-            x=gx, y=gy, width=gw, height=gh,
+            frameless=True, easy_drag=True, resizable=False, on_top=True,
+            min_size=(130, 140), x=gx, y=gy, width=gw, height=gh,
             background_color="#000000", transparent=True,
         )
         self._icon_window = win
 
         def _shown():
+            self._set_min_size((130, 140), win)
+            self._set_on_top(True, win)
             self._make_transparent(win)
             self._make_tool_window(win)
             if self.runtime.get("hidden"):
@@ -911,6 +927,8 @@ class AppCoordinator:
                     pass
 
         def _loaded():
+            self._set_on_top(True, win)
+            self._raise_on_top(win)
             self._make_transparent(win)
             self._make_tool_window(win)
 

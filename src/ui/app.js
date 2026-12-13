@@ -375,6 +375,7 @@
     root.setProperty('--album-blur', (s.album_blur ?? 18) + 'px');
     root.setProperty('--widget-op', s.widget_opacity ?? 1);
     root.setProperty('--widget-backdrop', s.widget_backdrop ?? 0);
+    root.setProperty('--di-scale', s.icon_scale ?? 1);
     body.classList.toggle('widget-locked', !!s.widget_locked);
     body.classList.toggle('widget-noinfo', s.widget_show_info === false);
     body.classList.toggle('album-bg', !!s.album_background);
@@ -833,6 +834,16 @@
         }));
       } catch (_) { }
     };
+    deskIconEl.addEventListener('wheel', e => {
+      if ((!e.ctrlKey && !forcedIcon) || !e.deltaY) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = Math.max(0.6, Math.min(1.8, +((cfg.icon_scale || 1) + (e.deltaY < 0 ? 0.05 : -0.05)).toFixed(2)));
+      cfg.icon_scale = next;
+      document.documentElement.style.setProperty('--di-scale', next);
+      call('set_setting', 'icon_scale', next);
+      if (!forcedIcon) showToast(`Icon size ${Math.round(next * 100)}%`);
+    }, { passive: false });
     deskIconEl.addEventListener('pointerup', endDrag);
     deskIconEl.addEventListener('pointercancel', endDrag);
   }
@@ -2420,9 +2431,9 @@
 
   // The window is frameless with "easy drag": pressing anywhere starts moving the whole window.
   // Controls must keep their own presses, or dragging a seek bar would drag the window instead.
-  const canDragWindow = () => forcedMini || forcedWidget
+  const canDragWindow = () => forcedMini || forcedWidget || forcedIcon
     || body.classList.contains('mode-mini') || body.classList.contains('mode-floating');
-  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz, .wg-bar, .desk-icon, .mode-dock button, .art-mode-bar button, .wall-mode-dock button';
+  const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz, .wg-bar, .desk-icon button, .desk-icon .nb-track, .mode-dock button, .art-mode-bar button, .wall-mode-dock button';
   ['mousedown', 'touchstart'].forEach(type => addEventListener(type, e => {
     if (e.target && e.target.closest && e.target.closest(NO_WINDOW_DRAG)) e.stopImmediatePropagation();
     // a locked widget cannot be dragged anywhere

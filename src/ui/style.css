@@ -4267,7 +4267,9 @@ body.mode-fullscreen .cover-art-frame .cover-full {
   user-select: none;
   touch-action: none;
   cursor: grab;
-  transition: opacity .35s ease;
+  transform: scale(var(--di-scale, 1));
+  transform-origin: bottom left;
+  transition: opacity .35s ease, transform .18s ease;
 }
 body.desk-icon-on .desk-icon {
   display: flex;
@@ -4431,6 +4433,7 @@ body.icon-overlay .desk-icon {
   justify-content: center;
   align-items: center;
   padding: 6px;
+  transform-origin: center center;
 }
 body.icon-overlay.icon-only-dock .di-art-wrap,
 body.icon-overlay.icon-only-dock .di-eq,
