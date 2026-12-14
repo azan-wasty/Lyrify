@@ -177,6 +177,8 @@
 
           if (!d.kv_configured) {
             showBanner('<strong>Redis/KV not connected yet.</strong> GitHub release downloads are live below. To store unique user counts, connect Upstash Redis (or Vercel KV) in your Vercel project.', false);
+          } else if (d.github_error) {
+            showBanner('<strong>GitHub release lookup failed:</strong> ' + esc(d.github_error) + ' (add <code>GITHUB_TOKEN</code> in Vercel env vars to avoid rate limits).', true);
           }
 
           $('uniqueUsers').textContent = d.kv_configured ? fmt(d.unique_users) : '—';

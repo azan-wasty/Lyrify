@@ -114,6 +114,8 @@ def maybe_send_telemetry(
         return None
     if getattr(settings, "telemetry_notice_version", 0) < CURRENT_TELEMETRY_NOTICE_VERSION:
         return None
+    if url is None and (os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
+        return None
 
     ensure_install_id(settings)
     now = time.time()

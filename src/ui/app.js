@@ -255,13 +255,19 @@
     const hasArt = body.classList.contains('has-art') && lastPalette && lastPalette.highlight;
     if (cfg.artist_style) {
       // Artist themes keep their signature font, weight, tilt, slab and CSS effects, while cover art
-      // determines their accent colour on top of the theme when artwork is available.
+      // determines their accent colours (--hl / --hl2) on top of the theme when artwork is available.
       if (cfg.artist_hl) root.setProperty('--artist-hl', cfg.artist_hl);
       if (hasArt) {
-        const tuned = activeMood() ? moodColor(lastPalette.highlight, activeMood()) : lastPalette.highlight;
-        root.setProperty('--hl', variant && variant.hue ? hueShift(tuned, variant.hue) : tuned);
+        const base = lastPalette.highlight;
+        const hl = variant && variant.hue ? hueShift(base, variant.hue) : base;
+        const hl2 = lastPalette.secondary && lastPalette.secondary !== base
+          ? (variant && variant.hue ? hueShift(lastPalette.secondary, variant.hue) : lastPalette.secondary)
+          : hueShift(hl, 35);
+        root.setProperty('--hl', hl);
+        root.setProperty('--hl2', hl2);
       } else if (cfg.artist_hl) {
         root.setProperty('--hl', cfg.artist_hl);
+        root.setProperty('--hl2', hueShift(cfg.artist_hl, 35));
       }
       if (cfg.artist_lyric) root.setProperty('--lyric', cfg.artist_lyric);
       else root.removeProperty('--lyric');
@@ -271,14 +277,19 @@
     root.removeProperty('--artist-hl');
     if (cfg.auto_theme === false) {
       root.setProperty('--hl', cfg.highlight_color);
+      root.setProperty('--hl2', hueShift(cfg.highlight_color, 35));
       root.setProperty('--lyric', cfg.lyric_color);
       root.setProperty('--secondary', cfg.secondary_color);
     } else {
       root.removeProperty('--lyric');
       root.removeProperty('--secondary');
       const base = (lastPalette && lastPalette.highlight) || '#A78BFA';
-      const tuned = activeMood() ? moodColor(base, activeMood()) : base;
-      root.setProperty('--hl', variant && variant.hue ? hueShift(tuned, variant.hue) : tuned);
+      const hl = variant && variant.hue ? hueShift(base, variant.hue) : base;
+      const hl2 = lastPalette && lastPalette.secondary && lastPalette.secondary !== base
+        ? (variant && variant.hue ? hueShift(lastPalette.secondary, variant.hue) : lastPalette.secondary)
+        : hueShift(hl, 35);
+      root.setProperty('--hl', hl);
+      root.setProperty('--hl2', hl2);
     }
   }
 
@@ -797,7 +808,7 @@
       }
     } catch (_) { }
   }
-    if (deskIconEl) {
+  if (deskIconEl) {
     addEventListener('resize', () => { if (!forcedIcon) applyDeskIconPos(); });
     let dragPid = null, dragOffX = 0, dragOffY = 0;
     deskIconEl.addEventListener('pointerdown', e => {
@@ -1468,6 +1479,46 @@
       stars: [[-1.5, -1.3], [1.3, -1.4], [1.4, 1.2], [-1.4, 1.3], [2.9, -2.2], [-2.8, 2.1]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 0], [1, 4], [3, 5]],
     },
+    { // Taurus (V-shaped Hyades + long horns)
+      stars: [[-2.6, -2.1], [-1.1, -0.7], [0.0, 0.4], [-1.2, 1.0], [-2.8, 1.6], [1.4, -0.3], [2.8, -1.5]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4], [2, 5], [5, 6]],
+    },
+    { // Gemini (the Twins)
+      stars: [[-1.3, -2.2], [1.3, -2.1], [-1.0, -0.6], [1.0, -0.5], [-1.5, 1.4], [0.0, 0.8], [1.5, 1.5]],
+      edges: [[0, 2], [2, 4], [1, 3], [3, 6], [2, 3], [2, 5], [3, 5]],
+    },
+    { // Draco (winding dragon tail + diamond head)
+      stars: [[-3.1, 1.2], [-2.2, 0.0], [-1.0, 1.0], [0.2, -0.3], [1.3, 0.8], [2.2, -0.4], [3.0, -1.3], [1.9, -1.6]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 5]],
+    },
+    { // Aquila (the Eagle — Altair + swept wings)
+      stars: [[0.0, -2.2], [0.0, -0.4], [-2.3, 0.4], [2.3, 0.2], [0.0, 2.0], [-1.1, -1.2], [1.1, -1.2]],
+      edges: [[0, 1], [1, 4], [2, 5], [5, 1], [1, 6], [6, 3]],
+    },
+    { // Corona Borealis (Northern Crown arc)
+      stars: [[-2.6, -0.8], [-1.8, 0.5], [-0.7, 1.3], [0.5, 1.3], [1.7, 0.6], [2.6, -0.7]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]],
+    },
+    { // Delphinus (the Dolphin — diamond + tail)
+      stars: [[-0.5, -1.5], [0.9, -1.2], [0.7, 0.2], [-0.7, 0.0], [-1.9, 1.5], [-2.5, 2.2]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [4, 5]],
+    },
+    { // Crux (Southern Cross)
+      stars: [[0.0, -2.2], [0.0, 2.2], [-1.6, -0.3], [1.7, -0.1], [1.1, 1.1]],
+      edges: [[0, 1], [2, 3], [3, 4]],
+    },
+    { // Sagittarius (the Teapot)
+      stars: [[-1.6, -0.6], [-0.2, -1.8], [1.2, -0.6], [1.6, 1.2], [-1.4, 1.2], [-2.6, 0.2], [2.6, 0.2]],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [0, 5], [5, 4], [2, 6], [6, 3]],
+    },
+    { // Andromeda (dual sweeping arcs)
+      stars: [[-2.8, 0.6], [-1.2, -0.2], [0.4, -0.9], [2.2, -1.5], [-1.0, 1.2], [0.8, 1.0], [2.5, 0.4]],
+      edges: [[0, 1], [1, 2], [2, 3], [1, 4], [4, 5], [5, 6]],
+    },
+    { // Triangulum + Aries
+      stars: [[-2.0, 0.8], [0.2, -1.6], [1.8, 0.9], [2.8, 1.6]],
+      edges: [[0, 1], [1, 2], [2, 0], [2, 3]],
+    },
   ];
   function constellationPoints(li, n) {
     const tpl = CONSTELLATIONS[Math.floor(hash01(li * 31 + 7) * CONSTELLATIONS.length)];
@@ -1595,11 +1646,15 @@
         }
       }
     }
+    const STAR_GLYPHS = ['\u2726', '\u2736', '\u2727', '\u2729', '\u22C6'];
     for (let k = 0; k <= wi; k++) {
       const q = P(k);
       const active = k === wi;
+      const starGlyph = style === 'CONSTELLATION'
+        ? (active ? '\u2736' : STAR_GLYPHS[(k + li) % STAR_GLYPHS.length])
+        : '\u2726';
       slots.push(slot(li, k, W[k], active ? 'active' : 'past', {
-        node: true, x: q.x, y: q.y, s: active ? 0.6 : 0.3, o: active ? 1 : fade(k),
+        node: true, starGlyph, x: q.x, y: q.y, s: active ? 0.6 : 0.3, o: active ? 1 : fade(k),
       }));
     }
     return slots;
@@ -2009,7 +2064,7 @@
     if (sl.node) {
       const star = document.createElement('span');
       star.className = 'star';
-      star.textContent = '\u2726';
+      star.textContent = sl.starGlyph || '\u2726';
       el.appendChild(star);
     }
     const t = document.createElement('span');

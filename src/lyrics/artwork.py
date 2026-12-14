@@ -34,6 +34,69 @@ def _primary(artist: str) -> str:
     return _norm(re.split(r",|&|;|\bfeat\b|\bft\b", artist, flags=re.I)[0])
 
 
+def _search_deezer(title: str, artist: str) -> str:
+    """Fallback cover lookup via Deezer's public search API (no key required)."""
+    want_t, want_a = _norm(title), _primary(artist)
+    if not (want_t and want_a):
+        return ""
+    q = urllib.parse.quote(f"{title} {_primary(artist)}")
+    req = urllib.request.Request(
+        f"https://api.deezer.com/search?q={q}&limit=10",
+        headers={"User-Agent": "Lyrify/1.0"},
+    )
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        data = json.loads(resp.read().decode("utf-8")).get("data", [])
+    for item in data:
+        a = _norm((item.get("artist") or {}).get("name", ""))
+        t = _norm(item.get("title", ""))
+        if not (a and t):
+            continue
+        if (want_a in a or a in want_a) and (want_t in t or t in want_t):
+            alb = item.get("album") or {}
+            return alb.get("cover_xl") or alb.get("cover_big") or ""
+    return ""
+
+
+def clean_thumbnail_bytes(raw: bytes) -> bytes:
+    """Crop uniform grey/letterbox borders (such as Windows Spotify GSMTC frames) from a thumbnail."""
+    try:
+        from PIL import Image, ImageChops
+        img = Image.open(io.BytesIO(raw)).convert("RGB")
+        w, h = img.size
+        if w < 40 or h < 40:
+            return raw
+        bg = img.getpixel((0, 0))
+        # Only trim when the corner looks like a neutral/grey/dark frame (low saturation)
+        if max(bg) - min(bg) > 28:
+            return raw
+        diff = ImageChops.difference(img, Image.new("RGB", (w, h), bg)).convert("L")
+        # Threshold out compression noise (<= 16)
+        mask = diff.point(lambda p: 255 if p > 16 else 0)
+        bbox = mask.getbbox()
+        if not bbox:
+            return raw
+        x0, y0, x1, y1 = bbox
+        cw, ch = x1 - x0, y1 - y0
+        # Ensure we actually found a meaningful inner cover (at least 45% of original dimensions)
+        if cw < w * 0.45 or ch < h * 0.45:
+            return raw
+        # If there was a border (at least 4% on any side), crop it and square-crop if needed
+        if x0 > w * 0.04 or y0 > h * 0.04 or (w - x1) > w * 0.04 or (h - y1) > h * 0.04:
+            cropped = img.crop((x0, y0, x1, y1))
+            if cw != ch:
+                side = min(cw, ch)
+                left = (cw - side) // 2
+                # Keep top-aligned square if taller (Spotify puts text bar at the bottom)
+                top = 0 if ch > cw else (ch - side) // 2
+                cropped = cropped.crop((left, top, left + side, top + side))
+            out = io.BytesIO()
+            cropped.save(out, format="JPEG", quality=92)
+            return out.getvalue()
+        return raw
+    except Exception:
+        return raw
+
+
 class ArtworkFinder:
     def __init__(self, cache_path: Optional[Path] = None):
         self.cache_path = cache_path
@@ -72,6 +135,11 @@ class ArtworkFinder:
                 if score > best:
                     best = score
                     url = re.sub(r"/\d+x\d+bb\.", "/1200x1200bb.", small)
+            if not url:
+                try:
+                    url = _search_deezer(title, artist)
+                except Exception:
+                    pass
         except Exception as e:
             log.info("Artwork lookup failed for %s: %s", title, e.__class__.__name__)
             return ""            # not cached: try again next time (e.g. we were offline)

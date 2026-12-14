@@ -169,7 +169,9 @@ class GSMTCMediaProvider(BaseMediaProvider):
             await asyncio.wait_for(reader.load_async(size), timeout=1.5)
             buffer = bytearray(size)
             reader.read_bytes(buffer)
-            b64_str = base64.b64encode(buffer).decode("ascii")
+            from src.lyrics.artwork import clean_thumbnail_bytes
+            cleaned = clean_thumbnail_bytes(bytes(buffer))
+            b64_str = base64.b64encode(cleaned).decode("ascii")
             return f"data:image/jpeg;base64,{b64_str}"
         except Exception:
             return ""

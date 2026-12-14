@@ -1,30 +1,46 @@
 import { getRedisConfig, hgetallToObject, redisPipeline } from "./_redis.js";
 
-const GITHUB_RELEASES_URL = "https://api.github.com/repos/azan-wasty/Lyrify/releases?per_page=30";
+const GITHUB_RELEASES_URL = "https://api.github.com/repos/azan-wasty/Lyrify/releases?per_page=100";
+
+const INSTALLER_RE = /\.(exe|msi|dmg|pkg|appimage|deb|rpm|zip)$/i;
+const EXCLUDE_ASSET_RE = /(\.blockmap|\.sha256|\.sha512|\.sig|\.asc|\.yml|\.yaml|\.txt|\.json|\.pdb|^latest|^source|symbols|debug)/i;
+
+function isInstallerAsset(asset) {
+  const name = String(asset?.name || "").trim();
+  if (!name) return false;
+  if (EXCLUDE_ASSET_RE.test(name)) return false;
+  return INSTALLER_RE.test(name);
+}
 
 async function fetchGitHubDownloads() {
   try {
-    const res = await fetch(GITHUB_RELEASES_URL, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "Lyrify-Analytics",
-      },
-    });
+    const headers = {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "Lyrify-Analytics",
+    };
+    if (process.env.GITHUB_TOKEN) {
+      headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    }
+    const res = await fetch(GITHUB_RELEASES_URL, { headers });
     if (!res.ok) return { total: null, releases: [], error: `GitHub HTTP ${res.status}` };
     const releases = await res.json();
     if (!Array.isArray(releases)) return { total: null, releases: [] };
 
     let total = 0;
-    const summary = releases.map((rel) => {
-      const assets = Array.isArray(rel.assets) ? rel.assets : [];
-      const downloads = assets.reduce((acc, a) => acc + (Number(a.download_count) || 0), 0);
-      total += downloads;
-      return {
-        tag: rel.tag_name || rel.name || "unknown",
-        published_at: rel.published_at || null,
-        downloads,
-      };
-    });
+    const summary = releases
+      .filter((rel) => !rel.draft)
+      .map((rel) => {
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const installerAssets = assets.filter(isInstallerAsset);
+        const downloads = installerAssets.reduce((acc, a) => acc + (Number(a.download_count) || 0), 0);
+        total += downloads;
+        return {
+          tag: rel.tag_name || rel.name || "unknown",
+          prerelease: Boolean(rel.prerelease),
+          published_at: rel.published_at || null,
+          downloads,
+        };
+      });
 
     return { total, releases: summary };
   } catch (err) {

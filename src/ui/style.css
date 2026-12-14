@@ -1282,6 +1282,41 @@ body[data-slab="none"] .rm-l {
   color: var(--hl2, var(--hl));
 }
 
+@keyframes starTwinkle {
+  0%, 100% {
+    opacity: .72;
+    transform: scale(.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+.style-constellation .w.node.past .star {
+  color: color-mix(in srgb, var(--hl) 45%, #fff);
+  text-shadow: 0 0 .4em color-mix(in srgb, var(--hl) 60%, transparent);
+  animation: starTwinkle 2.8s ease-in-out infinite;
+}
+
+.style-constellation .w.node.active .star {
+  color: #fff;
+  text-shadow:
+    0 0 .45em var(--hl),
+    0 0 1em var(--hl2, var(--hl));
+  animation: starTwinkle 1.4s ease-in-out infinite;
+}
+
+.style-constellation .ln {
+  height: 1.5px;
+  background: linear-gradient(90deg, var(--hl), var(--hl2, rgba(255, 255, 255, .75)));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--hl) 50%, transparent);
+}
+
+body.reduce-motion .style-constellation .w.node .star {
+  animation: none;
+}
+
 .ln {
   position: absolute;
   left: 0;
@@ -2820,6 +2855,101 @@ body[data-artist="gims"] .w.active .t {
 
 body[data-artist="gims"] .w.active .t::before {
   background: linear-gradient(180deg, #f4fbff, #d8f0ff);
+}
+
+/* Cover-art-driven colours on top of every artist theme (keeps each artist's font, tilt, slab & effects) */
+body.has-art[data-artist] .w.active .t::before {
+  background: var(--hl);
+}
+body.has-art[data-artist="frank-ocean"] .w.active .t::before,
+body.has-art[data-artist="tyler"] .w.active .t::before,
+body.has-art[data-artist="lana"] .w.active .t::before,
+body.has-art[data-artist="daft-punk"] .w.active .t::before,
+body.has-art[data-artist="taylor"] .w.active .t::before,
+body.has-art[data-artist="post-malone"] .w.active .t::before,
+body.has-art[data-artist="sza"] .w.active .t::before,
+body.has-art[data-artist="bad-bunny"] .w.active .t::before,
+body.has-art[data-artist="joji"] .w.active .t::before,
+body.has-art[data-artist="laufey"] .w.active .t::before,
+body.has-art[data-artist="rahman"] .w.active .t::before,
+body.has-art[data-artist="rauw"] .w.active .t::before,
+body.has-art[data-artist="mj"] .w.active .t::before,
+body.has-art[data-artist="gims"] .w.active .t::before {
+  background: linear-gradient(100deg, var(--hl), var(--hl2, var(--hl)));
+}
+body.has-art[data-artist="tame-impala"] .w.active .t::before {
+  background: linear-gradient(90deg, var(--hl), var(--hl2, var(--hl)), var(--hl));
+  background-size: 200% 100%;
+}
+body.has-art[data-artist="bowie"] .w.active .t::before {
+  background: linear-gradient(125deg, var(--hl) 0 48%, var(--hl2, var(--hl)) 52% 100%);
+}
+body.has-art[data-artist="chase-atlantic"] .w.active .t::before {
+  background: linear-gradient(100deg, #1a0a12 0%, var(--hl) 45%, var(--hl2, var(--hl)) 100%);
+}
+body.has-art[data-artist="chappell"] .w.active .t::before {
+  background-color: var(--hl);
+}
+body.has-art[data-artist="the-1975"] .w.active .t::before {
+  background: #111;
+  box-shadow: 0 0 0 2px var(--hl), 0 0 .7em color-mix(in srgb, var(--hl) 48%, transparent);
+}
+body.has-art[data-artist="gambino"] .w.active .t::before {
+  background-color: #12080a;
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 11px, color-mix(in srgb, var(--hl) 35%, transparent) 11px 12px),
+    repeating-linear-gradient(90deg, transparent 0 11px, color-mix(in srgb, var(--hl) 35%, transparent) 11px 12px);
+  box-shadow: inset 0 0 0 1px var(--hl);
+}
+body.has-art[data-artist="gambino"] .w.active .t::after,
+body.has-art[data-artist="olivia"] .w.active .t::after,
+body.has-art[data-artist="phoebe"] .w.active .t::after {
+  background: var(--hl);
+}
+body.has-art[data-artist="olivia"] .w.active .t,
+body.has-art[data-artist="cas"] .w.active .t,
+body.has-art[data-artist="phoebe"] .w.active .t,
+body.has-art[data-artist="mac-demarco"] .w.active .t,
+body.has-art[data-artist="nusrat"] .w.active .t,
+body.has-art[data-artist="ali-sethi"] .w.active .t {
+  color: var(--hl);
+}
+body.has-art[data-artist="gorillaz"] .w.active .t {
+  text-shadow: .04em 0 var(--hl2, var(--hl)), -.04em 0 var(--hl);
+}
+body.has-art[data-artist="weeknd"] .w.active .t {
+  text-shadow: 0 0 .35em color-mix(in srgb, var(--hl) 80%, transparent);
+}
+body.has-art[data-artist="radiohead"] .w.active .t {
+  text-shadow: 0 0 calc(.3em + var(--beat, 0) * .5em) color-mix(in srgb, var(--hl) 75%, transparent);
+}
+body.has-art[data-artist="chase-atlantic"] .w.active .t {
+  text-shadow: 0 0 .28em color-mix(in srgb, var(--hl) 85%, transparent), .06em .04em .18em color-mix(in srgb, var(--hl2, var(--hl)) 55%, transparent);
+}
+body.has-art[data-artist="mj"] .w.active .t {
+  text-shadow: 0 0 calc(.08em + var(--beat, 0) * .35em) #fff, 0 0 calc(.2em + var(--beat, 0) * .7em) var(--hl);
+}
+body.has-art[data-artist="mj"] .w.active .t::before {
+  box-shadow: 0 0 calc(var(--beat, 0) * .55em) var(--hl);
+}
+body.has-art[data-artist="yoasobi"] .w.active .t {
+  background: linear-gradient(180deg, var(--hl) 50%, var(--hl2, var(--hl)) 50%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+body.has-art[data-artist="yoasobi"] .w.active .t::before {
+  background: #141824;
+}
+body.has-art[data-artist="indila"] .w.active .t::before {
+  box-shadow: 0 -.08em 0 var(--hl2, var(--hl));
+}
+body.has-art[data-artist="pomme"] .w.active .t::before {
+  background: #f4ece4;
+  box-shadow: inset 0 0 0 2px var(--hl);
+}
+body.has-art[data-artist="eve"] .w.active .t {
+  color: var(--hl);
+  -webkit-text-stroke: 1px var(--hl);
 }
 
 body.reduce-motion[data-artist] .w.active .t,
