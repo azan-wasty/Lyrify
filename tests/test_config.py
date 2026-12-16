@@ -110,12 +110,13 @@ def test_settings_payload_has_what_the_window_needs():
 
 
 def test_mood_settings_validate_and_persist(tmp_path):
+    from src.models.settings import DEFAULT_MOOD_STYLES
     store = ConfigStore(tmp_path)
     c = AppCoordinator(settings=AppSettings(mock_mode=True), config=store)
     p = c.set_setting("mood_styles", {"NEON": "pop", "BOGUS": "SHIP", "SOFT": ["line", "LINE", "orbit"], "HEAVY": []})
     assert p["settings"]["mood_styles"]["NEON"] == ["POP"]
     assert p["settings"]["mood_styles"]["SOFT"] == ["LINE", "ORBIT"]          # de-duplicated
-    assert p["settings"]["mood_styles"]["HEAVY"] == ["STAMP", "SQUEEZE", "SHIP", "CODE"]   # empty -> default pool
+    assert p["settings"]["mood_styles"]["HEAVY"] == DEFAULT_MOOD_STYLES["HEAVY"]   # empty -> default pool
     with pytest.raises(ValueError):
         c.set_setting("variety", "chaotic")
     assert c.set_setting("variety", "lively")["settings"]["variety"] == "lively"

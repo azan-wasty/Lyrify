@@ -51,6 +51,12 @@ class BeatTracker:
         self.onset_rate = 0.0             # strong onsets per second
         self.loud_db = -90.0
         self.last_drop: Optional[float] = None
+        self.pitch_hz = 0.0               # smoothed lead vocal pitch estimate (Hz)
+        self.pitch_norm: Optional[float] = None   # 0.0 = low/male register .. 1.0 = high/female register
+        self._pitch_mask = (freqs >= 85.0) & (freqs <= 420.0)
+        self._pitch_indices = np.where(self._pitch_mask)[0]
+        self._vocal_low = (freqs >= 85.0) & (freqs < 175.0)
+        self._vocal_high = (freqs >= 210.0) & (freqs <= 440.0)
         # a few log-spaced bands (bass .. treble) for the music-reactive icon; each is scaled against
         # its own recent peak, so the bars move the same at any volume
         edges = np.geomspace(40.0, min(12000.0, sr / 2 - 1), self.N_BANDS + 1)
@@ -98,6 +104,33 @@ class BeatTracker:
         a = 0.05
         self.brightness = (1 - a) * self.brightness + a * float(np.sum(self.freqs * mag) / total / 6000.0)
         self.harshness = (1 - a) * self.harshness + a * float(np.sum(mag[self.harsh_band]) / total)
+
+        # Estimate vocal register (low/male vs high/female) when audible signal is present
+        if rms > 1e-3 and len(self._pitch_indices) > 0:
+            idx = self._pitch_indices
+            n_bins = len(mag)
+            i2 = np.minimum(idx * 2, n_bins - 1)
+            i3 = np.minimum(idx * 3, n_bins - 1)
+            # Harmonic Product Spectrum in log space reduces sub-80Hz kick leakage
+            hps = (
+                np.log1p(50.0 * mag[idx])
+                + 0.75 * np.log1p(50.0 * mag[i2])
+                + 0.45 * np.log1p(50.0 * mag[i3])
+            )
+            best_pos = int(np.argmax(hps))
+            f0 = float(self.freqs[idx[best_pos]])
+            low_e = float(np.mean(mag[self._vocal_low])) if np.any(self._vocal_low) else 0.0
+            high_e = float(np.mean(mag[self._vocal_high])) if np.any(self._vocal_high) else 0.0
+            ratio = high_e / (low_e + high_e + 1e-9)
+            # Blend HPS fundamental position (110 Hz -> 0, 260 Hz -> 1) with vocal-band balance
+            f0_norm = float(np.clip((f0 - 115.0) / 145.0, 0.0, 1.0))
+            inst_norm = float(np.clip(0.68 * f0_norm + 0.32 * np.clip((ratio - 0.30) / 0.40, 0.0, 1.0), 0.0, 1.0))
+            if self.pitch_norm is None:
+                self.pitch_hz = f0
+                self.pitch_norm = inst_norm
+            else:
+                self.pitch_hz = 0.78 * self.pitch_hz + 0.22 * f0
+                self.pitch_norm = 0.75 * self.pitch_norm + 0.25 * inst_norm
 
         self._since_tempo += 1
         if self._since_tempo >= int(self.fps) and len(self.env) >= int(self.fps * 4):
@@ -216,4 +249,6 @@ class BeatTracker:
             "loud_db": round(self.loud_db, 1),
             "bands": [round(float(x), 2) for x in self.bands],
             "level": round(float(np.mean(self.bands)), 2),
+            "pitch_hz": round(self.pitch_hz, 1) if self.pitch_hz else 0,
+            "pitch_norm": round(self.pitch_norm, 3) if self.pitch_norm is not None else None,
         }

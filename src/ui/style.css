@@ -1068,6 +1068,182 @@ body.style-base .drift {
 }
 
 /* ══════════════════════════════════════════════
+   MESSAGES (iMessage / text-message chat thread)
+   ══════════════════════════════════════════════ */
+.msg-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--w, 120px);
+  height: var(--h, 48px);
+  border-radius: 22px;
+  transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0) scale(var(--s, 1));
+  opacity: var(--o, 1);
+  pointer-events: none;
+  transition: background-color .35s ease, box-shadow .35s ease;
+}
+
+.msg-bubble.msg-left {
+  background: rgba(255, 255, 255, .13);
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-bottom-left-radius: 6px;
+  backdrop-filter: blur(14px);
+}
+
+.msg-bubble.msg-right {
+  background: color-mix(in srgb, var(--hl) 88%, #101016);
+  border: 1px solid color-mix(in srgb, var(--hl) 55%, rgba(255, 255, 255, .25));
+  border-bottom-right-radius: 6px;
+}
+
+.msg-bubble.is-active.msg-left {
+  background: rgba(255, 255, 255, .18);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .38);
+}
+
+.msg-bubble.is-active.msg-right {
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--hl) 42%, transparent);
+}
+
+.style-messages .w {
+  z-index: 2;
+}
+
+.style-messages .w .t::before {
+  display: none;
+}
+
+.style-messages .w .t {
+  padding: .02em .03em;
+  color: rgba(255, 255, 255, .52);
+}
+
+.style-messages .w.past .t,
+.style-messages .w.active .t {
+  color: #fff;
+}
+
+.style-messages .w.msg-w-right .t {
+  color: color-mix(in srgb, var(--on-hl, #0b0b0c) 58%, transparent);
+}
+
+.style-messages .w.msg-w-right.past .t,
+.style-messages .w.msg-w-right.active .t {
+  color: var(--on-hl, #0b0b0c);
+}
+
+.style-messages .w.active .t {
+  text-shadow: 0 0 .35em rgba(255, 255, 255, .28);
+}
+
+/* ══════════════════════════════════════════════
+   SCROLL (Apple Music / BetterLyrics multi-line focus scroll)
+   ══════════════════════════════════════════════ */
+.style-scroll .drift {
+  animation: none;
+}
+
+.style-scroll .w {
+  filter: blur(var(--blur, 0px));
+}
+
+body.lowpower .style-scroll .w,
+body.reduce-motion .style-scroll .w {
+  filter: none;
+}
+
+.style-scroll .w .t::before {
+  display: none;
+}
+
+.style-scroll .w .t {
+  color: rgba(255, 255, 255, .42);
+  transition: color .25s ease, text-shadow .25s ease, transform .25s var(--spring);
+}
+
+.style-scroll .w.past .t {
+  color: var(--lyric);
+}
+
+.style-scroll .w.active .t {
+  color: #fff;
+  transform: scale(1.045);
+  text-shadow:
+    0 0 14px color-mix(in srgb, var(--hl) 70%, transparent),
+    0 0 28px color-mix(in srgb, var(--hl) 35%, transparent);
+}
+
+/* ══════════════════════════════════════════════
+   NOTES (Notes app / typewriter diary page)
+   ══════════════════════════════════════════════ */
+.style-notes .w .t {
+  font-family: "Georgia", "Cascadia Mono", Consolas, serif;
+  letter-spacing: -.01em;
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.style-notes .w.past .t {
+  color: rgba(246, 240, 226, .88);
+}
+
+.style-notes .w .t::before {
+  inset: .08em -.05em .04em;
+  border-radius: .14em;
+  background: color-mix(in srgb, var(--hl) 34%, transparent);
+  transform: scaleX(0);
+  transition: none;
+}
+
+.style-notes .w.active .t {
+  color: #fff;
+}
+
+.style-notes .w.active .t::before {
+  transform: scaleX(var(--tp, 1));
+}
+
+/* ══════════════════════════════════════════════
+   EDITORIAL (Swiss magazine poster typography)
+   ══════════════════════════════════════════════ */
+.style-editorial .w .t::before {
+  display: none;
+}
+
+.style-editorial .w .t {
+  font-weight: 800;
+  letter-spacing: -.04em;
+  color: var(--secondary);
+}
+
+.style-editorial .w.serif .t {
+  font-family: "Georgia", "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+
+.style-editorial .w.past .t {
+  color: var(--lyric);
+}
+
+.style-editorial .w.active .t {
+  color: var(--hl);
+  text-shadow: none;
+}
+
+.style-editorial .w.active .t::after {
+  content: "";
+  position: absolute;
+  left: .04em;
+  right: .04em;
+  bottom: -.04em;
+  height: .09em;
+  border-radius: 1px;
+  background: var(--hl);
+}
+
+/* ══════════════════════════════════════════════
    CODE / CODE VISUAL
    app.js lays tokens on a character grid and gives each token its LEFT edge as --x,
    so tokens are left-anchored (not centred like normal words), set in a monospace
@@ -1922,10 +2098,11 @@ body[data-artist="arctic-monkeys"] {
 
 body[data-artist="arctic-monkeys"] .w.active .t {
   color: #0a0a0a;
+  letter-spacing: -.05em;
   animation: art-jolt .16s steps(2, end) 2;
 }
 
-/* The Neighbourhood: near-black, blood red */
+/* The Neighbourhood: near-black, blood red + filmic glow */
 body[data-artist="nbhd"] {
   --lyric: #d9d9d9;
   --secondary: #4d4242;
@@ -1933,19 +2110,23 @@ body[data-artist="nbhd"] {
 
 body[data-artist="nbhd"] .w.active .t {
   color: #fff;
+  text-shadow: 0 0 .35em rgba(204, 26, 26, .6);
+  animation: art-hold .35s ease-out 1;
 }
 
-/* Frank Ocean: soft sunset gradient */
+/* Frank Ocean: soft sunset gradient + warm glow */
 body[data-artist="frank-ocean"] {
   --secondary: #8d7f8f;
 }
 
 body[data-artist="frank-ocean"] .w.active .t {
   color: #2a1a2a;
+  animation: art-rise .45s ease-out 1;
 }
 
 body[data-artist="frank-ocean"] .w.active .t::before {
   background: linear-gradient(90deg, #f5a97f, #e8a0c8 60%, #b9a0f0);
+  box-shadow: 0 0 .4em rgba(245, 169, 127, .35);
 }
 
 /* Billie Eilish: electric green, glitching in */
@@ -2857,7 +3038,386 @@ body[data-artist="gims"] .w.active .t::before {
   background: linear-gradient(180deg, #f4fbff, #d8f0ff);
 }
 
+/* ── TV Girl: pitch-reactive guy = blue (#2f80ff), girl = hot pink (#ff3d9a) ── */
+@keyframes art-tv-crt {
+  0% { transform: scale(1.06) skewX(-3deg); }
+  100% { transform: none; }
+}
+
+body[data-artist="tv-girl"] {
+  --lyric: #f7ecf4;
+  --secondary: #756b8c;
+  --tv-color: color-mix(in srgb, #ff3d9a calc(var(--pitch, 0.5) * 100%), #2f80ff);
+  --tv-opp: color-mix(in srgb, #2f80ff calc(var(--pitch, 0.5) * 100%), #ff3d9a);
+}
+
+body[data-artist="tv-girl"] .w.active .t,
+body.has-art[data-artist="tv-girl"] .w.active .t {
+  color: #fff;
+  animation: art-tv-crt .24s ease-out 1;
+  text-shadow:
+    .045em 0 0 var(--tv-opp),
+    -.045em 0 0 var(--tv-color),
+    0 0 .45em color-mix(in srgb, var(--tv-color) 65%, transparent);
+}
+
+body[data-artist="tv-girl"] .w.active .t::before,
+body.has-art[data-artist="tv-girl"] .w.active .t::before {
+  background: linear-gradient(120deg, var(--tv-color), color-mix(in srgb, var(--tv-color) 75%, var(--tv-opp)));
+  box-shadow: 0 0 .6em color-mix(in srgb, var(--tv-color) 55%, transparent);
+  transition: background .16s ease, box-shadow .16s ease;
+}
+
+body[data-artist="tv-girl"].style-messages .msg-bubble.is-active,
+body.has-art[data-artist="tv-girl"].style-messages .msg-bubble.is-active {
+  background: var(--tv-color);
+  box-shadow: 0 10px 32px color-mix(in srgb, var(--tv-color) 50%, transparent);
+}
+
+/* Charli xcx: BRAT acid lime, tight compression */
+@keyframes art-brat {
+  0% { transform: scaleX(.92) scaleY(1.08); }
+  100% { transform: none; }
+}
+
+body[data-artist="charli"] {
+  --lyric: #e8ff9c;
+  --secondary: #4c6614;
+}
+
+body[data-artist="charli"] .w.active .t {
+  color: #080a02;
+  letter-spacing: -.06em;
+  animation: art-brat .18s steps(2, end) 1;
+}
+
+body[data-artist="charli"] .w.active .t::before {
+  background: #8ace00;
+}
+
+/* Nirvana: grunge yellow + distressed shudder */
+@keyframes art-grunge {
+  0% { transform: translate(-.05em, .02em) rotate(-1deg); }
+  50% { transform: translate(.04em, -.02em) rotate(.6deg); }
+  100% { transform: none; }
+}
+
+body[data-artist="nirvana"] {
+  --lyric: #f4ece0;
+  --secondary: #68624c;
+}
+
+body[data-artist="nirvana"] .w.active .t {
+  color: #100e06;
+  animation: art-grunge .2s steps(2, end) 2;
+}
+
+body[data-artist="nirvana"] .w.active .t::before {
+  background: #f5d000;
+}
+
+/* d4vd: crimson ink bleed */
+@keyframes art-bleed {
+  0% { opacity: .25; filter: blur(4px); }
+  100% { opacity: 1; filter: none; }
+}
+
+body[data-artist="d4vd"] {
+  --lyric: #f2e6e6;
+  --secondary: #664246;
+}
+
+body[data-artist="d4vd"] .w.active .t {
+  color: #e62e38;
+  text-shadow: 0 0 .35em rgba(200, 29, 37, .65);
+  animation: art-bleed .55s ease-out 1;
+}
+
+/* MGMT: electric cyan-magenta synth prism */
+@keyframes art-synth {
+  0% { filter: hue-rotate(-30deg) brightness(1.3); }
+  100% { filter: none; }
+}
+
+body[data-artist="mgmt"] {
+  --lyric: #e0f8ff;
+  --secondary: #486e7a;
+}
+
+body[data-artist="mgmt"] .w.active .t {
+  color: #05141a;
+  animation: art-synth .38s ease-out 1;
+}
+
+body[data-artist="mgmt"] .w.active .t::before {
+  background: linear-gradient(100deg, #38f2ff, #ff4fd8);
+}
+
+/* The Smiths: monochrome celadon sleeve */
+@keyframes art-sleeve {
+  0% { opacity: .35; transform: translateY(.08em); }
+  100% { opacity: 1; transform: none; }
+}
+
+body[data-artist="smiths"] {
+  --lyric: #dfeae2;
+  --secondary: #5a6c60;
+}
+
+body[data-artist="smiths"] .w.active .t {
+  color: #8fb89e;
+  font-style: italic;
+  animation: art-sleeve .55s ease-out 1;
+}
+
+/* Clairo: 70s cream-amber bedroom warmth */
+@keyframes art-warmth {
+  0% { opacity: .4; transform: scale(.96); }
+  100% { opacity: 1; transform: none; }
+}
+
+body[data-artist="clairo"] {
+  --lyric: #f8ecd8;
+  --secondary: #7a6a54;
+}
+
+body[data-artist="clairo"] .w.active .t {
+  color: #2b1d0c;
+  animation: art-warmth .5s ease-out 1;
+}
+
+body[data-artist="clairo"] .w.active .t::before {
+  background: linear-gradient(90deg, #f4d6a0, #f0b884);
+}
+
+/* beabadoobee: sticker pink + sky outline */
+@keyframes art-sticker {
+  0% { transform: scale(.86) rotate(-5deg); }
+  65% { transform: scale(1.06) rotate(2deg); }
+  100% { transform: none; }
+}
+
+body[data-artist="beabadoobee"] {
+  --lyric: #ffeaf0;
+  --secondary: #7a5866;
+}
+
+body[data-artist="beabadoobee"] .w.active .t {
+  color: #280a14;
+  animation: art-sticker .32s var(--spring) 1;
+}
+
+body[data-artist="beabadoobee"] .w.active .t::before {
+  background: #ff88a8;
+  box-shadow: 0 0 0 2px #88d4ff;
+}
+
+/* Glass Animals: Dreamland vaporwave */
+@keyframes art-vapor {
+  0% { text-shadow: .1em 0 #38f2ff, -.1em 0 #ff38b8; }
+  100% { text-shadow: .04em 0 #38f2ff, -.04em 0 #ff38b8; }
+}
+
+body[data-artist="glass-animals"] {
+  --lyric: #f4e2ff;
+  --secondary: #68487a;
+}
+
+body[data-artist="glass-animals"] .w.active .t {
+  color: #fff;
+  animation: art-vapor .35s ease-out 1;
+}
+
+body[data-artist="glass-animals"] .w.active .t::before {
+  background: linear-gradient(100deg, #ff38b8, #48e5ff);
+}
+
+/* NewJeans: Y2K bunny-blue gloss */
+@keyframes art-y2k {
+  0% { transform: translateY(.1em) scale(.92); }
+  60% { transform: translateY(-.04em) scale(1.05); }
+  100% { transform: none; }
+}
+
+body[data-artist="newjeans"] {
+  --lyric: #eaf4ff;
+  --secondary: #58728c;
+}
+
+body[data-artist="newjeans"] .w.active .t {
+  color: #081828;
+  animation: art-y2k .34s var(--spring) 1;
+}
+
+body[data-artist="newjeans"] .w.active .t::before {
+  background: linear-gradient(180deg, #cce8ff, #7ec8ff);
+  box-shadow: 0 0 .45em rgba(126, 200, 255, .6);
+}
+
+/* Fred again..: sampler strobe + cyan timestamp */
+@keyframes art-sampler {
+  0% { opacity: .2; transform: scale(1.08); }
+  100% { opacity: 1; transform: none; }
+}
+
+body[data-artist="fred-again"] {
+  --lyric: #e0f8ff;
+  --secondary: #486875;
+}
+
+body[data-artist="fred-again"] .w.active .t {
+  color: #04141c;
+  animation: art-sampler .2s ease-out 1;
+}
+
+body[data-artist="fred-again"] .w.active .t::before {
+  background: #4de8ff;
+  box-shadow: 0 0 calc(.2em + var(--beat, 0) * .6em) #4de8ff;
+}
+
+/* MF DOOM: metallic mask + comic emerald */
+@keyframes art-mask {
+  0% { transform: scale(1.14); filter: contrast(1.4); }
+  100% { transform: none; filter: none; }
+}
+
+body[data-artist="mf-doom"] {
+  --lyric: #dce6de;
+  --secondary: #4d6352;
+}
+
+body[data-artist="mf-doom"] .w.active .t {
+  color: #0a180d;
+  animation: art-mask .2s ease-out 1;
+}
+
+body[data-artist="mf-doom"] .w.active .t::before {
+  background: linear-gradient(180deg, #c8d2d0 0%, #46a85c 100%);
+  box-shadow: inset 0 0 0 2px #141a14;
+}
+
+/* Paramore: Riot! punk tangerine shock */
+@keyframes art-riot {
+  0% { transform: rotate(-5deg) scale(1.1); }
+  60% { transform: rotate(2deg) scale(.97); }
+  100% { transform: none; }
+}
+
+body[data-artist="paramore"] {
+  --lyric: #ffe8dc;
+  --secondary: #754a36;
+}
+
+body[data-artist="paramore"] .w.active .t {
+  color: #1a0800;
+  animation: art-riot .24s ease-out 1;
+}
+
+body[data-artist="paramore"] .w.active .t::before {
+  background: #ff6a1a;
+}
+
+/* 21 Savage: dagger crimson slash */
+@keyframes art-slash {
+  0% { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
+  100% { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
+}
+
+body[data-artist="21-savage"] {
+  --lyric: #f4dcdc;
+  --secondary: #683032;
+}
+
+body[data-artist="21-savage"] .w.active .t {
+  color: #fff;
+  animation: art-slash .18s ease-out 1;
+}
+
+body[data-artist="21-savage"] .w.active .t::before {
+  background: #d91e2a;
+}
+
+/* Hozier: earthy amber-moss poetic rise */
+@keyframes art-moss {
+  0% { opacity: .25; transform: translateY(.14em); }
+  100% { opacity: 1; transform: none; }
+}
+
+body[data-artist="hozier"] {
+  --lyric: #efe4cf;
+  --secondary: #685c48;
+}
+
+body[data-artist="hozier"] .w.active .t {
+  color: #c8a96e;
+  text-shadow: 0 0 .32em rgba(200, 169, 110, .45);
+  animation: art-moss .6s ease-out 1;
+}
+
+/* Karan Aujla: luxury gold-on-obsidian chrome */
+@keyframes art-glint {
+  0% { filter: brightness(1.9); }
+  100% { filter: none; }
+}
+
+body[data-artist="karan-aujla"] {
+  --lyric: #f4ebd4;
+  --secondary: #685a38;
+}
+
+body[data-artist="karan-aujla"] .w.active .t {
+  color: #161004;
+  animation: art-glint .28s ease-out 1;
+}
+
+body[data-artist="karan-aujla"] .w.active .t::before {
+  background: linear-gradient(110deg, #ffe28a, #e6b84c, #b58420);
+}
+
+/* AP Dhillon: midnight crimson-violet streak */
+@keyframes art-streak {
+  0% { transform: translateX(-.14em) skewX(-6deg); }
+  100% { transform: none; }
+}
+
+body[data-artist="ap-dhillon"] {
+  --lyric: #f6dce4;
+  --secondary: #68384c;
+}
+
+body[data-artist="ap-dhillon"] .w.active .t {
+  color: #fff;
+  animation: art-streak .22s ease-out 1;
+}
+
+body[data-artist="ap-dhillon"] .w.active .t::before {
+  background: linear-gradient(95deg, #ff3366, #7a3dff);
+}
+
+/* Steve Lacy: Apollo XXI coral-funk sway */
+@keyframes art-funk {
+  0% { transform: rotate(3deg) scale(.94); }
+  100% { transform: none; }
+}
+
+body[data-artist="steve-lacy"] {
+  --lyric: #ffe8e0;
+  --secondary: #755046;
+}
+
+body[data-artist="steve-lacy"] .w.active .t {
+  color: #200a04;
+  animation: art-funk .32s var(--spring) 1;
+}
+
+body[data-artist="steve-lacy"] .w.active .t::before {
+  background: linear-gradient(90deg, #ff5b3b, #ffb04f);
+}
+
 /* Cover-art-driven colours on top of every artist theme (keeps each artist's font, tilt, slab & effects) */
+body.has-art[data-artist]:not([data-artist="tv-girl"]):not([data-artist="olivia"]):not([data-artist="cas"]):not([data-artist="phoebe"]):not([data-artist="mac-demarco"]):not([data-artist="nusrat"]):not([data-artist="ali-sethi"]):not([data-artist="yoasobi"]):not([data-artist="eve"]):not([data-artist="the-1975"]):not([data-artist="gambino"]):not([data-artist="ye"]):not([data-artist="radiohead"]):not([data-artist="d4vd"]):not([data-artist="smiths"]):not([data-artist="hozier"]):not([data-artist="pomme"]) .w.active .t {
+  color: var(--on-hl, #0b0b0c);
+}
 body.has-art[data-artist] .w.active .t::before {
   background: var(--hl);
 }
@@ -2874,8 +3434,20 @@ body.has-art[data-artist="laufey"] .w.active .t::before,
 body.has-art[data-artist="rahman"] .w.active .t::before,
 body.has-art[data-artist="rauw"] .w.active .t::before,
 body.has-art[data-artist="mj"] .w.active .t::before,
-body.has-art[data-artist="gims"] .w.active .t::before {
+body.has-art[data-artist="gims"] .w.active .t::before,
+body.has-art[data-artist="mgmt"] .w.active .t::before,
+body.has-art[data-artist="clairo"] .w.active .t::before,
+body.has-art[data-artist="glass-animals"] .w.active .t::before,
+body.has-art[data-artist="newjeans"] .w.active .t::before,
+body.has-art[data-artist="karan-aujla"] .w.active .t::before,
+body.has-art[data-artist="ap-dhillon"] .w.active .t::before,
+body.has-art[data-artist="steve-lacy"] .w.active .t::before {
   background: linear-gradient(100deg, var(--hl), var(--hl2, var(--hl)));
+}
+body.has-art[data-artist="d4vd"] .w.active .t,
+body.has-art[data-artist="smiths"] .w.active .t,
+body.has-art[data-artist="hozier"] .w.active .t {
+  color: var(--hl);
 }
 body.has-art[data-artist="tame-impala"] .w.active .t::before {
   background: linear-gradient(90deg, var(--hl), var(--hl2, var(--hl)), var(--hl));
@@ -3722,8 +4294,9 @@ body.mode-widget .wg {
 
 .wg-bar {
   position: absolute;
-  top: 8px;
-  right: 10px;
+  top: 10px;
+  right: 12px;
+  z-index: 70;
   display: flex;
   gap: 4px;
   padding: 3px;
@@ -4464,6 +5037,8 @@ body.has-art .di-ph {
   transform: scaleY(.12);
 }
 .di-ctl {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4495,6 +5070,8 @@ body.has-art .di-ph {
   transform: scale(1.08);
 }
 .di-seek {
+  position: relative;
+  z-index: 1;
   width: 172px;
   display: flex;
   align-items: center;
@@ -4503,6 +5080,9 @@ body.has-art .di-ph {
   border-radius: 99px;
   background: rgba(16, 16, 22, .45);
   backdrop-filter: blur(10px);
+}
+.di-seek .nb-track::before {
+  inset: -5px 0;
 }
 .di-seek .nb-time {
   font-size: 10px;
@@ -4516,6 +5096,8 @@ body.has-art .di-ph {
 
 /* Mode switcher inside the #view=icon transparent desktop window */
 .icon-mode-dock {
+  position: relative;
+  z-index: 2;
   display: none;
   margin-top: 2px;
   padding: 2px 4px;
@@ -4533,6 +5115,22 @@ body.icon-overlay .icon-mode-dock .md-btn {
 body.icon-overlay,
 body.mode-none {
   background: transparent !important;
+}
+/* Faint fill ensures the entire widget bounds receive mouse/drag/wheel hits cleanly on Windows DWM */
+body.icon-overlay::before {
+  content: '';
+  position: fixed;
+  inset: 2px;
+  z-index: 0;
+  border-radius: 20px;
+  background: rgba(10, 10, 14, .018);
+  border: 1px solid transparent;
+  transition: background .2s ease, border-color .2s ease;
+  pointer-events: none;
+}
+body.icon-overlay:hover::before {
+  background: rgba(12, 12, 18, .28);
+  border-color: rgba(255, 255, 255, .12);
 }
 body.icon-overlay .bg-wall,
 body.icon-overlay .bg-blur,
@@ -4559,10 +5157,17 @@ body.mode-none .now-bar {
 }
 body.icon-overlay .desk-icon {
   display: flex !important;
-  inset: 0 !important;
+  left: 50% !important;
+  top: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 216px;
+  height: 236px;
   justify-content: center;
   align-items: center;
-  padding: 6px;
+  gap: 7px;
+  padding: 8px;
+  transform: translate(-50%, -50%) scale(var(--di-scale, 1));
   transform-origin: center center;
 }
 body.icon-overlay.icon-only-dock .di-art-wrap,

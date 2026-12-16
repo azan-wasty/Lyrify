@@ -47,8 +47,29 @@ def test_famous_artists_present():
         "Ado", "YOASOBI", "Kenshi Yonezu", "Eve", "Fujii Kaze", "BABYMETAL",
         "Shakira", "Rauw Alejandro", "Peso Pluma", "Stromae", "Indila", "Pomme",
         "GIMS", "Maître GIMS",
+        "TV Girl", "Charli xcx", "Nirvana", "d4vd", "MGMT", "The Smiths", "Smiths",
+        "Clairo", "beabadoobee", "Glass Animals", "NewJeans", "NJZ", "Fred again..",
+        "MF DOOM", "Madvillain", "Paramore", "21 Savage", "Hozier", "Karan Aujla",
+        "AP Dhillon", "Steve Lacy",
     ):
         assert get_artist_theme(artist) is not None, artist
+
+
+def test_tv_girl_theme_enables_pitch_mode_and_css():
+    import pathlib
+    theme = get_artist_theme("TV Girl")
+    assert theme is not None and theme["style"] == "tv-girl"
+    rt = theme_to_runtime(theme)
+    assert rt["artist_pitch"] is True
+    assert EMPTY_RUNTIME["artist_pitch"] is False
+    css = (pathlib.Path(__file__).parent.parent / "src" / "ui" / "style.css").read_text(encoding="utf8")
+    assert 'body[data-artist="tv-girl"]' in css
+    assert "--tv-color" in css and "--pitch" in css
+
+
+def test_new_artist_themes_avoid_false_positives():
+    for non_match in ("Charlie Puth", "Savage Garden", "Smithson", "Freddie Mercury", "21 Pilots", "TV On The Radio"):
+        assert get_artist_theme(non_match) is None, non_match
 
 
 def test_unknown_artist_returns_none():

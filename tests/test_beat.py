@@ -71,3 +71,21 @@ def test_busy_bright_music_has_more_energy():
     calm = run(drum_track(75, swing_hats=False))
     busy = run(drum_track(140, swing_hats=True, noise=0.05))
     assert busy.energy() > calm.energy()
+
+
+def _harmonic_tone(f0, seconds=1.5):
+    t = np.arange(int(SR * seconds)) / SR
+    sig = (0.6 * np.sin(2 * np.pi * f0 * t)
+           + 0.3 * np.sin(2 * np.pi * 2 * f0 * t)
+           + 0.15 * np.sin(2 * np.pi * 3 * f0 * t)).astype(np.float32) * 0.4
+    return sig
+
+
+def test_pitch_register_distinguishes_low_and_high_vocals():
+    low_bt = run(_harmonic_tone(120.0))
+    high_bt = run(_harmonic_tone(275.0))
+    low_snap = low_bt.snapshot(1.5)
+    high_snap = high_bt.snapshot(1.5)
+    assert low_snap["pitch_norm"] is not None and high_snap["pitch_norm"] is not None
+    assert low_snap["pitch_norm"] < 0.35
+    assert high_snap["pitch_norm"] > 0.65

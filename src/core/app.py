@@ -48,7 +48,9 @@ STYLE_LABELS = {
     "POP": "Pop", "STAMP": "Stamp", "LINE": "Line", "ORBIT": "Orbit",
     "INKBLOT": "Inkblot", "SQUEEZE": "Squeeze", "REMOLD": "Remold",
     "CONSTELLATION": "Constellation", "BRANCHES": "Branches", "WEB": "Web",
-    "CODE": "Code", "CODE_VISUAL": "Code Visual", "BASE": "Base",
+    "CODE": "Code", "CODE_VISUAL": "Code Visual",
+    "MESSAGES": "Messages", "SCROLL": "Scroll", "NOTES": "Notes", "EDITORIAL": "Editorial",
+    "BASE": "Base",
 }
 FONTS = ["Segoe UI Variable Display", "Segoe UI", "Bahnschrift", "Arial Black", "Impact",
          "Georgia", "Cascadia Code", "Trebuchet MS", "Verdana", "Comic Sans MS"]
@@ -184,6 +186,7 @@ class AppCoordinator:
             "resize_widget": self.resize_widget,
             "close_widget": self.close_widget,
             "close_quick_menu": self.close_quick_menu,
+            "begin_drag": self.begin_drag,
             "get_volume": volume.get_volume,
             "set_volume": volume.set_volume,
         })
@@ -235,7 +238,9 @@ class AppCoordinator:
             elif name == "icon_scale" and self._icon_window is not None:
                 try:
                     _, _, gw, gh = self._icon_rect()
+                    self._quiet_geometry(1.0)
                     self._icon_window.resize(gw, gh)
+                    self._make_transparent(self._icon_window)
                 except Exception:
                     log.debug("Resizing desktop icon window failed", exc_info=True)
             elif name == "interlude_always_on":
@@ -326,6 +331,8 @@ class AppCoordinator:
                 if self._widget_window is not None:
                     self._raise_on_top(self._widget_window)
                     self._make_transparent(self._widget_window)
+                if self._icon_window is not None:
+                    self._make_transparent(self._icon_window)
                 if self.settings.display_mode == DisplayMode.MINIPLAYER and self.window is not None:
                     self._raise_on_top(self.window)
             except Exception:
@@ -477,8 +484,9 @@ class AppCoordinator:
         """The lyrics widget's saved spot, or (first run) centred near the bottom of the chosen monitor."""
         s = self.settings
         x, y, w, h = self._monitor_rect_dip()
-        if s.widget_x >= 0 and s.widget_y >= 0:
-            return self._fit_rect((s.widget_x, s.widget_y, s.widget_w, s.widget_h), (x, y, w, h), self.WIDGET_MIN)
+        if not (s.widget_x == -1 and s.widget_y == -1):
+            rect = (s.widget_x, s.widget_y, s.widget_w, s.widget_h)
+            return self._fit_rect(rect, self._area_holding(rect, (x, y, w, h)), self.WIDGET_MIN)
         ww = max(self.WIDGET_MIN[0], min(int(s.widget_w), w))
         wh = max(self.WIDGET_MIN[1], min(int(s.widget_h), h))
         return x + (w - ww) // 2, max(y, y + h - wh - 140), ww, wh
@@ -580,7 +588,10 @@ class AppCoordinator:
     def _remember_geometry(self, kind: str, **values):
         """Stores a window rectangle the user just dragged/resized (debounced save)."""
         s = self.settings
-        if time.monotonic() < self._geom_quiet_until:
+        if time.monotonic() < self._geom_quiet_until or self.runtime.get("hidden"):
+            return
+        # Windows sends -32000 when a window is minimized or transitioning; never save that
+        if any(int(values[k]) <= -10000 for k in ("x", "y") if k in values):
             return
         if kind == "mini" and self._is_screen_sized(values.get("w"), values.get("h")):
             values = {k: v for k, v in values.items() if k not in ("w", "h")}
@@ -724,11 +735,21 @@ class AppCoordinator:
             log.exception("Closing a window failed")
 
     def _sync_miniplayer_visibility(self):
-        for win in (self._mini_window, self._widget_window, self._icon_window):
+        hidden = bool(self.runtime.get("hidden"))
+        for kind, win in (("mini", self._mini_window), ("widget", self._widget_window), ("icon", self._icon_window)):
             if win is None:
                 continue
             try:
-                win.hide() if self.runtime.get("hidden") else win.show()
+                if hidden:
+                    win.hide()
+                else:
+                    win.show()
+                    if kind in ("widget", "icon"):
+                        self._make_transparent(win)
+                    if kind in ("mini", "widget"):
+                        self._raise_on_top(win)
+                    elif kind == "icon":
+                        self._send_to_desktop_base(win)
             except Exception:
                 log.exception("Hiding or showing an overlay window failed")
 
@@ -745,6 +766,7 @@ class AppCoordinator:
     # restyled main window. While the mode is on the main window is just hidden.
     def _create_widget_window(self, attempt: int = 1):
         gx, gy, gw, gh = self._widget_rect()
+        self._quiet_geometry(2.5)
         win = webview.create_window(
             "Lyrify Widget", self._ui("index.html") + "#view=widget", js_api=self.bridge,
             frameless=True, easy_drag=sys.platform == "win32" or not self.settings.widget_locked,
@@ -755,6 +777,12 @@ class AppCoordinator:
         self._widget_window = win
 
         def _shown():
+            self._quiet_geometry(2.0)
+            try:
+                win.resize(gw, gh)
+                win.move(gx, gy)
+            except Exception:
+                pass
             self._set_min_size(self.WIDGET_MIN, win)
             self._set_on_top(True, win)
             self._make_transparent(win)
@@ -877,10 +905,16 @@ class AppCoordinator:
     def _icon_rect(self):
         mx, my, mw, mh = self._monitor_rect_dip()
         scale = max(0.6, min(1.8, float(getattr(self.settings, "icon_scale", 1.0) or 1.0)))
-        iw = max(140, round(216 * scale))
-        ih = max(150, round(232 * scale))
-        x = self.settings.icon_x if self.settings.icon_x >= 0 else mx + 24
-        y = self.settings.icon_y if self.settings.icon_y >= 0 else my + max(24, mh - ih - 64)
+        iw = max(144, round(224 * scale))
+        ih = max(156, round(244 * scale))
+        s = self.settings
+        if not (s.icon_x == -1 and s.icon_y == -1):
+            rect = (s.icon_x, s.icon_y, iw, ih)
+            area = self._area_holding(rect, (mx, my, mw, mh))
+            fx, fy, _, _ = self._fit_rect(rect, area, (iw, ih))
+            return (fx, fy, iw, ih)
+        x = mx + 24
+        y = my + max(24, mh - ih - 64)
         return (x, y, iw, ih)
 
     def _make_tool_window(self, win):
@@ -905,8 +939,34 @@ class AppCoordinator:
         except Exception:
             log.debug("Setting ShowInTaskbar failed", exc_info=True)
 
+    @staticmethod
+    def _desktop_insert_after(hwnd: int) -> int:
+        """HWND to pass to SetWindowPos so `hwnd` sits immediately above the desktop wallpaper/icons
+        (never behind Progman) and below normal app windows."""
+        import ctypes
+        from src.core.desktop import user32
+        GW_HWNDPREV = 3
+        progman = user32.FindWindowW("Progman", None)
+        if not progman:
+            return 1  # HWND_BOTTOM fallback only if Progman does not exist
+        buf = ctypes.create_unicode_buffer(64)
+        cur = progman
+        for _ in range(128):
+            prev = user32.GetWindow(cur, GW_HWNDPREV)
+            if not prev:
+                return 0  # HWND_TOP: no windows above the desktop
+            if prev == hwnd:
+                cur = prev
+                continue
+            ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(prev), buf, 64)
+            if buf.value in ("Progman", "WorkerW"):
+                cur = prev
+                continue
+            return prev
+        return 0
+
     def _send_to_desktop_base(self, win):
-        """Place the icon window at the bottom of the normal window stack (desktop base, behind app windows)."""
+        """Place the icon window at the bottom of the normal window stack (above wallpaper, behind app windows)."""
         if sys.platform != "win32" or win is None:
             return
         hwnd = self._native_window(win)
@@ -914,28 +974,66 @@ class AppCoordinator:
             return
         try:
             import ctypes
-            HWND_BOTTOM = 1
             SWP_NOSIZE = 0x0001
             SWP_NOMOVE = 0x0002
             SWP_NOACTIVATE = 0x0010
+            after = self._desktop_insert_after(hwnd)
             ctypes.windll.user32.SetWindowPos(
-                ctypes.c_void_p(hwnd), ctypes.c_void_p(HWND_BOTTOM),
+                ctypes.c_void_p(hwnd), ctypes.c_void_p(after),
                 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             )
         except Exception:
             log.debug("Sending icon window to desktop base failed", exc_info=True)
 
-    def _create_icon_window(self):
+    def begin_drag(self, target: str = "icon") -> bool:
+        """Starts a native OS window drag on Windows (avoids stuck JS easy_drag outside small windows)."""
+        if target == "widget" and self.settings.widget_locked:
+            return False
+        win = {"icon": self._icon_window, "widget": self._widget_window, "mini": self._mini_window}.get(target, self.window)
+        if sys.platform != "win32" or win is None:
+            return False
+        form = getattr(win, "native", None)
+        hwnd = self._native_window(win)
+        if form is None or not hwnd:
+            return False
+
+        def _drag():
+            try:
+                import ctypes
+                ctypes.windll.user32.ReleaseCapture()
+                ctypes.windll.user32.SendMessageW(ctypes.c_void_p(hwnd), 0x00A1, 2, 0)
+            except Exception:
+                log.debug("Native window drag failed", exc_info=True)
+        try:
+            if form.InvokeRequired:
+                from System import Action
+                form.BeginInvoke(Action(_drag))
+            else:
+                _drag()
+            return True
+        except Exception:
+            log.debug("Dispatching window drag failed", exc_info=True)
+            return False
+
+    def _create_icon_window(self, attempt: int = 1):
         gx, gy, gw, gh = self._icon_rect()
+        self._quiet_geometry(2.5)
         win = webview.create_window(
             "Lyrify Icon", self._ui("index.html") + "#view=icon", js_api=self.bridge,
-            frameless=True, easy_drag=True, resizable=False, on_top=False,
+            frameless=True, easy_drag=(sys.platform == "darwin"), resizable=False, on_top=False,
             min_size=(130, 140), x=gx, y=gy, width=gw, height=gh,
             background_color="#000000", transparent=True,
         )
         self._icon_window = win
+        loaded = threading.Event()
 
         def _shown():
+            self._quiet_geometry(2.0)
+            try:
+                win.resize(gw, gh)
+                win.move(gx, gy)
+            except Exception:
+                pass
             self._set_min_size((130, 140), win)
             self._make_transparent(win)
             self._make_tool_window(win)
@@ -947,6 +1045,7 @@ class AppCoordinator:
                     pass
 
         def _loaded():
+            loaded.set()
             self._make_transparent(win)
             self._make_tool_window(win)
             self._send_to_desktop_base(win)
@@ -955,6 +1054,23 @@ class AppCoordinator:
         win.events.loaded += _loaded
         win.events.moved += lambda x, y: self._remember_geometry("icon", x=x, y=y)
         win.events.closed += lambda w=win: self._forget_icon_window(w)
+        timer = threading.Timer(12.0, self._check_icon_loaded, args=(win, loaded, attempt))
+        timer.daemon = True
+        timer.start()
+
+    def _check_icon_loaded(self, win, loaded, attempt):
+        wanted = self.settings.display_mode in (DisplayMode.DESKTOP_WALLPAPER, DisplayMode.NONE) and not self.screensaver
+        if loaded.is_set() or self._icon_window is not win or not wanted:
+            return
+        log.warning("The desktop icon page did not load (attempt %d); creating it again", attempt)
+        self._icon_window = None
+        threading.Thread(target=self._destroy_window, args=(win,), daemon=True, name="icon-close").start()
+        if attempt < 3:
+            try:
+                self._create_icon_window(attempt + 1)
+            except Exception:
+                log.exception("Re-creating desktop icon window failed")
+                self._icon_window = None
 
     def _forget_icon_window(self, win=None):
         if win is None or self._icon_window is win:
@@ -2087,8 +2203,8 @@ class AppCoordinator:
     def _mood_tick(self, track: Optional[TrackInfo]):
         """Once a second: run capture only while music plays; settle on a mood ~10 s into a song."""
         playing = bool(track and track.status == PlaybackStatus.PLAYING)
-        want_audio = (playing and self.settings.auto_mood != "off" and not self.settings.mock_mode
-                      and not self.runtime["hidden"])
+        want_audio = (playing and (self.settings.auto_mood != "off" or bool(self.runtime.get("artist_pitch")))
+                      and not self.settings.mock_mode and not self.runtime["hidden"])
         self.audio.active = want_audio
         status = self.audio.status if self.audio.available else "unavailable"
         if status != self.runtime["audio"]:
@@ -2425,6 +2541,7 @@ class AppCoordinator:
             fullscreen=is_fullscreen,
             on_top=self.screensaver or ((self.settings.always_on_top or mode == DisplayMode.MINIPLAYER) and not on_desktop),  # screensaver covers the taskbar
             frameless=True,
+            hidden=(mode in (DisplayMode.DESKTOP_WIDGET, DisplayMode.NONE)),
             easy_drag=sys.platform == "win32" or not on_desktop,
             resizable=True,
             min_size=self.MINI_MIN if mode == DisplayMode.MINIPLAYER else self.WINDOW_MIN,

@@ -283,6 +283,10 @@ class UIBridge:
     def close_quick_menu(self) -> bool:
         return bool(self._act("close_quick_menu"))
 
+    def begin_drag(self, target: str = "icon") -> bool:
+        """Starts a native OS window drag on frameless transparent windows."""
+        return bool(self._act("begin_drag", str(target)))
+
     def get_volume(self):
         """System volume 0-100, or None when it can't be read (the miniplayer then hides its slider)."""
         v = self._act("get_volume")

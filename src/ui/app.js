@@ -118,7 +118,10 @@
 
   // One base size does not suit every style: Pop/Inkblot/Squeeze show a single hero word, while
   // graph/line/code styles draw many smaller words. Each value calibrates font_scale = 1.0 to its frame.
-  const STYLE_ZOOM = { CONSTELLATION: 1.65, BRANCHES: 1.5, WEB: 1.4, LINE: 1.25, BASE: 1.25, CODE: 1.15, CODE_VISUAL: 1.15 };
+  const STYLE_ZOOM = {
+    CONSTELLATION: 1.65, BRANCHES: 1.5, WEB: 1.4, LINE: 1.25, BASE: 1.25, CODE: 1.15, CODE_VISUAL: 1.15,
+    MESSAGES: 1.25, SCROLL: 1.2, NOTES: 1.25, EDITORIAL: 1.25,
+  };
 
   function computeUnit() {
     const floating = mode === 'DESKTOP_OVERLAY';
@@ -153,7 +156,9 @@
     POP: 'style-pop', STAMP: 'style-stamp', LINE: 'style-line', ORBIT: 'style-orbit',
     INKBLOT: 'style-inkblot', SQUEEZE: 'style-squeeze', REMOLD: 'style-remold',
     CONSTELLATION: 'style-constellation', BRANCHES: 'style-branches', WEB: 'style-web',
-    CODE: 'style-code', CODE_VISUAL: 'style-code style-code-visual', BASE: 'style-base',
+    CODE: 'style-code', CODE_VISUAL: 'style-code style-code-visual',
+    MESSAGES: 'style-messages', SCROLL: 'style-scroll', NOTES: 'style-notes', EDITORIAL: 'style-editorial',
+    BASE: 'style-base',
   };
 
   function setStyle(s, notify = true) {
@@ -249,6 +254,20 @@
 
   // ---------- Palette ----------
   let lastPalette = null;
+  function onAccentColor(col) {
+    const m = /^#?([0-9a-f]{6})$/i.exec((col || '').trim());
+    let r, g, b;
+    if (m) {
+      const n = parseInt(m[1], 16); r = (n >> 16) & 255; g = (n >> 8) & 255; b = n & 255;
+    } else {
+      const rgb = /rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/i.exec(col || '');
+      if (!rgb) return '#0b0b0c';
+      r = +rgb[1]; g = +rgb[2]; b = +rgb[3];
+    }
+    const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? '#0b0b0c' : '#ffffff';
+  }
   function applyPalette(p) {
     if (p) lastPalette = p;
     const root = document.documentElement.style;
@@ -257,6 +276,7 @@
       // Artist themes keep their signature font, weight, tilt, slab and CSS effects, while cover art
       // determines their accent colours (--hl / --hl2) on top of the theme when artwork is available.
       if (cfg.artist_hl) root.setProperty('--artist-hl', cfg.artist_hl);
+      let activeHl = cfg.artist_hl || '#A78BFA';
       if (hasArt) {
         const base = lastPalette.highlight;
         const hl = variant && variant.hue ? hueShift(base, variant.hue) : base;
@@ -265,10 +285,12 @@
           : hueShift(hl, 35);
         root.setProperty('--hl', hl);
         root.setProperty('--hl2', hl2);
+        activeHl = hl;
       } else if (cfg.artist_hl) {
         root.setProperty('--hl', cfg.artist_hl);
         root.setProperty('--hl2', hueShift(cfg.artist_hl, 35));
       }
+      root.setProperty('--on-hl', onAccentColor(activeHl));
       if (cfg.artist_lyric) root.setProperty('--lyric', cfg.artist_lyric);
       else root.removeProperty('--lyric');
       root.removeProperty('--secondary');
@@ -278,6 +300,7 @@
     if (cfg.auto_theme === false) {
       root.setProperty('--hl', cfg.highlight_color);
       root.setProperty('--hl2', hueShift(cfg.highlight_color, 35));
+      root.setProperty('--on-hl', onAccentColor(cfg.highlight_color));
       root.setProperty('--lyric', cfg.lyric_color);
       root.setProperty('--secondary', cfg.secondary_color);
     } else {
@@ -290,6 +313,7 @@
         : hueShift(hl, 35);
       root.setProperty('--hl', hl);
       root.setProperty('--hl2', hl2);
+      root.setProperty('--on-hl', onAccentColor(hl));
     }
   }
 
@@ -299,8 +323,15 @@
   }
   const BEAT_GAIN = { NEON: 1, HEAVY: 1, BRIGHT: 0.8, SMOOTH: 0.35, SOFT: 0 };
   const beat = { period: 0, last: 0, conf: 0, dropAt: 0, lastDropSeen: null };
+  const pitch = { norm: 0.5, target: null, hasLive: false, lastAt: 0, lastVar: -1 };
   function applyBeat(b) {
     fx.bands = b && Array.isArray(b.bands) && b.bands.length ? b.bands : null;   // for the reactive icon and the effects
+    if (b && typeof b.pitch_norm === 'number') {
+      pitch.target = b.pitch_norm;
+      pitch.hasLive = true;
+    } else {
+      pitch.hasLive = false;
+    }
     if (!b || !b.bpm || !b.period || b.beat_age == null) { beat.period = 0; return; }
     const now = performance.now();
     const fresh = now - b.beat_age * 1000;
@@ -345,6 +376,28 @@
     if (Math.abs(v - lastBeatVar) > 0.01 || (v === 0 && lastBeatVar !== 0)) {
       lastBeatVar = v;
       stack.style.setProperty('--beat', v.toFixed(3));
+    }
+    // Vocal pitch register (TV Girl: guy voice -> blue, girl voice/sample -> pink)
+    if (cfg.artist_pitch) {
+      let target = pitch.hasLive && pitch.target != null ? pitch.target : null;
+      if (target == null) {
+        // Fallback when audio capture is unavailable (demo / macOS / muted): alternate cleanly by lyric line
+        const li = lastLoc && typeof lastLoc.li === 'number' ? lastLoc.li : 0;
+        target = (li % 2 === 0) ? 0.14 : 0.88;
+      }
+      const dt = pitch.lastAt ? Math.min(250, Math.max(0, now - pitch.lastAt)) : 16;
+      pitch.lastAt = now;
+      pitch.norm += (target - pitch.norm) * (1 - Math.exp(-dt / 140));
+      if (Math.abs(pitch.norm - pitch.lastVar) > 0.01) {
+        pitch.lastVar = pitch.norm;
+        document.documentElement.style.setProperty('--pitch', pitch.norm.toFixed(3));
+        body.dataset.pitch = pitch.norm < 0.46 ? 'low' : pitch.norm > 0.54 ? 'high' : 'mid';
+      }
+    } else if (pitch.lastVar >= 0) {
+      pitch.lastVar = -1;
+      pitch.lastAt = 0;
+      document.documentElement.style.removeProperty('--pitch');
+      delete body.dataset.pitch;
     }
   }
 
@@ -794,17 +847,21 @@
     body.classList.toggle('icon-only-dock', !!forcedIcon && !cfg.interlude_always_on);
   }
   function applyDeskIconPos() {
-    if (!deskIconEl) return;
+    if (!deskIconEl || forcedIcon) return;
+    const w0 = deskIconEl.offsetWidth, h0 = deskIconEl.offsetHeight;
+    if (!w0 || !h0) { requestAnimationFrame(applyDeskIconPos); return; }
     try {
       const saved = JSON.parse(localStorage.getItem('lyrify.deskIconPos') || 'null');
       if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
-        const w = deskIconEl.offsetWidth || 168, h = deskIconEl.offsetHeight || 168;
+        const sc = cfg.icon_scale || 1;
+        const w = w0 * sc, h = h0 * sc;
         const left = Math.max(8, Math.min(innerWidth - w - 8, saved.x * innerWidth));
         const top = Math.max(8, Math.min(innerHeight - h - 8, saved.y * innerHeight));
         deskIconEl.style.left = left + 'px';
         deskIconEl.style.top = top + 'px';
         deskIconEl.style.bottom = 'auto';
         deskIconEl.style.right = 'auto';
+        deskIconEl.style.transformOrigin = 'top left';
       }
     } catch (_) { }
   }
@@ -812,19 +869,29 @@
     addEventListener('resize', () => { if (!forcedIcon) applyDeskIconPos(); });
     let dragPid = null, dragOffX = 0, dragOffY = 0;
     deskIconEl.addEventListener('pointerdown', e => {
-      if (forcedIcon || e.button !== 0 || e.target.closest('button, .nb-track')) return;
+      if (e.button !== 0 || e.target.closest('button, .nb-track')) return;
+      if (forcedIcon) {
+        if (cfg.platform !== 'macos') {
+          e.preventDefault();
+          e.stopPropagation();
+          call('begin_drag', 'icon');
+        }
+        return;
+      }
       dragPid = e.pointerId;
       const r = deskIconEl.getBoundingClientRect();
       dragOffX = e.clientX - r.left;
       dragOffY = e.clientY - r.top;
       deskIconEl.classList.add('dragging');
+      deskIconEl.style.transformOrigin = 'top left';
       try { deskIconEl.setPointerCapture(e.pointerId); } catch (_) { }
       e.preventDefault();
       e.stopPropagation();
     });
     deskIconEl.addEventListener('pointermove', e => {
       if (dragPid !== e.pointerId) return;
-      const w = deskIconEl.offsetWidth || 168, h = deskIconEl.offsetHeight || 168;
+      const sc = cfg.icon_scale || 1;
+      const w = (deskIconEl.offsetWidth || 168) * sc, h = (deskIconEl.offsetHeight || 168) * sc;
       const left = Math.max(8, Math.min(innerWidth - w - 8, e.clientX - dragOffX));
       const top = Math.max(8, Math.min(innerHeight - h - 8, e.clientY - dragOffY));
       deskIconEl.style.left = left + 'px';
@@ -1433,6 +1500,18 @@
       case 'CODE_VISUAL':
         return codeLayout(loc, area);
 
+      case 'MESSAGES':
+        return messagesLayout(loc, area);
+
+      case 'SCROLL':
+        return scrollLayout(loc, area);
+
+      case 'NOTES':
+        return notesLayout(loc, area);
+
+      case 'EDITORIAL':
+        return editorialLayout(loc, area);
+
       default: {
         // VISUAL: the two words before the sung word gather above it, the next one waits below
         if (wi >= 2) slots.push(slot(li, wi - 2, W[wi - 2], 'past', { s: Math.min(0.62, fit(W[wi - 2].text, 0.38, 0.62)), italic: true, r: -2.5 }));
@@ -1728,6 +1807,240 @@
     return slots;
   }
 
+  // ---------- Messages style: iMessage / text-message chat thread ----------
+  function messagesLayout(loc, area) {
+    const { li, words: W, wi } = loc;
+    const all = (lyrics && lyrics.lines) || [];
+    const first = Math.max(0, li - 2);
+    const colW = Math.min(stageW() * 0.84, unit * 6.8);
+    const maxBubbleW = Math.min(colW * 0.78, unit * 5.2);
+    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, w.icon)), 0);
+    const s = Math.max(0.28, Math.min(0.46, maxBubbleW / (unit * Math.max(4.5, longest * 2.5))));
+    const em = unit * s;
+    const space = em * 0.36;
+    const lineH = em * 1.26;
+    const padX = em * 0.72, padY = em * 0.44, gapY = em * 0.56;
+
+    const bubbles = [];
+    for (let r = first; r <= li; r++) {
+      const ws = r === li ? W : ((all[r] && all[r].words && all[r].words.length)
+        ? all[r].words : [{ text: (all[r] && all[r].text) || '' }]);
+      const lineRtl = scriptInfo(ws.map(w => w.text).join(' ')).rtl;
+      const rows = [[]];
+      let rw = 0;
+      ws.forEach((w, k) => {
+        const wpx = emWidth(w.text, w.icon) * em;
+        if (rw > 0 && rw + space + wpx > maxBubbleW - padX * 2) { rows.push([]); rw = 0; }
+        rows[rows.length - 1].push({ k, wpx, w });
+        rw += (rw > 0 ? space : 0) + wpx;
+      });
+      const contentW = Math.max(em * 1.4, ...rows.map(row =>
+        row.reduce((sum, c) => sum + c.wpx, 0) + space * Math.max(0, row.length - 1)
+      ));
+      const bw = contentW + padX * 2;
+      const bh = rows.length * lineH + padY * 2;
+      bubbles.push({ r, ws, rows, contentW, bw, bh, lineRtl, side: r % 2 === 0 ? 'left' : 'right' });
+    }
+    const totalH = bubbles.reduce((sum, b) => sum + b.bh, 0) + gapY * Math.max(0, bubbles.length - 1);
+    let cy = Math.max(area.top, Math.min(area.bottom - totalH, area.centre - totalH / 2));
+    const slots = [];
+    bubbles.forEach(b => {
+      const bx = b.side === 'left' ? -colW / 2 + b.bw / 2 : colW / 2 - b.bw / 2;
+      const by = cy + b.bh / 2;
+      const isCur = b.r === li;
+      const dist = li - b.r;
+      const bo = isCur ? 1 : dist === 1 ? 0.74 : 0.46;
+      slots.push({
+        key: `mb:${b.r}`, kind: 'bubble', side: b.side, active: isCur, past: !isCur,
+        text: '', icon: '', role: isCur ? 'active' : 'past',
+        x: bx, y: by, w: b.bw, h: b.bh, s: 1, r: 0, o: bo,
+      });
+      const contentTop = cy + padY + lineH / 2;
+      b.rows.forEach((row, rowi) => {
+        const rowTotal = row.reduce((sum, c) => sum + c.wpx, 0) + space * Math.max(0, row.length - 1);
+        let wx = b.lineRtl ? bx + rowTotal / 2 : bx - b.contentW / 2;
+        const wy = contentTop + rowi * lineH;
+        row.forEach(c => {
+          const role = !isCur ? 'past' : c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost';
+          slots.push(slot(b.r, c.k, c.w, role, {
+            msgSide: b.side, s,
+            x: b.lineRtl ? wx - c.wpx / 2 : wx + c.wpx / 2, y: wy,
+            o: !isCur ? bo : (role === 'ghost' ? 0.36 : 1),
+          }));
+          wx += (b.lineRtl ? -1 : 1) * (c.wpx + space);
+        });
+      });
+      cy += b.bh + gapY;
+    });
+    return slots;
+  }
+
+  // ---------- Scroll style: Apple Music / BetterLyrics multi-line depth scroll ----------
+  function scrollLayout(loc, area) {
+    const { li, words: W, wi } = loc;
+    const all = (lyrics && lyrics.lines) || [];
+    const maxRow = Math.min(stageW() * 0.80, unit * 7.2);
+    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, w.icon)), 0);
+    const baseS = Math.min(0.54, Math.max(0.30, maxRow / (unit * Math.max(4.5, longest * 2.8))));
+    const lines = [];
+    for (let r = Math.max(0, li - 2); r <= Math.min(all.length - 1, li + 2); r++) {
+      const d = Math.abs(r - li);
+      const ls = d === 0 ? baseS : d === 1 ? baseS * 0.84 : baseS * 0.72;
+      const lo = d === 0 ? 1 : d === 1 ? 0.54 : 0.28;
+      const blur = d === 0 ? 0 : d === 1 ? 1.5 : 3.2;
+      const ws = r === li ? W : ((all[r] && all[r].words && all[r].words.length)
+        ? all[r].words : [{ text: (all[r] && all[r].text) || '' }]);
+      const lineRtl = scriptInfo(ws.map(w => w.text).join(' ')).rtl;
+      const em = unit * ls;
+      const space = em * 0.40;
+      const rows = [[]];
+      let rw = 0;
+      ws.forEach((w, k) => {
+        const wpx = emWidth(w.text, w.icon) * em;
+        if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
+        rows[rows.length - 1].push({ k, wpx, w });
+        rw += (rw > 0 ? space : 0) + wpx;
+      });
+      const lineH = em * 1.24;
+      lines.push({ r, d, ls, lo, blur, lineRtl, rows, space, lineH, h: rows.length * lineH });
+    }
+    const ai = lines.findIndex(l => l.r === li);
+    if (ai < 0) return [];
+    const gap = unit * baseS * 0.62;
+    const ys = new Array(lines.length).fill(area.centre);
+    let edge = lines[ai].h / 2;
+    for (let i = ai - 1; i >= 0; i--) {
+      edge += gap + lines[i].h / 2;
+      ys[i] = area.centre - edge;
+      edge += lines[i].h / 2;
+    }
+    edge = lines[ai].h / 2;
+    for (let i = ai + 1; i < lines.length; i++) {
+      edge += gap + lines[i].h / 2;
+      ys[i] = area.centre + edge;
+      edge += lines[i].h / 2;
+    }
+    const slots = [];
+    lines.forEach((L, idx) => {
+      const cy = ys[idx];
+      if (cy + L.h / 2 < area.top - unit * 0.4 || cy - L.h / 2 > area.bottom + unit * 0.4) return;
+      const rowY0 = cy - (L.rows.length - 1) * L.lineH / 2;
+      L.rows.forEach((row, ri) => {
+        const total = row.reduce((sum, c) => sum + c.wpx, 0) + L.space * Math.max(0, row.length - 1);
+        let x = L.lineRtl ? total / 2 : -total / 2;
+        row.forEach(c => {
+          const role = L.r < li ? 'past' : L.r > li ? 'ghost' : (c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost');
+          slots.push(slot(L.r, c.k, c.w, role, {
+            s: L.ls, x: L.lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * L.lineH,
+            o: L.r === li ? (role === 'ghost' ? 0.44 : 1) : L.lo,
+            blur: L.blur,
+            wipe: role === 'active' ? wordSpan(c.k) : 0,
+          }));
+          x += (L.lineRtl ? -1 : 1) * (c.wpx + L.space);
+        });
+      });
+    });
+    return slots;
+  }
+
+  // ---------- Notes style: Notes app / typewriter page ----------
+  function notesLayout(loc, area) {
+    const { li, words: W, wi } = loc;
+    const all = (lyrics && lyrics.lines) || [];
+    const first = Math.max(0, li - 2);
+    const maxRow = Math.min(stageW() * 0.78, unit * 6.4);
+    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, '')), 0);
+    const s = Math.min(0.46, Math.max(0.26, maxRow / (unit * Math.max(5, longest * 2.8))));
+    const em = unit * s;
+    const space = em * 0.42;
+    const lineH = em * 1.42;
+
+    const blocks = [];
+    for (let r = first; r <= li; r++) {
+      const ws = r === li ? W : ((all[r] && all[r].words && all[r].words.length)
+        ? all[r].words : [{ text: (all[r] && all[r].text) || '' }]);
+      const rows = [[]];
+      let rw = 0;
+      ws.forEach((w, k) => {
+        if (r === li && k > wi) return;
+        const wpx = emWidth(w.text, '') * em;
+        if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
+        rows[rows.length - 1].push({ k, wpx, w });
+        rw += (rw > 0 ? space : 0) + wpx;
+      });
+      blocks.push({ r, rows, h: Math.max(1, rows.length) * lineH });
+    }
+    const gap = em * 0.45;
+    const totalH = blocks.reduce((sum, b) => sum + b.h, 0) + gap * Math.max(0, blocks.length - 1);
+    let cy = Math.max(area.top, area.centre - totalH / 2);
+    const leftEdge = -maxRow / 2;
+    const slots = [];
+    blocks.forEach(b => {
+      const isCur = b.r === li;
+      b.rows.forEach((row, ri) => {
+        const y = cy + ri * lineH + lineH / 2;
+        let x = leftEdge;
+        row.forEach(c => {
+          const active = isCur && c.k === wi;
+          slots.push(slot(b.r, c.k, { text: c.w.text, icon: '' }, active ? 'active' : 'past', {
+            s, x: x + c.wpx / 2, y, o: isCur ? 1 : (b.r === li - 1 ? 0.56 : 0.34),
+            chars: Array.from(caps(c.w.text)).length,
+          }));
+          x += c.wpx + space;
+          if (active) {
+            slots.push({ key: 'caret', kind: 'caret', text: '', icon: '', role: 'active', x: x - space * 0.72, y, s: s * 0.92, r: 0, o: 1 });
+          }
+        });
+      });
+      cy += b.h + gap;
+    });
+    return slots;
+  }
+
+  // ---------- Editorial style: Swiss magazine poster typography ----------
+  function editorialLayout(loc, area) {
+    const { li, words: W, wi } = loc;
+    const all = (lyrics && lyrics.lines) || [];
+    const maxRow = Math.min(stageW() * 0.82, unit * 7.2);
+    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, '')), 0);
+    const s = Math.min(0.62, Math.max(0.34, maxRow / (unit * Math.max(4, longest * 2.7))));
+    const em = unit * s;
+    const space = em * 0.38;
+    const lineH = em * 1.2;
+    const lineRtl = scriptInfo(W.map(w => w.text).join(' ')).rtl;
+    const rows = [[]];
+    let rw = 0;
+    W.forEach((w, k) => {
+      const wpx = emWidth(w.text, '') * em;
+      if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
+      rows[rows.length - 1].push({ k, wpx });
+      rw += (rw > 0 ? space : 0) + wpx;
+    });
+    let rowY0 = area.centre - (rows.length - 1) * lineH / 2;
+    const slots = [];
+    if (li > 0 && all[li - 1] && all[li - 1].text) {
+      slots.push(slot(li - 1, 0, { text: all[li - 1].text, icon: '' }, 'past', {
+        s: Math.min(0.24, maxRow / (emWidth(all[li - 1].text, '') * unit)),
+        x: 0, y: Math.max(area.top + em * 0.4, rowY0 - lineH * 1.05), o: 0.42,
+      }));
+    }
+    rows.forEach((row, ri) => {
+      const total = row.reduce((sum, c) => sum + c.wpx, 0) + space * Math.max(0, row.length - 1);
+      let x = lineRtl ? total / 2 : -total / 2;
+      row.forEach(c => {
+        const role = c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost';
+        const len = Array.from(W[c.k].text || '').length;
+        const isSerif = !scriptInfo(W[c.k].text).nonLatin && (len >= 5 || (c.k % 3 === 1 && len >= 3));
+        slots.push(slot(li, c.k, { text: W[c.k].text, icon: '' }, role, {
+          s, x: lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * lineH,
+          o: role === 'ghost' ? 0.5 : 1, serif: isSerif, italic: isSerif,
+        }));
+        x += (lineRtl ? -1 : 1) * (c.wpx + space);
+      });
+    });
+    return slots;
+  }
+
   // How a word arrives and departs, per style
   function enterState(sl) {
     if (reduceMotion()) return { o: 0 };
@@ -1736,6 +2049,7 @@
     const dir = variant ? variant.dir : 1;
     const R = Math.min(innerWidth * 0.34, unit * 3.6) * m;
     if (sl.kind === 'line') return { len: 0 };                 // lines draw themselves in
+    if (sl.kind === 'bubble') return { y: sl.y + unit * 0.42, s: 0.94, o: 0 };
     if (sl.kind === 'caret' || sl.kind === 'gutter' || sl.tok) return { o: 0 };
     if (sl.node) return { s: sl.s * 0.4, o: 0 };
     switch (style) {
@@ -1744,7 +2058,11 @@
       case 'SQUEEZE': return { sx: 0.001, x: sl.x + dir * (sl.wpx || 0) / 2, o: 1 };
       case 'STAMP': return { s: sl.s * 2.6, o: 0, r: sl.r + 18 * dir };
       case 'BASE': return { o: 0 };                              // plain: fade in, nothing else
-      case 'LINE': return { y: sl.y + unit * 0.3, o: 0 };
+      case 'LINE':
+      case 'SCROLL': return { y: sl.y + unit * 0.3, o: 0 };
+      case 'MESSAGES': return { y: sl.y + unit * 0.42, o: 0 };
+      case 'NOTES': return { o: 0 };
+      case 'EDITORIAL': return { y: sl.y + unit * 0.22, o: 0 };
       case 'ORBIT': return { x: sl.x + dir * R * 0.9, z: -R, o: 0 };
       default: return { x: sl.x + ex * unit * 0.55 * m, y: sl.y + ey * unit * 0.55 * m, s: sl.s * (1 - 0.1 * m), o: 0 };
     }
@@ -1757,6 +2075,7 @@
     const [ex, ey] = variant ? variant.enter : [0, 1];
     const dir = variant ? variant.dir : 1;
     const R = Math.min(innerWidth * 0.34, unit * 3.6);
+    if (el.classList.contains('msg-bubble')) return { '--y': (num('--y') - unit * 0.45) + 'px' };
     if (!el.classList.contains('w') || el.classList.contains('node') || el.classList.contains('tok')) return {};   // just fade
     switch (style) {
       case 'POP': return { '--s': num('--s') * 1.28 };
@@ -1764,7 +2083,11 @@
       case 'SQUEEZE': return { '--sx': 0.001, '--x': (num('--x') - dir * (parseFloat(el.dataset.w) || 0) / 2) + 'px' };
       case 'STAMP': return { '--s': num('--s') * 0.8 };
       case 'BASE': return {};
-      case 'LINE': return { '--y': (num('--y') - unit * 0.4) + 'px' };
+      case 'LINE':
+      case 'SCROLL':
+      case 'MESSAGES': return { '--y': (num('--y') - unit * 0.4) + 'px' };
+      case 'NOTES':
+      case 'EDITORIAL': return { '--y': (num('--y') - unit * 0.25) + 'px' };
       case 'ORBIT': return { '--x': (num('--x') - dir * R * 0.9) + 'px', '--z': -R + 'px' };
       default: return { '--x': (num('--x') - ex * unit * 0.9 * m) + 'px', '--y': (num('--y') - ey * unit * 0.9 * m) + 'px' };
     }
@@ -1908,7 +2231,7 @@
   // for as long as anything moves, which while someone is singing is nearly always. Instead we tween
   // the layout variables ourselves at a capped rate (60 fps by default, 30 on battery) and draw nothing
   // at all while nothing moves.
-  const UNITS = { x: 'px', y: 'px', z: 'px', s: '', r: 'deg', o: '', sx: '', len: 'px', ang: 'deg' };
+  const UNITS = { x: 'px', y: 'px', z: 'px', s: '', r: 'deg', o: '', sx: '', len: 'px', ang: 'deg', w: 'px', h: 'px' };
   const moving = new Set();
   function bezier(x1, y1, x2, y2) {
     const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
@@ -1942,6 +2265,10 @@
       case 'STAMP': return el.classList.contains('active') && !leaving ? [420, EASE.slam, 120] : [620, EASE.spring, 220];
       case 'SQUEEZE': return leaving ? [460, EASE.squeeze, 150, 340] : [460, EASE.squeeze, 200];
       case 'LINE': return [450, EASE.glide, 300];
+      case 'SCROLL': return [580, EASE.spring, 380];
+      case 'MESSAGES': return [440, EASE.spring, 260];
+      case 'NOTES': return [300, EASE.glide, 200];
+      case 'EDITORIAL': return [420, EASE.glide, 280];
       case 'ORBIT': return [600, EASE.glide, 450];
       case 'INKBLOT': return [620, EASE.glide, 500];
     }
@@ -2003,6 +2330,7 @@
   function slotVals(sl) {
     const v = { x: sl.x || 0, y: sl.y || 0, z: sl.z || 0, s: sl.s, r: sl.r || 0, o: sl.o, sx: sl.sx == null ? 1 : sl.sx };
     if (sl.len != null) { v.len = sl.len; v.ang = sl.ang; }
+    if (sl.w != null) { v.w = sl.w; v.h = sl.h; }
     return v;
   }
   function cssToNums(obj) {           // leaveState speaks CSS ("--y": "120px"); the engine wants numbers
@@ -2051,7 +2379,12 @@
       el.className = sl.kind === 'line' ? 'ln' : 'caret';
       return el;
     }
+    if (sl.kind === 'bubble') {
+      el.className = 'msg-bubble ' + (sl.side === 'right' ? 'msg-right' : 'msg-left');
+      return el;
+    }
     el.className = 'w' + (sl.node ? ' node' : '') + (sl.tok ? ' tok tok-' + sl.tok : '') +
+      (sl.msgSide ? ' msg-w-' + sl.msgSide : '') + (sl.serif ? ' serif' : '') +
       (sl.kind === 'gutter' ? ' tok gutter' + (sl.comment ? ' comment' : '') : '');
     if (sl.kind !== 'gutter') {
       // right script, direction and glyph variant for this word (see .w.nl / .w.rtl in the CSS)
@@ -2098,13 +2431,22 @@
   function place(el, sl, immediate) {
     if (immediate || sl.kind === 'caret') setNow(el, slotVals(sl));   // a text cursor snaps, it doesn't glide
     else animateTo(el, slotVals(sl), false, sl.role === 'active' && !el.classList.contains('active'));
+    if (sl.kind === 'bubble') {
+      el.classList.toggle('is-active', !!sl.active);
+      el.classList.toggle('is-past', !!sl.past);
+      el.classList.toggle('msg-left', sl.side === 'left');
+      el.classList.toggle('msg-right', sl.side === 'right');
+      return;
+    }
     el.style.setProperty('--wipe', (sl.wipe || 0.2) + 's');
+    el.style.setProperty('--blur', (sl.blur || 0) + 'px');
     if (sl.chars) el.style.setProperty('--chars', sl.chars);
     if (sl.wpx) el.dataset.w = sl.wpx;
     el.classList.toggle('active', sl.role === 'active');
     el.classList.toggle('past', sl.role === 'past');
     el.classList.toggle('ghost', sl.role === 'ghost');
     el.classList.toggle('italic', !!sl.italic);
+    el.classList.toggle('serif', !!sl.serif);
   }
 
   let snapUntil = 0;       // after a seek, words jump to their place instead of gliding from the old line
@@ -2229,7 +2571,7 @@
     if (fx.animating || ilAnimating) return 0;       // an animated background / the reactive icon redraw every frame
     if (!playing && !standalone) return 250;
     if (drifting || lastBeatVar > 0 || (beat.period && cfg.auto_mood && cfg.auto_mood !== 'off' && beat.conf >= 0.2 && !reduceMotion())) return 0;
-    if (loc && loc.kind === 'word' && (style === 'LINE' || style === 'CODE' || style === 'CODE_VISUAL')) return 0;   // wipe / typing
+    if (loc && loc.kind === 'word' && (style === 'LINE' || style === 'SCROLL' || style === 'NOTES' || style === 'CODE' || style === 'CODE_VISUAL')) return 0;   // wipe / typing
     // nothing animating: sleep until the next word (or the next point where the layout changes)
     if (loc && loc.kind === 'word') {
       const w = loc.words, i = loc.wi;
@@ -2301,8 +2643,12 @@
     if (!loc || loc.kind !== 'word') return;
     const el = live.get(loc.li + ':' + loc.wi);
     if (!el) return;
-    if (style === 'LINE') el.style.setProperty('--wp', loc.prog.toFixed(3));
-    else if (style === 'CODE' || style === 'CODE_VISUAL') {
+    if (style === 'LINE' || style === 'SCROLL') el.style.setProperty('--wp', loc.prog.toFixed(3));
+    else if (style === 'NOTES') {
+      const n = Math.max(1, parseInt(el.style.getPropertyValue('--chars')) || 1);
+      const tp = Math.ceil(loc.prog * n) / n;
+      el.style.setProperty('--tp', tp.toFixed(3));
+    } else if (style === 'CODE' || style === 'CODE_VISUAL') {
       const n = Math.max(1, parseInt(el.style.getPropertyValue('--chars')) || 1);
       const tp = Math.ceil(loc.prog * n) / n;
       el.style.setProperty('--tp', tp.toFixed(3));
@@ -2491,6 +2837,8 @@
   const NO_WINDOW_DRAG = '.nb-track, .now-bar button, .now-bar select, .now-bar label, .mini button, .rz, .wg-bar, .desk-icon button, .desk-icon .nb-track, .mode-dock button, .art-mode-bar button, .wall-mode-dock button';
   ['mousedown', 'touchstart'].forEach(type => addEventListener(type, e => {
     if (e.target && e.target.closest && e.target.closest(NO_WINDOW_DRAG)) e.stopImmediatePropagation();
+    // in-DOM music icon handles its own drag without moving the floating lyrics window
+    else if (!forcedIcon && e.target && e.target.closest && e.target.closest('.desk-icon')) e.stopImmediatePropagation();
     // a locked widget cannot be dragged anywhere
     else if (forcedWidget && body.classList.contains('widget-locked')) e.stopImmediatePropagation();
     else if (!canDragWindow() && !cfg.screensaver) e.stopImmediatePropagation();

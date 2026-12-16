@@ -21,6 +21,10 @@ class DisplayStyle(Enum):
     WEB = "WEB"                       # Mind-map: sung word in the middle, earlier words orbit on rings
     CODE = "CODE"                     # The line types itself out like code in an editor
     CODE_VISUAL = "CODE_VISUAL"       # Code, with each word's icon as a comment
+    MESSAGES = "MESSAGES"             # Text-message bubbles: lines arrive like a live chat thread
+    SCROLL = "SCROLL"                 # Apple Music style: multi-line vertical scroll with depth blur
+    NOTES = "NOTES"                   # Notes app / typewriter diary page with warm highlighter sweep
+    EDITORIAL = "EDITORIAL"           # Swiss magazine poster: bold sans + italic serif contrast
     BASE = "BASE"                     # Plain lyrics: the whole line, the sung word lit. No effects or filters
 
 
@@ -40,7 +44,13 @@ REDUCE_MOTION = ["system", "on", "off"]
 AUTO_MOOD = ["off", "beats", "full"]
 FULLSCREEN_BG = ["black", "wallpaper", "album"]
 # each mood has a pool of styles that suit it; with Variety on, every song picks one
-DEFAULT_MOOD_STYLES = {"NEON": ["SQUEEZE", "POP", "STAMP", "INKBLOT", "CODE_VISUAL"], "BRIGHT": ["POP", "LINE", "VISUAL", "ORBIT", "WEB"], "HEAVY": ["STAMP", "SQUEEZE", "SHIP", "CODE"], "SMOOTH": ["REMOLD", "ORBIT", "LINE", "FISHEYE", "WEB", "BRANCHES"], "SOFT": ["FISHEYE", "LINE", "REMOLD", "SHIP", "CONSTELLATION", "BRANCHES"]}
+DEFAULT_MOOD_STYLES = {
+    "NEON": ["SQUEEZE", "POP", "STAMP", "INKBLOT", "CODE_VISUAL", "MESSAGES"],
+    "BRIGHT": ["POP", "LINE", "VISUAL", "ORBIT", "WEB", "SCROLL", "MESSAGES"],
+    "HEAVY": ["STAMP", "SQUEEZE", "SHIP", "CODE", "EDITORIAL"],
+    "SMOOTH": ["REMOLD", "ORBIT", "LINE", "FISHEYE", "WEB", "BRANCHES", "SCROLL", "NOTES", "MESSAGES"],
+    "SOFT": ["FISHEYE", "LINE", "REMOLD", "SHIP", "CONSTELLATION", "BRANCHES", "SCROLL", "NOTES", "EDITORIAL"],
+}
 VARIETY = ["off", "subtle", "lively"]
 FRAME_RATES = ["battery", "balanced", "smooth"]
 FULLSCREEN_LAYOUTS = ["lyrics", "player", "art", "miniplayer", "split"]

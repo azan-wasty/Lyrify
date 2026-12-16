@@ -66,6 +66,7 @@ class AudioAnalyzer:
             if not self.tracker or not self.active:
                 return {"bpm": 0, "confidence": 0, "beat_age": None, "period": 0, "energy": 0,
                         "harshness": 0, "brightness": 0, "drop_age": None, "bands": [], "level": 0,
+                        "pitch_hz": 0, "pitch_norm": None,
                         "status": self.status,
                         "listened_s": round(self.listened_s, 1)}
             snap = self.tracker.snapshot(time.monotonic())
