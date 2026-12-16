@@ -89,3 +89,29 @@ def test_pitch_register_distinguishes_low_and_high_vocals():
     assert low_snap["pitch_norm"] is not None and high_snap["pitch_norm"] is not None
     assert low_snap["pitch_norm"] < 0.35
     assert high_snap["pitch_norm"] > 0.65
+    assert low_snap["pitch_conf"] > 0.3 and high_snap["pitch_conf"] > 0.3
+
+
+def _bass_tone(f0=55.0, seconds=1.5):
+    t = np.arange(int(SR * seconds)) / SR
+    sig = (np.sin(2 * np.pi * f0 * t)
+           + 0.5 * np.sin(2 * np.pi * 2 * f0 * t)
+           + 0.25 * np.sin(2 * np.pi * 3 * f0 * t)).astype(np.float32) * 0.5
+    return sig
+
+
+@pytest.mark.parametrize("bass_hz", [55.0, 80.0, 110.0])
+def test_pitch_register_not_fooled_by_bass(bass_hz):
+    low_snap = run(_harmonic_tone(120.0) + _bass_tone(bass_hz)).snapshot(1.5)
+    high_snap = run(_harmonic_tone(275.0) + _bass_tone(bass_hz)).snapshot(1.5)
+    assert low_snap["pitch_norm"] is not None and high_snap["pitch_norm"] is not None
+    assert low_snap["pitch_norm"] < 0.35
+    assert high_snap["pitch_norm"] > 0.65
+
+
+def test_pitch_gate_ignores_white_noise():
+    rng = np.random.default_rng(0)
+    noisy = (rng.normal(0, 0.1, SR * 2)).astype(np.float32)
+    snap = run(noisy).snapshot(2.0)
+    assert snap["pitch_norm"] is None
+    assert snap["pitch_conf"] < 0.1

@@ -88,6 +88,15 @@
   // ---------- Sizing ----------
   const measureCtx = document.createElement('canvas').getContext('2d');
   let FONT_FAMILY = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
+  // Fonts forced by individual styles (the CSS rules below set the same stacks / weights / tracking)
+  const NOTES_FONT = '"Georgia", "Cascadia Mono", Consolas, serif';
+  const EDITORIAL_SERIF_FONT = '"Georgia", "Times New Roman", serif';
+  const MESSAGES_FONT = '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif';
+  const NOTES_METRICS = { family: NOTES_FONT, weight: 600, track: -0.01 };
+  const EDITORIAL_METRICS = { weight: 800, track: -0.04 };
+  const EDITORIAL_SERIF_METRICS = { family: EDITORIAL_SERIF_FONT, weight: 700, track: -0.01, italic: true, serif: true };
+  const MESSAGES_METRICS = { family: MESSAGES_FONT, weight: 500, track: -0.01, pad: 0.06 };
+  const BASE_METRICS = { weight: 700, track: 0 };
   const widthCache = new Map();
   let cfg = {};                       // saved settings + live state from Python
   const isUpper = () => !!cfg.uppercase || !!(cfg.artist_style && cfg.artist_upper);
@@ -100,16 +109,19 @@
     const v = parseFloat(body.style.getPropertyValue(prop));
     return Number.isFinite(v) ? v : dflt;
   }
-  function emWidth(text, icon) {
+  function emWidth(text, icon, opts) {
     text = caps(text);
     const nl = scriptInfo(text).nonLatin;
-    const weight = nl ? 700 : bodyNum('--v-weight', 800);
-    const track = nl ? 0 : -0.035 + bodyNum('--v-spacing', 0);
-    const key = weight + '|' + track + '|' + (icon ? 'i|' : '|') + text;
+    const family = (opts && opts.family) || FONT_FAMILY;
+    const weight = (opts && opts.weight != null) ? opts.weight : (nl ? 700 : bodyNum('--v-weight', 800));
+    const track = (opts && opts.track != null) ? opts.track : (nl ? 0 : -0.035 + bodyNum('--v-spacing', 0));
+    const pad = (opts && opts.pad != null) ? opts.pad : 0.12;
+    const italic = !!(opts && opts.italic);
+    const key = weight + '|' + track + '|' + pad + '|' + (italic ? 'i' : '') + '|' + family + '|' + (icon ? 'i|' : '|') + text;
     let w = widthCache.get(key);
     if (w === undefined) {
-      measureCtx.font = `${weight} 100px ${FONT_FAMILY}`;
-      w = measureCtx.measureText(text).width / 100 + track * Array.from(text).length + 0.12;
+      measureCtx.font = `${italic ? 'italic ' : ''}${weight} 100px ${family}`;
+      w = measureCtx.measureText(text).width / 100 + track * Array.from(text).length + pad;
       if (icon) w += 0.18 + 1.2;                       // flex gap + an emoji is about 1.2em wide
       widthCache.set(key, w);
     }
@@ -381,13 +393,13 @@
     if (cfg.artist_pitch) {
       let target = pitch.hasLive && pitch.target != null ? pitch.target : null;
       if (target == null) {
-        // Fallback when audio capture is unavailable (demo / macOS / muted): alternate cleanly by lyric line
+        // Fallback when audio capture is unavailable (demo / macOS / muted): alternate cleanly every two lines
         const li = lastLoc && typeof lastLoc.li === 'number' ? lastLoc.li : 0;
-        target = (li % 2 === 0) ? 0.14 : 0.88;
+        target = (Math.floor(li / 2) % 2 === 0) ? 0.16 : 0.86;
       }
       const dt = pitch.lastAt ? Math.min(250, Math.max(0, now - pitch.lastAt)) : 16;
       pitch.lastAt = now;
-      pitch.norm += (target - pitch.norm) * (1 - Math.exp(-dt / 140));
+      pitch.norm += (target - pitch.norm) * (1 - Math.exp(-dt / (pitch.hasLive ? 130 : 320)));
       if (Math.abs(pitch.norm - pitch.lastVar) > 0.01) {
         pitch.lastVar = pitch.norm;
         document.documentElement.style.setProperty('--pitch', pitch.norm.toFixed(3));
@@ -1814,7 +1826,7 @@
     const first = Math.max(0, li - 2);
     const colW = Math.min(stageW() * 0.84, unit * 6.8);
     const maxBubbleW = Math.min(colW * 0.78, unit * 5.2);
-    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, w.icon)), 0);
+    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, w.icon, MESSAGES_METRICS)), 0);
     const s = Math.max(0.28, Math.min(0.46, maxBubbleW / (unit * Math.max(4.5, longest * 2.5))));
     const em = unit * s;
     const space = em * 0.36;
@@ -1829,7 +1841,7 @@
       const rows = [[]];
       let rw = 0;
       ws.forEach((w, k) => {
-        const wpx = emWidth(w.text, w.icon) * em;
+        const wpx = emWidth(w.text, w.icon, MESSAGES_METRICS) * em;
         if (rw > 0 && rw + space + wpx > maxBubbleW - padX * 2) { rows.push([]); rw = 0; }
         rows[rows.length - 1].push({ k, wpx, w });
         rw += (rw > 0 ? space : 0) + wpx;
@@ -1882,6 +1894,10 @@
     const maxRow = Math.min(stageW() * 0.80, unit * 7.2);
     const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, w.icon)), 0);
     const baseS = Math.min(0.54, Math.max(0.30, maxRow / (unit * Math.max(4.5, longest * 2.8))));
+    const wordSpan = k => {
+      const end = k + 1 < W.length ? W[k + 1].start_time : (W[k].end_time || W[k].start_time + 0.6);
+      return Math.max(0.08, end - W[k].start_time);
+    };
     const lines = [];
     for (let r = Math.max(0, li - 2); r <= Math.min(all.length - 1, li + 2); r++) {
       const d = Math.abs(r - li);
@@ -1949,7 +1965,7 @@
     const all = (lyrics && lyrics.lines) || [];
     const first = Math.max(0, li - 2);
     const maxRow = Math.min(stageW() * 0.78, unit * 6.4);
-    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, '')), 0);
+    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, '', NOTES_METRICS)), 0);
     const s = Math.min(0.46, Math.max(0.26, maxRow / (unit * Math.max(5, longest * 2.8))));
     const em = unit * s;
     const space = em * 0.42;
@@ -1963,7 +1979,7 @@
       let rw = 0;
       ws.forEach((w, k) => {
         if (r === li && k > wi) return;
-        const wpx = emWidth(w.text, '') * em;
+        const wpx = emWidth(w.text, '', NOTES_METRICS) * em;
         if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
         rows[rows.length - 1].push({ k, wpx, w });
         rw += (rw > 0 ? space : 0) + wpx;
@@ -1998,11 +2014,16 @@
   }
 
   // ---------- Editorial style: Swiss magazine poster typography ----------
+  const editorialSerif = (k, text) => {
+    const len = Array.from(text || '').length;
+    return !scriptInfo(text || '').nonLatin && (len >= 5 || (k % 3 === 1 && len >= 3));
+  };
+  const editorialMetrics = (k, text) => editorialSerif(k, text) ? EDITORIAL_SERIF_METRICS : EDITORIAL_METRICS;
   function editorialLayout(loc, area) {
     const { li, words: W, wi } = loc;
     const all = (lyrics && lyrics.lines) || [];
     const maxRow = Math.min(stageW() * 0.82, unit * 7.2);
-    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, '')), 0);
+    const longest = W.reduce((m, w, k) => Math.max(m, emWidth(w.text, '', editorialMetrics(k, w.text))), 0);
     const s = Math.min(0.62, Math.max(0.34, maxRow / (unit * Math.max(4, longest * 2.7))));
     const em = unit * s;
     const space = em * 0.38;
@@ -2011,7 +2032,7 @@
     const rows = [[]];
     let rw = 0;
     W.forEach((w, k) => {
-      const wpx = emWidth(w.text, '') * em;
+      const wpx = emWidth(w.text, '', editorialMetrics(k, w.text)) * em;
       if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
       rows[rows.length - 1].push({ k, wpx });
       rw += (rw > 0 ? space : 0) + wpx;
@@ -2019,8 +2040,9 @@
     let rowY0 = area.centre - (rows.length - 1) * lineH / 2;
     const slots = [];
     if (li > 0 && all[li - 1] && all[li - 1].text) {
-      slots.push(slot(li - 1, 0, { text: all[li - 1].text, icon: '' }, 'past', {
-        s: Math.min(0.24, maxRow / (emWidth(all[li - 1].text, '') * unit)),
+      const prev = all[li - 1].text;
+      slots.push(slot(li - 1, 0, { text: prev, icon: '' }, 'past', {
+        s: Math.min(0.24, maxRow / (emWidth(prev, '', EDITORIAL_METRICS) * unit)),
         x: 0, y: Math.max(area.top + em * 0.4, rowY0 - lineH * 1.05), o: 0.42,
       }));
     }
@@ -2029,8 +2051,7 @@
       let x = lineRtl ? total / 2 : -total / 2;
       row.forEach(c => {
         const role = c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost';
-        const len = Array.from(W[c.k].text || '').length;
-        const isSerif = !scriptInfo(W[c.k].text).nonLatin && (len >= 5 || (c.k % 3 === 1 && len >= 3));
+        const isSerif = editorialSerif(c.k, W[c.k].text);
         slots.push(slot(li, c.k, { text: W[c.k].text, icon: '' }, role, {
           s, x: lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * lineH,
           o: role === 'ghost' ? 0.5 : 1, serif: isSerif, italic: isSerif,
@@ -2708,6 +2729,7 @@
     const key = pct + '|' + cur + '|' + tot + '|' + seekTracks.length;
     if (key === lastBarKey) return;
     lastBarKey = key;
+    if (deskIconEl) deskIconEl.style.setProperty('--di-prog', pct);
     for (const t of seekTracks) {
       if (t.fill) t.fill.style.width = pct;
       if (t.thumb) t.thumb.style.setProperty('--pct', pct);

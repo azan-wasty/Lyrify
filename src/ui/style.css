@@ -1115,6 +1115,9 @@ body.style-base .drift {
 
 .style-messages .w .t {
   padding: .02em .03em;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-weight: 500 !important;
+  letter-spacing: -.01em !important;
   color: rgba(255, 255, 255, .52);
 }
 
@@ -1177,9 +1180,9 @@ body.reduce-motion .style-scroll .w {
    NOTES (Notes app / typewriter diary page)
    ══════════════════════════════════════════════ */
 .style-notes .w .t {
-  font-family: "Georgia", "Cascadia Mono", Consolas, serif;
-  letter-spacing: -.01em;
-  font-weight: 600;
+  font-family: "Georgia", "Cascadia Mono", Consolas, serif !important;
+  letter-spacing: -.01em !important;
+  font-weight: 600 !important;
   color: var(--secondary);
 }
 
@@ -1211,16 +1214,16 @@ body.reduce-motion .style-scroll .w {
 }
 
 .style-editorial .w .t {
-  font-weight: 800;
-  letter-spacing: -.04em;
+  font-weight: 800 !important;
+  letter-spacing: -.04em !important;
   color: var(--secondary);
 }
 
 .style-editorial .w.serif .t {
   font-family: "Georgia", "Times New Roman", serif;
   font-style: italic;
-  font-weight: 700;
-  letter-spacing: -.01em;
+  font-weight: 700 !important;
+  letter-spacing: -.01em !important;
 }
 
 .style-editorial .w.past .t {
@@ -3045,10 +3048,22 @@ body[data-artist="gims"] .w.active .t::before {
 }
 
 body[data-artist="tv-girl"] {
-  --lyric: #f7ecf4;
-  --secondary: #756b8c;
   --tv-color: color-mix(in srgb, #ff3d9a calc(var(--pitch, 0.5) * 100%), #2f80ff);
   --tv-opp: color-mix(in srgb, #2f80ff calc(var(--pitch, 0.5) * 100%), #ff3d9a);
+  --lyric: color-mix(in srgb, var(--tv-color) 14%, #fff);
+  --secondary: color-mix(in srgb, var(--tv-color) 26%, #6a6282);
+  --hl: var(--tv-color);
+  --hl2: var(--tv-opp);
+}
+
+body[data-artist="tv-girl"] .lyric-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 52%, color-mix(in srgb, var(--tv-color) 16%, transparent), transparent 64%);
+  transition: background .3s ease;
 }
 
 body[data-artist="tv-girl"] .w.active .t,
@@ -3058,13 +3073,13 @@ body.has-art[data-artist="tv-girl"] .w.active .t {
   text-shadow:
     .045em 0 0 var(--tv-opp),
     -.045em 0 0 var(--tv-color),
-    0 0 .45em color-mix(in srgb, var(--tv-color) 65%, transparent);
+    0 0 .45em color-mix(in srgb, var(--tv-color) 70%, transparent);
 }
 
 body[data-artist="tv-girl"] .w.active .t::before,
 body.has-art[data-artist="tv-girl"] .w.active .t::before {
-  background: linear-gradient(120deg, var(--tv-color), color-mix(in srgb, var(--tv-color) 75%, var(--tv-opp)));
-  box-shadow: 0 0 .6em color-mix(in srgb, var(--tv-color) 55%, transparent);
+  background: linear-gradient(120deg, var(--tv-color), color-mix(in srgb, var(--tv-opp) 72%, var(--tv-color)));
+  box-shadow: 0 0 .65em color-mix(in srgb, var(--tv-color) 60%, transparent);
   transition: background .16s ease, box-shadow .16s ease;
 }
 
@@ -5116,21 +5131,16 @@ body.icon-overlay,
 body.mode-none {
   background: transparent !important;
 }
-/* Faint fill ensures the entire widget bounds receive mouse/drag/wheel hits cleanly on Windows DWM */
+/* Transparent hit surface: no card, fill or border — the widget stays windowless on the desktop */
 body.icon-overlay::before {
   content: '';
   position: fixed;
-  inset: 2px;
+  inset: 0;
   z-index: 0;
-  border-radius: 20px;
-  background: rgba(10, 10, 14, .018);
-  border: 1px solid transparent;
-  transition: background .2s ease, border-color .2s ease;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
   pointer-events: none;
-}
-body.icon-overlay:hover::before {
-  background: rgba(12, 12, 18, .28);
-  border-color: rgba(255, 255, 255, .12);
 }
 body.icon-overlay .bg-wall,
 body.icon-overlay .bg-blur,
@@ -5161,18 +5171,89 @@ body.icon-overlay .desk-icon {
   top: 50% !important;
   right: auto !important;
   bottom: auto !important;
-  width: 216px;
-  height: 236px;
+  width: 224px;
+  height: 244px;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 7px;
   padding: 8px;
+  background: transparent;
   transform: translate(-50%, -50%) scale(var(--di-scale, 1));
   transform-origin: center center;
 }
+
+/* Minimal clock-like widget: a round cover with a progress ring; controls only appear on hover */
+body.icon-overlay .di-art-wrap {
+  position: relative;
+  z-index: 1;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  overflow: visible;
+  background: rgba(16, 16, 22, .55);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .42), 0 0 0 1px rgba(255, 255, 255, .12);
+  transform: scale(calc(1 + var(--il-pulse, 0) * .045));
+  transition: transform .12s ease, box-shadow .2s ease;
+}
+
+body.icon-overlay .di-art-wrap img {
+  border-radius: 50%;
+}
+
+body.icon-overlay .di-art-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  z-index: 2;
+  border-radius: 50%;
+  background: conic-gradient(var(--hl) var(--di-prog, 0%), rgba(255, 255, 255, .14) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  opacity: .92;
+  pointer-events: none;
+}
+
+body.icon-overlay .di-eq,
+body.icon-overlay .di-ctl,
+body.icon-overlay .di-seek,
+body.icon-overlay .icon-mode-dock {
+  display: none;
+}
+
+body.icon-overlay .desk-icon:hover .di-ctl,
+body.icon-overlay .desk-icon:focus-within .di-ctl,
+body.icon-overlay .desk-icon.dragging .di-ctl {
+  display: flex;
+  animation: diCtlIn .16s ease both;
+}
+
+body.icon-overlay .desk-icon:hover .di-seek,
+body.icon-overlay .desk-icon:focus-within .di-seek,
+body.icon-overlay .desk-icon.dragging .di-seek {
+  display: flex;
+  animation: diCtlIn .18s ease both;
+}
+
+body.icon-overlay .desk-icon:hover .icon-mode-dock,
+body.icon-overlay .desk-icon:focus-within .icon-mode-dock,
+body.icon-overlay .desk-icon.dragging .icon-mode-dock {
+  display: inline-flex;
+  animation: diCtlIn .2s ease both;
+}
+
+@keyframes diCtlIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
 body.icon-overlay.icon-only-dock .di-art-wrap,
 body.icon-overlay.icon-only-dock .di-eq,
 body.icon-overlay.icon-only-dock .di-ctl,
 body.icon-overlay.icon-only-dock .di-seek {
   display: none !important;
+}
+body.icon-overlay.icon-only-dock .desk-icon:hover .icon-mode-dock,
+body.icon-overlay.icon-only-dock .desk-icon:focus-within .icon-mode-dock {
+  display: inline-flex;
 }

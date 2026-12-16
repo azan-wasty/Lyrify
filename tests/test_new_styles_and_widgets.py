@@ -107,9 +107,43 @@ def test_widget_and_icon_interaction_css_and_bridge_fixes():
     # .wg-bar sits above .rz-layer (z-index 60) so corner resize grips don't block close/settings buttons
     wg_bar = re.search(r"\.wg-bar\s*\{([^}]*)\}", CSS).group(1)
     assert "z-index: 70" in wg_bar
-    # Transparent icon window has a subtle hit-target fill so clicks/drags never fall through dead pixels
-    assert "body.icon-overlay::before" in CSS
+    # Transparent icon window keeps a hit surface but no visible panel/fill/window chrome
+    overlay = re.search(r"body\.icon-overlay::before\s*\{([^}]*)\}", CSS).group(1)
+    assert "background: transparent" in overlay
+    assert "body.icon-overlay:hover::before" not in CSS
+    assert "rgba(12, 12, 18, .28)" not in CSS
+    # Icon controls are hidden until hover; the default widget is just cover art + progress ring
+    assert "body.icon-overlay .desk-icon:hover .di-ctl" in CSS
+    assert "conic-gradient(var(--hl) var(--di-prog" in CSS
     # Icon seek bar hit box is tightened so it doesn't overlap play/prev/next buttons above it
     assert ".di-seek .nb-track::before" in CSS and "inset: -5px 0" in CSS
     # Native drag hook used by #view=icon in app.js
     assert "begin_drag" in JS
+
+
+def test_scroll_layout_has_local_word_span_for_wipe():
+    scroll = JS[JS.index("function scrollLayout"):JS.index("function notesLayout")]
+    assert "const wordSpan =" in scroll
+    assert "wordSpan(c.k)" in scroll
+
+
+def test_style_layouts_measure_with_forced_fonts_and_force_messages_font():
+    # Notes / Editorial / Messages render in their own typography, so layout widths must use
+    # the same metrics instead of the artist theme's font.
+    notes = JS[JS.index("function notesLayout"):JS.index("function editorialLayout")]
+    assert "NOTES_METRICS" in notes
+    editorial = JS[JS.index("const editorialSerif"):JS.index("function enterState")]
+    assert "EDITORIAL_METRICS" in editorial and "EDITORIAL_SERIF_METRICS" in editorial
+    messages = JS[JS.index("function messagesLayout"):JS.index("function scrollLayout")]
+    assert "MESSAGES_METRICS" in messages
+    # Messages style forces its chat/sans font over any artist theme font.
+    msg_rule = re.search(r"\.style-messages \.w \.t\s*\{([^}]*)\}", CSS).group(1)
+    assert "font-family:" in msg_rule and "!important" in msg_rule
+    assert "Segoe UI Variable Text" in msg_rule
+    assert "letter-spacing: -.01em !important" in msg_rule
+    assert "font-weight: 500 !important" in msg_rule
+    # Notes/Editorial keep their measured fonts/tracking even over artist active-state rules.
+    notes_rule = re.search(r"\.style-notes \.w \.t\s*\{([^}]*)\}", CSS).group(1)
+    assert 'font-family: "Georgia"' in notes_rule and "!important" in notes_rule
+    edit_rule = re.search(r"\.style-editorial \.w \.t\s*\{([^}]*)\}", CSS).group(1)
+    assert "letter-spacing: -.04em !important" in edit_rule

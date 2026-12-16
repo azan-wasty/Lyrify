@@ -53,10 +53,22 @@ class BeatTracker:
         self.last_drop: Optional[float] = None
         self.pitch_hz = 0.0               # smoothed lead vocal pitch estimate (Hz)
         self.pitch_norm: Optional[float] = None   # 0.0 = low/male register .. 1.0 = high/female register
-        self._pitch_mask = (freqs >= 85.0) & (freqs <= 420.0)
-        self._pitch_indices = np.where(self._pitch_mask)[0]
-        self._vocal_low = (freqs >= 85.0) & (freqs < 175.0)
-        self._vocal_high = (freqs >= 210.0) & (freqs <= 440.0)
+        self.pitch_conf = 0.0             # how tonal / vocal-like the current estimate is
+        # Pitch estimate: zero-padded spectrum + harmonic salience over the vocal register.
+        # Bass/drums sit mostly below ~100 Hz and their upper harmonics are weaker than a voice's
+        # midrange formants, so the weighting below keeps them from dragging the register down.
+        self._pitch_nfft = 1 << int(np.ceil(np.log2(max(win * 4, 4096))))
+        self._pitch_freqs = np.fft.rfftfreq(self._pitch_nfft, 1.0 / sr)
+        self._pitch_grid = np.geomspace(95.0, 380.0, 140)
+        _harm = np.arange(1, 7, dtype=np.float64)
+        _hf = self._pitch_grid[:, None] * _harm[None, :]
+        _freq_w = np.clip((_hf - 70.0) / 180.0, 0.15, 1.0) * np.clip((3500.0 - _hf) / 1500.0, 0.1, 1.0)
+        self._pitch_hf = _hf
+        self._pitch_weights = np.array([0.5, 1.0, 0.85, 0.65, 0.45, 0.3], dtype=np.float64)[None, :] * _freq_w
+        # local spectral baseline width (~300 Hz) for harmonic salience
+        self._pitch_kb = max(9, int(round(300.0 / (sr / self._pitch_nfft))) | 1)
+        self._pitch_tick = 0
+        self._pitch_hits = 0
         # a few log-spaced bands (bass .. treble) for the music-reactive icon; each is scaled against
         # its own recent peak, so the bars move the same at any volume
         edges = np.geomspace(40.0, min(12000.0, sr / 2 - 1), self.N_BANDS + 1)
@@ -105,37 +117,52 @@ class BeatTracker:
         self.brightness = (1 - a) * self.brightness + a * float(np.sum(self.freqs * mag) / total / 6000.0)
         self.harshness = (1 - a) * self.harshness + a * float(np.sum(mag[self.harsh_band]) / total)
 
-        # Estimate vocal register (low/male vs high/female) when audible signal is present
-        if rms > 1e-3 and len(self._pitch_indices) > 0:
-            idx = self._pitch_indices
-            n_bins = len(mag)
-            i2 = np.minimum(idx * 2, n_bins - 1)
-            i3 = np.minimum(idx * 3, n_bins - 1)
-            # Harmonic Product Spectrum in log space reduces sub-80Hz kick leakage
-            hps = (
-                np.log1p(50.0 * mag[idx])
-                + 0.75 * np.log1p(50.0 * mag[i2])
-                + 0.45 * np.log1p(50.0 * mag[i3])
-            )
-            best_pos = int(np.argmax(hps))
-            f0 = float(self.freqs[idx[best_pos]])
-            low_e = float(np.mean(mag[self._vocal_low])) if np.any(self._vocal_low) else 0.0
-            high_e = float(np.mean(mag[self._vocal_high])) if np.any(self._vocal_high) else 0.0
-            ratio = high_e / (low_e + high_e + 1e-9)
-            # Blend HPS fundamental position (110 Hz -> 0, 260 Hz -> 1) with vocal-band balance
-            f0_norm = float(np.clip((f0 - 115.0) / 145.0, 0.0, 1.0))
-            inst_norm = float(np.clip(0.68 * f0_norm + 0.32 * np.clip((ratio - 0.30) / 0.40, 0.0, 1.0), 0.0, 1.0))
-            if self.pitch_norm is None:
-                self.pitch_hz = f0
-                self.pitch_norm = inst_norm
-            else:
-                self.pitch_hz = 0.78 * self.pitch_hz + 0.22 * f0
-                self.pitch_norm = 0.75 * self.pitch_norm + 0.25 * inst_norm
+        # Estimate vocal register (low/male vs high/female) when audible signal is present.
+        # Run at half rate (still ~23 estimates/s) to keep the analysis light.
+        self._pitch_tick += 1
+        if rms > 1e-3 and self._pitch_tick >= 2:
+            self._pitch_tick = 0
+            self._estimate_pitch(rms)
+        elif rms <= 1e-3:
+            self.pitch_conf *= 0.9
 
         self._since_tempo += 1
         if self._since_tempo >= int(self.fps) and len(self.env) >= int(self.fps * 4):
             self._since_tempo = 0
             self._estimate()
+
+    def _estimate_pitch(self, rms: float) -> None:
+        window = self.window
+        pmag = np.abs(np.fft.rfft(self.buf * window, n=self._pitch_nfft))
+        m = pmag / (rms * self.win / 4.0)
+        spec = np.log1p(30.0 * m)
+        baseline = np.convolve(spec, np.ones(self._pitch_kb) / self._pitch_kb, mode="same")
+        sal = np.maximum(0.0, spec - baseline)          # only spectral peaks above local floor
+        vals = np.interp(self._pitch_hf, self._pitch_freqs, sal)
+        scores = (np.log1p(4.0 * vals) * self._pitch_weights).sum(axis=1)
+        best = int(np.argmax(scores))
+        peak = float(scores[best])
+        contrast = (peak - float(np.median(scores))) / (peak + 1e-9)
+        # Tonality gate: noise/percussion has a low, flat harmonic score; chords rarely peak
+        # like a single harmonic series. Skip those frames instead of jumping the colour around.
+        tonal = float(np.clip((peak - 2.2) / 0.9, 0.0, 1.0) * np.clip((contrast - 0.62) / 0.12, 0.0, 1.0))
+        if tonal < 0.12:
+            self._pitch_hits = 0
+            self.pitch_conf *= 0.95
+            return
+        self._pitch_hits += 1
+        if self.pitch_norm is None and self._pitch_hits < 3:
+            return
+        f0 = float(self._pitch_grid[best])
+        inst_norm = float(np.clip((f0 - 115.0) / 145.0, 0.0, 1.0))
+        if self.pitch_norm is None:
+            self.pitch_hz = f0
+            self.pitch_norm = inst_norm
+            self.pitch_conf = tonal
+        else:
+            self.pitch_hz = 0.82 * self.pitch_hz + 0.18 * f0
+            self.pitch_norm = 0.72 * self.pitch_norm + 0.28 * inst_norm
+            self.pitch_conf = 0.7 * self.pitch_conf + 0.3 * tonal
 
     # ------------------------------------------------------------------ analysis
     def _onset_curve(self, source=None) -> np.ndarray:
@@ -251,4 +278,5 @@ class BeatTracker:
             "level": round(float(np.mean(self.bands)), 2),
             "pitch_hz": round(self.pitch_hz, 1) if self.pitch_hz else 0,
             "pitch_norm": round(self.pitch_norm, 3) if self.pitch_norm is not None else None,
+            "pitch_conf": round(float(self.pitch_conf), 2),
         }
