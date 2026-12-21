@@ -917,8 +917,31 @@ class AppCoordinator:
         y = my + max(24, mh - ih - 64)
         return (x, y, iw, ih)
 
+    @staticmethod
+    def _apply_tool_exstyle(hwnd: int) -> None:
+        """Apply WS_EX_TOOLWINDOW and clear WS_EX_APPWINDOW so borderless widgets stay out of Alt+Tab."""
+        if sys.platform != "win32" or not hwnd:
+            return
+        import ctypes
+        GWL_EXSTYLE = -20
+        WS_EX_TOOLWINDOW = 0x00000080
+        WS_EX_APPWINDOW = 0x00040000
+        SWP_FLAGS = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020  # NOSIZE | NOMOVE | NOZORDER | NOACTIVATE | FRAMECHANGED
+        user32 = ctypes.windll.user32
+        get_long = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
+        set_long = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+        get_long.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        get_long.restype = ctypes.c_ssize_t
+        set_long.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+        set_long.restype = ctypes.c_ssize_t
+        ex = get_long(ctypes.c_void_p(hwnd), GWL_EXSTYLE)
+        next_ex = (ex & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW
+        if next_ex != ex:
+            set_long(ctypes.c_void_p(hwnd), GWL_EXSTYLE, next_ex)
+        user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, 0, 0, SWP_FLAGS)
+
     def _make_tool_window(self, win):
-        """Hide the window from the taskbar/Alt+Tab without disturbing WinForms transparency."""
+        """Hide the window from the taskbar and Windows Alt+Tab without disturbing WinForms transparency."""
         if sys.platform != "win32" or win is None:
             return
         form = getattr(win, "native", None)
@@ -927,17 +950,25 @@ class AppCoordinator:
 
         def _apply():
             try:
-                form.ShowInTaskbar = False
+                if getattr(form, "ShowInTaskbar", True):
+                    form.ShowInTaskbar = False
             except Exception:
                 log.debug("Hiding icon window from taskbar failed", exc_info=True)
+            try:
+                handle = getattr(form, "Handle", None)
+                hwnd = int(handle.ToInt64()) if handle is not None and hasattr(handle, "ToInt64") else int(handle)
+                self._apply_tool_exstyle(hwnd)
+            except Exception:
+                log.debug("Applying WS_EX_TOOLWINDOW failed", exc_info=True)
+
         try:
-            if form.InvokeRequired:
+            if getattr(form, "InvokeRequired", False):
                 from System import Action
                 form.Invoke(Action(_apply))
             else:
                 _apply()
         except Exception:
-            log.debug("Setting ShowInTaskbar failed", exc_info=True)
+            log.debug("Setting tool window style failed", exc_info=True)
 
     @staticmethod
     def _desktop_insert_after(hwnd: int) -> int:

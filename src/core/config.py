@@ -97,6 +97,17 @@ def coerce(name: str, value: Any, current: Any) -> Any:
         if not pool:
             raise ValueError(name)
         return pool
+    if name == "style_scales":
+        if not isinstance(value, dict):
+            raise ValueError(name)
+        out = {}
+        for k, v in value.items():
+            try:
+                sid = DisplayStyle[str(k).upper()].value
+                out[sid] = round(max(0.4, min(1.8, float(v))), 2)
+            except (KeyError, TypeError, ValueError):
+                continue
+        return out
     if isinstance(current, bool):
         return bool(value)
     if isinstance(current, int):

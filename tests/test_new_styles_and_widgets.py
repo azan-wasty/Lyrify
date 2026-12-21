@@ -7,6 +7,7 @@ from pathlib import Path
 from src.core import app as app_module
 from src.core.app import AppCoordinator, STYLE_LABELS
 from src.core.bridge import UIBridge
+from src.core.config import ConfigStore, coerce
 from src.models.settings import AppSettings, DisplayMode, DisplayStyle
 
 ROOT = Path(__file__).parent.parent
@@ -128,22 +129,91 @@ def test_scroll_layout_has_local_word_span_for_wipe():
 
 
 def test_style_layouts_measure_with_forced_fonts_and_force_messages_font():
-    # Notes / Editorial / Messages render in their own typography, so layout widths must use
+    # Notes / Editorial / Messages / Scroll render in their own typography, so layout widths must use
     # the same metrics instead of the artist theme's font.
     notes = JS[JS.index("function notesLayout"):JS.index("function editorialLayout")]
     assert "NOTES_METRICS" in notes
+    assert "notes:sheet" in notes
     editorial = JS[JS.index("const editorialSerif"):JS.index("function enterState")]
     assert "EDITORIAL_METRICS" in editorial and "EDITORIAL_SERIF_METRICS" in editorial
+    assert "ed:rule" in editorial
     messages = JS[JS.index("function messagesLayout"):JS.index("function scrollLayout")]
     assert "MESSAGES_METRICS" in messages
-    # Messages style forces its chat/sans font over any artist theme font.
+    assert "fitLineScale(" in messages
+    scroll = JS[JS.index("function scrollLayout"):JS.index("function notesLayout")]
+    assert "SCROLL_METRICS" in scroll
+    assert "resolveTimedLoc(" in scroll
+    assert "resolveTimedLoc" in JS and "lineWords" in JS
+
+    # Messages, Notes, Scroll, and Editorial force their own fonts/tracking over artist rules (e.g. Arctic Monkeys).
     msg_rule = re.search(r"\.style-messages \.w \.t\s*\{([^}]*)\}", CSS).group(1)
     assert "font-family:" in msg_rule and "!important" in msg_rule
     assert "Segoe UI Variable Text" in msg_rule
     assert "letter-spacing: -.01em !important" in msg_rule
     assert "font-weight: 500 !important" in msg_rule
-    # Notes/Editorial keep their measured fonts/tracking even over artist active-state rules.
+    assert "text-transform: none !important" in msg_rule
+
     notes_rule = re.search(r"\.style-notes \.w \.t\s*\{([^}]*)\}", CSS).group(1)
     assert 'font-family: "Georgia"' in notes_rule and "!important" in notes_rule
+    assert "text-transform: none !important" in notes_rule
+
     edit_rule = re.search(r"\.style-editorial \.w \.t\s*\{([^}]*)\}", CSS).group(1)
     assert "letter-spacing: -.04em !important" in edit_rule
+    assert "font-family:" in edit_rule and "!important" in edit_rule
+
+    scroll_rule = re.search(r"\.style-scroll \.w \.t\s*\{([^}]*)\}", CSS).group(1)
+    assert "font-family:" in scroll_rule and "!important" in scroll_rule
+
+
+def test_desktop_icon_applies_win32_toolwindow_exstyle_out_of_alt_tab(monkeypatch):
+    calls = []
+    monkeypatch.setattr(AppCoordinator, "_apply_tool_exstyle", staticmethod(lambda hwnd: calls.append(hwnd)))
+    monkeypatch.setattr(app_module.sys, "platform", "win32")
+
+    class FakeHandle:
+        def ToInt64(self):
+            return 987654
+
+    class FakeForm:
+        ShowInTaskbar = True
+        InvokeRequired = False
+        Handle = FakeHandle()
+
+    c = AppCoordinator(settings=AppSettings(mock_mode=True))
+    c._make_tool_window(types.SimpleNamespace(native=FakeForm()))
+    assert calls == [987654]
+
+    # Source applies WS_EX_TOOLWINDOW and clears WS_EX_APPWINDOW + SWP_FRAMECHANGED
+    src = Path(app_module.__file__).read_text(encoding="utf-8")
+    assert "WS_EX_TOOLWINDOW = 0x00000080" in src
+    assert "WS_EX_APPWINDOW = 0x00040000" in src
+
+
+def test_per_style_scales_coerce_round_trip_and_ui_wiring(tmp_path):
+    store = ConfigStore(tmp_path)
+    coerced = coerce("style_scales", {"MESSAGES": 0.1, "scroll": 2.5, "NOTES": 1.35, "BOGUS": 1.2}, {})
+    assert coerced == {"MESSAGES": 0.4, "SCROLL": 1.8, "NOTES": 1.35}
+
+    s = AppSettings(style_scales={"EDITORIAL": 1.45, "SCROLL": 0.85}, mock_mode=True)
+    store.save(s)
+    loaded = store.load()
+    assert loaded.style_scales == {"EDITORIAL": 1.45, "SCROLL": 0.85}
+
+    assert "styleScale(" in JS and "(STYLE_ZOOM[style] || 1) * styleScale()" in JS
+    settings_html = (UI / "settings.html").read_text(encoding="utf-8")
+    menu_html = (UI / "menu.html").read_text(encoding="utf-8")
+    assert "data-style-size=" in settings_html and "activeStyleSize" in settings_html
+    assert "'style_scales'" in settings_html and "'style_scales'" in menu_html
+
+
+def test_bg_effects_pixel_ripple_and_bright_aurora_prism_ember():
+    fx_fn = JS[JS.index("function fxDraw"):JS.index("function albumBgVisible")]
+    # Ripple uses genuine per-pixel ImageData wave displacement on the cover rather than stroked arcs
+    assert "ripplePixels(" in fx_fn
+    assert "putImageData" in fx_fn
+    assert "ctx.arc(" not in fx_fn[fx_fn.index("effect === 'ripple'"):]
+    # Aurora, prism, and ember composite the cover art + lifted vivid glow colors rather than dark wash
+    assert "liftCol(" in JS
+    assert "fxCover(ctx, img" in fx_fn[fx_fn.index("effect === 'aurora'"):fx_fn.index("effect === 'prism'")]
+    assert "fxCover(ctx, img" in fx_fn[fx_fn.index("effect === 'prism'"):fx_fn.index("effect === 'vinyl'")]
+    assert "fxCover(ctx, img" in fx_fn[fx_fn.index("effect === 'ember'"):]

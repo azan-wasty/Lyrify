@@ -769,7 +769,8 @@
         $('colourSeg').update(S.auto_theme ? 'true' : 'false');
         if (S.highlight_color && document.activeElement !== sw) sw.value = (S.highlight_color + '').slice(0, 7);
         if (!dragging) {
-          $('size').value = S.font_scale ?? 1; fill($('size')); $('sizeVal').textContent = Math.round((S.font_scale ?? 1) * 100) + '%';
+          const curScale = ((S.style_scales || {})[S.display_style] ?? 1);
+          $('size').value = curScale; fill($('size')); $('sizeVal').textContent = Math.round(curScale * 100) + '%';
           $('motion').value = S.motion ?? 1; fill($('motion')); $('motionVal').textContent = Math.round((S.motion ?? 1) * 100) + '%';
         }
         $('modeSeg').update(S.display_mode);
@@ -807,7 +808,12 @@
 
       makeSeg($('colourSeg'), COLOURS, v => setSetting('auto_theme', v));
       makeSeg($('modeSeg'), MODES, v => setSetting('display_mode', v));
-      slider($('size'), v => { $('sizeVal').textContent = Math.round(v * 100) + '%'; setSetting('font_scale', v); });
+      slider($('size'), v => {
+        const sid = S.display_style || 'BASE';
+        const val = Math.max(0.4, Math.min(1.8, +v.toFixed(2)));
+        $('sizeVal').textContent = Math.round(val * 100) + '%';
+        setSetting('style_scales', Object.assign({}, S.style_scales || {}, { [sid]: val }));
+      });
       slider($('motion'), v => { $('motionVal').textContent = Math.round(v * 100) + '%'; setSetting('motion', v); });
       slider($('vol'), v => call('set_volume', v));
       $('swatch').addEventListener('input', e => setSetting('highlight_color', e.target.value));

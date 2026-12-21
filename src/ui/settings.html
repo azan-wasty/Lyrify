@@ -542,6 +542,33 @@
       accent-color: var(--hl);
     }
 
+    .style-size {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, .07);
+      font-size: 11px;
+      color: var(--dim);
+    }
+
+    .style-size span {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .style-size b {
+      color: var(--ink);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .style-size input[type=range] {
+      width: 100%;
+      min-width: 0;
+    }
+
     .pool-off .style label {
       display: none;
     }
@@ -1059,9 +1086,14 @@
           </div>
         </div>
         <div class="row">
-          <div class="lbl"><b>Size</b></div>
+          <div class="lbl"><b>Overall size</b><span>Master scale across every style</span></div>
           <div><input type="range" min="0.4" max="1.8" step="0.05" data-setting="font_scale" data-number> <span
               class="val" data-show="font_scale" data-fmt="x"></span></div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b id="activeStyleSizeLbl">Style size</b><span>Saved separately for this style</span></div>
+          <div><input id="activeStyleSize" type="range" min="0.4" max="1.8" step="0.05" value="1"> <span
+              class="val" id="activeStyleSizeVal">1.00×</span></div>
         </div>
         <div class="row">
           <div class="lbl"><b>Maximum width</b><span>How wide a long word may get</span></div>
@@ -1685,19 +1717,50 @@
         <div class="style" data-style="${st.id}" role="button" tabindex="0">
           <div class="demo"><em>${esc(st.label)}</em></div>
           <label><input type="checkbox" data-pool="${st.id}"> In shuffle</label>
+          <div class="style-size" title="Size scale for ${esc(st.label)}">
+            <span>Size <b data-style-size-val="${st.id}">1.00×</b></span>
+            <input type="range" min="0.4" max="1.8" step="0.05" value="1" data-style-size="${st.id}" aria-label="${esc(st.label)} size">
+          </div>
         </div>`).join('');
           $$('.style').forEach(el => {
-            el.addEventListener('click', e => { if (e.target.closest('label')) return; set('display_style', el.dataset.style); });
-            el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set('display_style', el.dataset.style); } });
+            el.addEventListener('click', e => { if (e.target.closest('label') || e.target.closest('.style-size')) return; set('display_style', el.dataset.style); });
+            el.addEventListener('keydown', e => { if (e.target.closest('.style-size')) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set('display_style', el.dataset.style); } });
           });
           $$('[data-pool]').forEach(cb => cb.addEventListener('change', () => {
             const pool = $$('[data-pool]').filter(x => x.checked).map(x => x.dataset.pool);
             if (!pool.length) { cb.checked = true; return; }
             set('shuffle_pool', pool);
           }));
+          $$('[data-style-size]').forEach(inp => {
+            inp.addEventListener('input', () => {
+              const sid = inp.dataset.styleSize;
+              const v = Math.max(0.4, Math.min(1.8, +(+inp.value).toFixed(2)));
+              const valEl = document.querySelector(`[data-style-size-val="${sid}"]`);
+              if (valEl) valEl.textContent = fmt(v, 'x');
+              if (S.display_style === sid && $('activeStyleSize')) {
+                $('activeStyleSize').value = v;
+                $('activeStyleSizeVal').textContent = fmt(v, 'x');
+              }
+              clearTimeout(inp._t);
+              inp._t = setTimeout(() => set('style_scales', Object.assign({}, S.style_scales || {}, { [sid]: v })), 60);
+            });
+          });
         }
+        const scales = S.style_scales || {};
         $$('.style').forEach(el => { el.classList.toggle('on', el.dataset.style === S.display_style); el.setAttribute('aria-pressed', el.dataset.style === S.display_style); });
         $$('[data-pool]').forEach(cb => cb.checked = (S.shuffle_pool || []).includes(cb.dataset.pool));
+        $$('[data-style-size]').forEach(inp => {
+          const sid = inp.dataset.styleSize;
+          const v = scales[sid] != null ? +scales[sid] : 1;
+          if (document.activeElement !== inp) inp.value = v;
+          const valEl = document.querySelector(`[data-style-size-val="${sid}"]`);
+          if (valEl) valEl.textContent = fmt(v, 'x');
+        });
+        const curStyleMeta = styles.find(st => st.id === S.display_style);
+        const curStyleScale = scales[S.display_style] != null ? +scales[S.display_style] : 1;
+        if ($('activeStyleSizeLbl')) $('activeStyleSizeLbl').textContent = `Style size (${curStyleMeta ? curStyleMeta.label : (S.display_style || '')})`;
+        if ($('activeStyleSize') && document.activeElement !== $('activeStyleSize')) $('activeStyleSize').value = curStyleScale;
+        if ($('activeStyleSizeVal')) $('activeStyleSizeVal').textContent = fmt(curStyleScale, 'x');
         $('styles').classList.toggle('pool-off', S.shuffle === 'off');
 
         // lists
@@ -1959,6 +2022,20 @@
           el.addEventListener('change', () => set(k, read()));
         }
       });
+      if ($('activeStyleSize')) {
+        $('activeStyleSize').addEventListener('input', () => {
+          const sid = S.display_style;
+          if (!sid) return;
+          const v = Math.max(0.4, Math.min(1.8, +(+$('activeStyleSize').value).toFixed(2)));
+          $('activeStyleSizeVal').textContent = fmt(v, 'x');
+          const cardInp = document.querySelector(`[data-style-size="${sid}"]`);
+          const cardVal = document.querySelector(`[data-style-size-val="${sid}"]`);
+          if (cardInp) cardInp.value = v;
+          if (cardVal) cardVal.textContent = fmt(v, 'x');
+          clearTimeout($('activeStyleSize')._t);
+          $('activeStyleSize')._t = setTimeout(() => set('style_scales', Object.assign({}, S.style_scales || {}, { [sid]: v })), 60);
+        });
+      }
       $$('#pos button[data-p]').forEach(b => b.addEventListener('click', () => set('position', b.dataset.p)));
 
       // this song

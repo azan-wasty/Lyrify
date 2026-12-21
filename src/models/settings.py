@@ -68,6 +68,7 @@ class AppSettings:
     custom_x: float = 0.5              # 0..1 across the screen, for position == "custom"
     custom_y: float = 0.5
     font_scale: float = 1.0            # overall word size
+    style_scales: Dict[str, float] = field(default_factory=dict)  # per-style size multiplier (0.4..1.8)
     max_width_pct: int = 78            # widest a word may get, % of screen width
     always_on_top: bool = False
     miniplayer_overlay: bool = False   # float the miniplayer above every other mode (and other apps)

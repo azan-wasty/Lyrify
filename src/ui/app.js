@@ -90,12 +90,15 @@
   let FONT_FAMILY = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
   // Fonts forced by individual styles (the CSS rules below set the same stacks / weights / tracking)
   const NOTES_FONT = '"Georgia", "Cascadia Mono", Consolas, serif';
+  const EDITORIAL_FONT = '"Segoe UI Variable Display", "Bahnschrift", "Helvetica Neue", "Segoe UI", sans-serif';
   const EDITORIAL_SERIF_FONT = '"Georgia", "Times New Roman", serif';
   const MESSAGES_FONT = '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif';
-  const NOTES_METRICS = { family: NOTES_FONT, weight: 600, track: -0.01 };
-  const EDITORIAL_METRICS = { weight: 800, track: -0.04 };
-  const EDITORIAL_SERIF_METRICS = { family: EDITORIAL_SERIF_FONT, weight: 700, track: -0.01, italic: true, serif: true };
-  const MESSAGES_METRICS = { family: MESSAGES_FONT, weight: 500, track: -0.01, pad: 0.06 };
+  const SCROLL_FONT = '"Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif';
+  const NOTES_METRICS = { family: NOTES_FONT, weight: 600, track: -0.01, noUpper: true, pad: 0.14 };
+  const EDITORIAL_METRICS = { family: EDITORIAL_FONT, weight: 800, track: -0.04, pad: 0.14 };
+  const EDITORIAL_SERIF_METRICS = { family: EDITORIAL_SERIF_FONT, weight: 700, track: -0.01, italic: true, serif: true, pad: 0.16 };
+  const MESSAGES_METRICS = { family: MESSAGES_FONT, weight: 500, track: -0.01, noUpper: true, pad: 0.10 };
+  const SCROLL_METRICS = { family: SCROLL_FONT, weight: 700, track: -0.02, pad: 0.14 };
   const BASE_METRICS = { weight: 700, track: 0 };
   const widthCache = new Map();
   let cfg = {};                       // saved settings + live state from Python
@@ -110,7 +113,7 @@
     return Number.isFinite(v) ? v : dflt;
   }
   function emWidth(text, icon, opts) {
-    text = caps(text);
+    text = (opts && opts.noUpper) ? String(text) : caps(text);
     const nl = scriptInfo(text).nonLatin;
     const family = (opts && opts.family) || FONT_FAMILY;
     const weight = (opts && opts.weight != null) ? opts.weight : (nl ? 700 : bodyNum('--v-weight', 800));
@@ -132,8 +135,14 @@
   // graph/line/code styles draw many smaller words. Each value calibrates font_scale = 1.0 to its frame.
   const STYLE_ZOOM = {
     CONSTELLATION: 1.65, BRANCHES: 1.5, WEB: 1.4, LINE: 1.25, BASE: 1.25, CODE: 1.15, CODE_VISUAL: 1.15,
-    MESSAGES: 1.25, SCROLL: 1.2, NOTES: 1.25, EDITORIAL: 1.25,
+    MESSAGES: 1.25, SCROLL: 1.25, NOTES: 1.25, EDITORIAL: 1.25,
   };
+
+  function styleScale(s = style) {
+    const map = cfg && cfg.style_scales;
+    const v = map && typeof map === 'object' ? Number(map[s]) : NaN;
+    return Number.isFinite(v) && v >= 0.4 && v <= 1.8 ? v : 1;
+  }
 
   function computeUnit() {
     const floating = mode === 'DESKTOP_OVERLAY';
@@ -142,7 +151,7 @@
     unit = widget
       ? Math.min(w * 0.12, stageH() * 0.3) * (cfg.font_scale || 1)          // follows the widget's own size
       : Math.min(w * (floating ? 0.13 : 0.105), stageH() * (floating ? 0.22 : 0.16)) * (cfg.font_scale || 1);
-    unit *= STYLE_ZOOM[style] || 1;
+    unit *= (STYLE_ZOOM[style] || 1) * styleScale();
     document.documentElement.style.setProperty('--u', unit + 'px');
     layoutKey = '';
   }
@@ -608,8 +617,14 @@
   const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
   // average colour and a few vivid colours of a cover (for the aurora glow); falls back to the palette
+  function liftCol(c, minVal = 138) {
+    const mx = Math.max(c[0], c[1], c[2], 1);
+    const k = mx < minVal ? minVal / mx : 1;
+    const avg = (c[0] + c[1] + c[2]) / 3;
+    return [0, 1, 2].map(i => Math.min(255, Math.max(0, Math.round(c[i] * k + (c[i] * k - avg * k) * 0.25))));
+  }
   function fxScene(img) {
-    const sc = { img, avg: [24, 24, 28], cols: [] };
+    const sc = { img, avg: [36, 36, 46], cols: [], glow: [] };
     try {
       const c = document.createElement('canvas'); c.width = c.height = 8;
       const x = c.getContext('2d', { willReadFrequently: true });
@@ -624,12 +639,13 @@
       sc.avg = [r / 64, g / 64, b / 64];
       px.sort((a, z) => z.s - a.s);
       for (const p of px) {
-        if (sc.cols.every(q => Math.hypot(q[0] - p.c[0], q[1] - p.c[1], q[2] - p.c[2]) > 60)) sc.cols.push(p.c);
+        if (sc.cols.every(q => Math.hypot(q[0] - p.c[0], q[1] - p.c[1], q[2] - p.c[2]) > 55)) sc.cols.push(p.c);
         if (sc.cols.length >= 4) break;
       }
     } catch (_) { /* a cover the canvas may not read: use the average / palette below */ }
     if (!sc.cols.length) sc.cols = [sc.avg];
     for (let i = 0; sc.cols.length < 4; i++) sc.cols.push(sc.cols[i % sc.cols.length]);
+    sc.glow = sc.cols.map(c => liftCol(c, 150));
     return sc;
   }
   function fxSetSrc(src) {
@@ -651,12 +667,25 @@
     ctx.drawImage(img, -iw * k / 2, -ih * k / 2, iw * k, ih * k);
     ctx.restore();
   }
+  function ripplePixels(sc, W, H) {
+    if (sc._ripW === W && sc._ripH === H && sc._ripSrc !== undefined) return sc._ripSrc;
+    sc._ripW = W; sc._ripH = H; sc._ripSrc = null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      fxCover(x, sc.img, W / 2, H / 2, Math.max(W, H) * 1.08, 0, 1);
+      sc._ripSrc = x.getImageData(0, 0, W, H).data;
+    } catch (_) { sc._ripSrc = null; }
+    return sc._ripSrc;
+  }
   // t: seconds of effect time; kick: 0..1 on every beat; lvl: 0..1 how loud the music is; ga: fade-in 0..1
   function fxDraw(ctx, W, H, effect, sc, t, kick, lvl, ga) {
     const m = Math.max(W, H), img = sc.img;
+    const cols = (sc.glow && sc.glow.length) ? sc.glow : sc.cols;
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = ga;
-    ctx.fillStyle = rgba(effect === 'aurora' ? sc.avg.map(v => v * 0.38) : sc.avg);
+    ctx.fillStyle = rgba(sc.avg.map((v, i) => Math.min(255, v * 0.72 + cols[0][i] * 0.14)));
     ctx.fillRect(0, 0, W, H);
     if (effect === 'drift' || effect === 'pulse') {
       // a slow pan and zoom, with a bigger copy drifting the other way behind it
@@ -667,7 +696,7 @@
       if (effect === 'pulse') {                        // a soft flash of the cover's colour from the middle on each beat
         ctx.globalCompositeOperation = 'lighter';
         const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, m * 0.75);
-        g.addColorStop(0, rgba(sc.cols[0], 0.32 * kick * ga)); g.addColorStop(1, rgba(sc.cols[0], 0));
+        g.addColorStop(0, rgba(cols[0], 0.38 * kick * ga)); g.addColorStop(1, rgba(cols[0], 0));
         ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       }
     } else if (effect === 'fluid') {
@@ -680,41 +709,58 @@
         fxCover(ctx, img, cx, cy, size, ang * 0.8 + t * 0.05, ga * (i === 0 ? 1 : 0.7 - i * 0.1));
       }
     } else if (effect === 'aurora') {
-      // glowing blobs in the cover's own colours drift over a dark base and swell with the music
-      ctx.globalCompositeOperation = 'lighter';
+      // sweeping polar aurora ribbons and luminous blooms in the cover's own vivid palette
+      fxCover(ctx, img, W / 2 + Math.sin(t * 0.05) * W * 0.06, H / 2, m * 1.25, Math.sin(t * 0.04) * 0.05, ga * 0.45);
+      ctx.globalCompositeOperation = 'screen';
       for (let i = 0; i < 5; i++) {
-        const c = sc.cols[i % sc.cols.length], ph = i * 1.9;
-        const cx = W * (0.5 + 0.38 * Math.sin(t * (0.10 + i * 0.031) + ph));
-        const cy = H * (0.5 + 0.36 * Math.cos(t * (0.085 + i * 0.027) + ph * 1.3));
-        const r = m * (0.42 + 0.06 * Math.sin(t * 0.2 + ph)) * (1 + lvl * 0.25 + kick * 0.1);
-        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-        g.addColorStop(0, rgba(c, 0.6 * ga)); g.addColorStop(1, rgba(c, 0));
-        ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      }
-    } else if (effect === 'prism') {
-      // rotating chromatic light beams refracting the cover's palette colours
-      ctx.fillStyle = rgba(sc.avg.map(v => v * 0.32), ga);
-      ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 4; i++) {
-        const c = sc.cols[i % sc.cols.length];
-        const ang = t * (0.08 + i * 0.025) * (i % 2 ? -1 : 1) + i * 0.8;
-        const bw = m * (0.36 + 0.08 * Math.sin(t * 0.3 + i)) * (1 + lvl * 0.2);
+        const c = cols[i % cols.length], c2 = cols[(i + 1) % cols.length], ph = i * 1.45;
+        const cx = W * (0.5 + 0.32 * Math.sin(t * (0.14 + i * 0.03) + ph));
+        const cy = H * (0.22 + i * 0.14 + 0.14 * Math.cos(t * (0.11 + i * 0.025) + ph));
+        const ang = -0.35 + i * 0.2 + 0.18 * Math.sin(t * 0.09 + ph);
+        const rw = m * (0.9 + 0.15 * Math.sin(t * 0.18 + ph)) * (1 + lvl * 0.22 + kick * 0.12);
+        const rh = m * (0.24 + 0.06 * Math.cos(t * 0.22 + ph)) * (1 + lvl * 0.18);
         ctx.save();
-        ctx.translate(W / 2, H / 2);
+        ctx.translate(cx, cy);
         ctx.rotate(ang);
-        const g = ctx.createLinearGradient(-bw, 0, bw, 0);
-        g.addColorStop(0, rgba(c, 0));
-        g.addColorStop(0.5, rgba(c, (0.34 + kick * 0.14) * ga));
-        g.addColorStop(1, rgba(c, 0));
+        ctx.scale(1, rh / Math.max(1, rw));
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rw);
+        g.addColorStop(0, rgba(c, (0.72 + kick * 0.18) * ga));
+        g.addColorStop(0.45, rgba(c2, 0.44 * ga));
+        g.addColorStop(1, rgba(c2, 0));
+        ctx.globalAlpha = 1;
         ctx.fillStyle = g;
-        ctx.fillRect(-bw, -m, bw * 2, m * 2);
+        ctx.fillRect(-rw, -rw, rw * 2, rw * 2);
         ctx.restore();
       }
+    } else if (effect === 'prism') {
+      // refracted chromatic crystal shafts spanning the album cover
+      fxCover(ctx, img, W / 2, H / 2, m * (1.22 + kick * 0.04), Math.sin(t * 0.04) * 0.06, ga * 0.56);
+      ctx.globalCompositeOperation = 'lighter';
+      const chroma = [[255, 95, 130], [95, 225, 255], cols[0], cols[1], [255, 210, 110], cols[2]];
+      for (let i = 0; i < 6; i++) {
+        const c = chroma[i % chroma.length];
+        const ang = t * (0.11 + (i % 3) * 0.04) * (i % 2 ? -1 : 1) + i * 0.52;
+        const bw = m * (0.18 + (i % 3) * 0.07 + 0.05 * Math.sin(t * 0.35 + i)) * (1 + lvl * 0.28 + kick * 0.18);
+        const shift = (i - 2.5) * m * 0.055;
+        ctx.save();
+        ctx.translate(W / 2 + Math.cos(t * 0.15 + i) * W * 0.08, H / 2 + Math.sin(t * 0.12 + i) * H * 0.08);
+        ctx.rotate(ang);
+        const g = ctx.createLinearGradient(shift - bw, 0, shift + bw, 0);
+        g.addColorStop(0, rgba(c, 0));
+        g.addColorStop(0.5, rgba(c, (0.42 + kick * 0.24) * ga));
+        g.addColorStop(1, rgba(c, 0));
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = g;
+        ctx.fillRect(shift - bw, -m * 1.4, bw * 2, m * 2.8);
+        ctx.restore();
+      }
+      const flare = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, m * (0.42 + kick * 0.2));
+      flare.addColorStop(0, rgba([255, 255, 255], (0.28 + kick * 0.25) * ga));
+      flare.addColorStop(0.4, rgba(cols[0], (0.34 + lvl * 0.16) * ga));
+      flare.addColorStop(1, rgba(cols[0], 0));
+      ctx.globalAlpha = 1; ctx.fillStyle = flare; ctx.fillRect(0, 0, W, H);
     } else if (effect === 'vinyl') {
       // slow-spinning cover disc in the centre with radial vinyl grooves and a beat halo
-      ctx.fillStyle = rgba(sc.avg.map(v => v * 0.35), ga);
-      ctx.fillRect(0, 0, W, H);
       const rDisc = Math.min(W, H) * (0.42 + kick * 0.02 + lvl * 0.015);
       ctx.save();
       ctx.beginPath(); ctx.arc(W / 2, H / 2, rDisc, 0, Math.PI * 2); ctx.clip();
@@ -727,35 +773,74 @@
       }
       ctx.globalCompositeOperation = 'lighter';
       const halo = ctx.createRadialGradient(W / 2, H / 2, rDisc * 0.85, W / 2, H / 2, rDisc * 1.45);
-      halo.addColorStop(0, rgba(sc.cols[0], (0.28 + kick * 0.22) * ga));
-      halo.addColorStop(1, rgba(sc.cols[0], 0));
+      halo.addColorStop(0, rgba(cols[0], (0.32 + kick * 0.22) * ga));
+      halo.addColorStop(1, rgba(cols[0], 0));
       ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
     } else if (effect === 'ripple') {
-      // concentric expanding waves in the cover's vivid colours
-      fxCover(ctx, img, W / 2, H / 2, m * 1.25, t * 0.02, ga * 0.72);
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 4; i++) {
-        const phase = (t * 0.22 + i * 0.25) % 1;
-        const r = m * 0.78 * phase;
-        const c = sc.cols[i % sc.cols.length];
-        const alpha = (1 - phase) * (0.32 + kick * 0.22 + lvl * 0.12) * ga;
-        ctx.strokeStyle = rgba(c, alpha);
-        ctx.lineWidth = Math.max(2, m * (0.045 + 0.03 * kick));
-        ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2); ctx.stroke();
+      // true pixel-level concentric liquid wave displacement directly on the album cover
+      const src = ripplePixels(sc, W, H);
+      if (src) {
+        if (!fx.ripCanvas || fx.ripCanvas.width !== W || fx.ripCanvas.height !== H) {
+          fx.ripCanvas = document.createElement('canvas');
+          fx.ripCanvas.width = W; fx.ripCanvas.height = H;
+          fx.ripCtx = fx.ripCanvas.getContext('2d');
+          fx.ripImg = fx.ripCtx.createImageData(W, H);
+        }
+        const dst = fx.ripImg.data;
+        const cx = W * (0.5 + 0.06 * Math.sin(t * 0.42)), cy = H * (0.5 + 0.06 * Math.cos(t * 0.37));
+        const freq = 0.24 * (300 / W);
+        const amp = (6.5 + kick * 6.0 + lvl * 3.5) * (W / 300);
+        const spd = t * 4.4;
+        for (let y = 0; y < H; y++) {
+          const dy = y - cy;
+          const row = y * W;
+          for (let x = 0; x < W; x++) {
+            const dx = x - cx;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            const ph = dist * freq - spd;
+            const wave = Math.sin(ph) + 0.32 * Math.sin(dist * freq * 1.9 - spd * 1.45);
+            const falloff = 1 / (1 + dist * 0.0028);
+            const disp = wave * amp * falloff;
+            const inv = dist > 0.5 ? disp / dist : 0;
+            const sx = Math.max(0, Math.min(W - 1, (x - dx * inv) | 0));
+            const sy = Math.max(0, Math.min(H - 1, (y - dy * inv) | 0));
+            const si = (sy * W + sx) << 2;
+            const di = (row + x) << 2;
+            const crest = Math.cos(ph) * falloff * (14 + kick * 20);
+            dst[di] = src[si] + crest;
+            dst[di + 1] = src[si + 1] + crest;
+            dst[di + 2] = src[si + 2] + crest;
+            dst[di + 3] = 255;
+          }
+        }
+        fx.ripCtx.putImageData(fx.ripImg, 0, 0);
+        ctx.globalAlpha = ga;
+        ctx.drawImage(fx.ripCanvas, 0, 0, W, H);
+      } else {
+        fxCover(ctx, img, W / 2, H / 2, m * 1.15, 0, ga);
       }
     } else if (effect === 'ember') {
-      // warm rising bokeh particles in the cover's colours over a deep cover wash
-      ctx.fillStyle = rgba(sc.avg.map(v => v * 0.34), ga);
-      ctx.fillRect(0, 0, W, H);
+      // luminous cover base + bottom heat wash + crisp multi-scale rising glowing embers
+      fxCover(ctx, img, W / 2, H / 2, m * 1.2, Math.sin(t * 0.03) * 0.03, ga * 0.48);
+      const heat = ctx.createLinearGradient(0, H, 0, H * 0.2);
+      heat.addColorStop(0, rgba(cols[0], (0.58 + kick * 0.16) * ga));
+      heat.addColorStop(0.55, rgba(cols[1], 0.24 * ga));
+      heat.addColorStop(1, rgba(cols[0], 0));
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = 1; ctx.fillStyle = heat; ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 12; i++) {
-        const c = sc.cols[i % sc.cols.length];
-        const seed = (i * 0.6180339) % 1;
-        const px = W * (0.08 + 0.84 * ((seed + 0.04 * Math.sin(t * 0.4 + i * 1.7)) % 1));
-        const py = H * (1.1 - ((t * (0.06 + (i % 4) * 0.02) + seed) % 1.2));
-        const r = m * (0.06 + (i % 3) * 0.035) * (1 + kick * 0.28 + lvl * 0.18);
+      for (let i = 0; i < 28; i++) {
+        const c = cols[i % cols.length];
+        const seed = (i * 0.6180339887) % 1;
+        const driftX = 0.045 * Math.sin(t * (0.55 + (i % 5) * 0.11) + i * 1.9);
+        const px = W * ((0.06 + 0.88 * seed + driftX + 1) % 1);
+        const py = H * (1.12 - ((t * (0.075 + (i % 6) * 0.024) + seed * 1.24) % 1.24));
+        const isOrb = i % 4 === 0;
+        const r = m * (isOrb ? 0.095 : 0.022 + (i % 3) * 0.014) * (1 + kick * 0.35 + lvl * 0.22);
         const g = ctx.createRadialGradient(px, py, 0, px, py, r);
-        g.addColorStop(0, rgba(c, (0.55 + kick * 0.2) * ga)); g.addColorStop(1, rgba(c, 0));
+        g.addColorStop(0, rgba([255, 245, 220], (isOrb ? 0.55 : 0.92) * ga));
+        g.addColorStop(0.32, rgba(c, (isOrb ? 0.45 : 0.72) * ga));
+        g.addColorStop(1, rgba(c, 0));
         ctx.fillStyle = g; ctx.fillRect(px - r, py - r, r * 2, r * 2);
       }
     }
@@ -792,15 +877,22 @@
     const fading = !!fx.cur && now - fx.fadeAt < 1500;
     fx.animating = live || fading;
     if (!fx.animating && !fx.dirty) return;
-    // a small canvas for the swirling effects (the CSS blur smooths it), a bigger one for the ones that keep the cover recognisable
-    const blur = cfg.album_blur ?? 18, wide = e === 'drift' || e === 'pulse' || e === 'vinyl' || e === 'ripple';
-    const base = wide ? (blur < 6 ? 640 : 384) : 128;
+    // a small canvas for the swirling effects, a bigger crisp canvas for cover & optical effects
+    const blur = cfg.album_blur ?? 18;
+    const wide = e === 'drift' || e === 'pulse' || e === 'vinyl';
+    const opti = e === 'aurora' || e === 'prism' || e === 'ember';
+    const base = e === 'ripple' ? (blur < 6 ? 320 : 264) : wide ? (blur < 6 ? 640 : 384) : opti ? 384 : 128;
+    const fxBlur = e === 'ripple' ? Math.min(blur, 4)
+      : e === 'prism' ? Math.min(blur, 8)
+      : e === 'ember' ? Math.min(blur, 5)
+      : e === 'aurora' ? Math.max(10, Math.min(22, blur * 0.85))
+      : (wide ? blur : Math.max(24, blur * 0.8));
     const key = e + '|' + innerWidth + '|' + innerHeight + '|' + base + '|' + blur;
     if (key !== fx.key) {
       fx.key = key;
       fxCanvas.width = base;
       fxCanvas.height = Math.max(16, Math.round(base * innerHeight / Math.max(1, innerWidth)));
-      fxCanvas.style.setProperty('--fx-blur', (wide ? blur : Math.max(24, blur * 0.8)) + 'px');
+      fxCanvas.style.setProperty('--fx-blur', fxBlur + 'px');
     }
     const dt = fx.last ? Math.min(0.1, (now - fx.last) / 1000) : 0.016;
     fx.last = now;
@@ -1819,24 +1911,78 @@
     return slots;
   }
 
-  // ---------- Messages style: iMessage / text-message chat thread ----------
-  function messagesLayout(loc, area) {
-    const { li, words: W, wi } = loc;
+  // Split line-synced text into synthetic word timings so multi-line styles wrap & animate cleanly
+  function lineWords(r, loc) {
     const all = (lyrics && lyrics.lines) || [];
+    if (loc && r === loc.li && loc.words && loc.words.length > 1) return loc.words;
+    const ln = all[r];
+    if (ln && ln.words && ln.words.length > 1) return ln.words;
+    const raw = (loc && r === loc.li && loc.words && loc.words.length === 1)
+      ? loc.words[0].text : ((ln && ln.text) || '');
+    const start = (ln && ln.start_time) || 0;
+    const end = (ln && ln.end_time) || (all[r + 1] && all[r + 1].start_time) || (start + 2.5);
+    const parts = String(raw).trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return [];
+    const step = Math.max(0.08, (end - start) / parts.length);
+    return parts.map((text, idx) => ({ text, start_time: start + idx * step, end_time: start + (idx + 1) * step }));
+  }
+
+  function resolveTimedLoc(loc) {
+    if (!loc || loc.kind !== 'word' || loc.words.length !== 1) return loc;
+    const parts = lineWords(loc.li, loc);
+    if (parts.length <= 1) return loc;
+    const t = loc.prog * parts.length;
+    const wi = Math.min(parts.length - 1, Math.floor(t));
+    const prog = Math.min(1, Math.max(0, t - wi));
+    return Object.assign({}, loc, { words: parts, wi, prog });
+  }
+
+  function fitLineScale(linesList, maxRow, metricsFn, lo, hi, rowGapEm, maxH) {
+    let s = hi;
+    for (let pass = 0; pass < 4; pass++) {
+      const em = unit * s;
+      const space = em * rowGapEm;
+      let worstW = 0, totalRows = 0;
+      for (const ws of linesList) {
+        let rw = 0, rows = 1;
+        for (let k = 0; k < ws.length; k++) {
+          const m = typeof metricsFn === 'function' ? metricsFn(k, ws[k].text) : metricsFn;
+          const wpx = emWidth(ws[k].text, ws[k].icon, m) * em;
+          worstW = Math.max(worstW, wpx);
+          if (rw > 0 && rw + space + wpx > maxRow) { rows++; rw = wpx; }
+          else rw += (rw > 0 ? space : 0) + wpx;
+        }
+        totalRows += rows;
+      }
+      let next = s;
+      if (worstW > maxRow * 0.96) next = Math.min(next, s * (maxRow * 0.96 / worstW));
+      const estH = totalRows * em * 1.44 + Math.max(0, linesList.length - 1) * em * 0.5;
+      if (maxH && estH > maxH) next = Math.min(next, s * (maxH / estH));
+      if (Math.abs(next - s) < 0.005) break;
+      s = Math.max(lo, next);
+    }
+    return Math.max(lo, Math.min(hi, s));
+  }
+
+  // ---------- Messages style: iMessage-style chat thread ----------
+  function messagesLayout(loc, area) {
+    const { li, words: W, wi } = resolveTimedLoc(loc);
     const first = Math.max(0, li - 2);
     const colW = Math.min(stageW() * 0.84, unit * 6.8);
-    const maxBubbleW = Math.min(colW * 0.78, unit * 5.2);
-    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, w.icon, MESSAGES_METRICS)), 0);
-    const s = Math.max(0.28, Math.min(0.46, maxBubbleW / (unit * Math.max(4.5, longest * 2.5))));
+    const maxBubbleW = Math.min(colW * 0.82, unit * 5.2);
+    const visLines = [];
+    for (let r = first; r <= li; r++) visLines.push(r === li ? W : lineWords(r, loc));
+    const areaH = (area.bottom - area.top) * 0.88;
+    const s = fitLineScale(visLines, maxBubbleW * 0.78, MESSAGES_METRICS, 0.20, 0.44, 0.34, areaH * 0.72);
     const em = unit * s;
-    const space = em * 0.36;
-    const lineH = em * 1.26;
-    const padX = em * 0.72, padY = em * 0.44, gapY = em * 0.56;
+    const space = em * 0.34;
+    const lineH = em * 1.32;
+    const padX = em * 0.78, padY = em * 0.48, gapY = em * 0.58;
 
     const bubbles = [];
-    for (let r = first; r <= li; r++) {
-      const ws = r === li ? W : ((all[r] && all[r].words && all[r].words.length)
-        ? all[r].words : [{ text: (all[r] && all[r].text) || '' }]);
+    for (let i = 0; i < visLines.length; i++) {
+      const r = first + i, ws = visLines[i];
+      if (!ws.length) continue;
       const lineRtl = scriptInfo(ws.map(w => w.text).join(' ')).rtl;
       const rows = [[]];
       let rw = 0;
@@ -1846,10 +1992,10 @@
         rows[rows.length - 1].push({ k, wpx, w });
         rw += (rw > 0 ? space : 0) + wpx;
       });
-      const contentW = Math.max(em * 1.4, ...rows.map(row =>
+      const contentW = Math.max(em * 1.6, ...rows.map(row =>
         row.reduce((sum, c) => sum + c.wpx, 0) + space * Math.max(0, row.length - 1)
       ));
-      const bw = contentW + padX * 2;
+      const bw = Math.min(maxBubbleW, contentW + padX * 2);
       const bh = rows.length * lineH + padY * 2;
       bubbles.push({ r, ws, rows, contentW, bw, bh, lineRtl, side: r % 2 === 0 ? 'left' : 'right' });
     }
@@ -1861,7 +2007,7 @@
       const by = cy + b.bh / 2;
       const isCur = b.r === li;
       const dist = li - b.r;
-      const bo = isCur ? 1 : dist === 1 ? 0.74 : 0.46;
+      const bo = isCur ? 1 : dist === 1 ? 0.72 : 0.44;
       slots.push({
         key: `mb:${b.r}`, kind: 'bubble', side: b.side, active: isCur, past: !isCur,
         text: '', icon: '', role: isCur ? 'active' : 'past',
@@ -1877,7 +2023,7 @@
           slots.push(slot(b.r, c.k, c.w, role, {
             msgSide: b.side, s,
             x: b.lineRtl ? wx - c.wpx / 2 : wx + c.wpx / 2, y: wy,
-            o: !isCur ? bo : (role === 'ghost' ? 0.36 : 1),
+            o: !isCur ? bo : (role === 'ghost' ? 0.46 : 1),
           }));
           wx += (b.lineRtl ? -1 : 1) * (c.wpx + space);
         });
@@ -1889,40 +2035,43 @@
 
   // ---------- Scroll style: Apple Music / BetterLyrics multi-line depth scroll ----------
   function scrollLayout(loc, area) {
-    const { li, words: W, wi } = loc;
+    const rloc = resolveTimedLoc(loc);
+    const { li, words: W, wi } = rloc;
     const all = (lyrics && lyrics.lines) || [];
     const maxRow = Math.min(stageW() * 0.80, unit * 7.2);
-    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, w.icon)), 0);
-    const baseS = Math.min(0.54, Math.max(0.30, maxRow / (unit * Math.max(4.5, longest * 2.8))));
+    const first = Math.max(0, li - 2), last = Math.min(all.length - 1, li + 2);
+    const visLines = [];
+    for (let r = first; r <= last; r++) visLines.push(r === li ? W : lineWords(r, rloc));
+    const baseS = fitLineScale(visLines, maxRow, SCROLL_METRICS, 0.24, 0.50, 0.38, (area.bottom - area.top) * 0.62);
     const wordSpan = k => {
       const end = k + 1 < W.length ? W[k + 1].start_time : (W[k].end_time || W[k].start_time + 0.6);
       return Math.max(0.08, end - W[k].start_time);
     };
     const lines = [];
-    for (let r = Math.max(0, li - 2); r <= Math.min(all.length - 1, li + 2); r++) {
+    for (let i = 0; i < visLines.length; i++) {
+      const r = first + i, ws = visLines[i];
+      if (!ws.length) continue;
       const d = Math.abs(r - li);
       const ls = d === 0 ? baseS : d === 1 ? baseS * 0.84 : baseS * 0.72;
       const lo = d === 0 ? 1 : d === 1 ? 0.54 : 0.28;
-      const blur = d === 0 ? 0 : d === 1 ? 1.5 : 3.2;
-      const ws = r === li ? W : ((all[r] && all[r].words && all[r].words.length)
-        ? all[r].words : [{ text: (all[r] && all[r].text) || '' }]);
+      const blur = d === 0 ? 0 : d === 1 ? 1.2 : 2.6;
       const lineRtl = scriptInfo(ws.map(w => w.text).join(' ')).rtl;
       const em = unit * ls;
-      const space = em * 0.40;
+      const space = em * 0.38;
       const rows = [[]];
       let rw = 0;
       ws.forEach((w, k) => {
-        const wpx = emWidth(w.text, w.icon) * em;
+        const wpx = emWidth(w.text, w.icon, SCROLL_METRICS) * em;
         if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
         rows[rows.length - 1].push({ k, wpx, w });
         rw += (rw > 0 ? space : 0) + wpx;
       });
-      const lineH = em * 1.24;
+      const lineH = em * 1.28;
       lines.push({ r, d, ls, lo, blur, lineRtl, rows, space, lineH, h: rows.length * lineH });
     }
     const ai = lines.findIndex(l => l.r === li);
     if (ai < 0) return [];
-    const gap = unit * baseS * 0.62;
+    const gap = unit * baseS * 0.64;
     const ys = new Array(lines.length).fill(area.centre);
     let edge = lines[ai].h / 2;
     for (let i = ai - 1; i >= 0; i--) {
@@ -1948,7 +2097,7 @@
           const role = L.r < li ? 'past' : L.r > li ? 'ghost' : (c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost');
           slots.push(slot(L.r, c.k, c.w, role, {
             s: L.ls, x: L.lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * L.lineH,
-            o: L.r === li ? (role === 'ghost' ? 0.44 : 1) : L.lo,
+            o: L.r === li ? (role === 'ghost' ? 0.46 : 1) : L.lo,
             blur: L.blur,
             wipe: role === 'active' ? wordSpan(c.k) : 0,
           }));
@@ -1959,52 +2108,64 @@
     return slots;
   }
 
-  // ---------- Notes style: Notes app / typewriter page ----------
+  // ---------- Notes style: Apple Notes confessional journal card ----------
   function notesLayout(loc, area) {
-    const { li, words: W, wi } = loc;
-    const all = (lyrics && lyrics.lines) || [];
+    const rloc = resolveTimedLoc(loc);
+    const { li, words: W, wi } = rloc;
     const first = Math.max(0, li - 2);
-    const maxRow = Math.min(stageW() * 0.78, unit * 6.4);
-    const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, '', NOTES_METRICS)), 0);
-    const s = Math.min(0.46, Math.max(0.26, maxRow / (unit * Math.max(5, longest * 2.8))));
+    const cardMaxW = Math.min(stageW() * 0.84, unit * 6.8);
+    const visLines = [];
+    for (let r = first; r <= li; r++) visLines.push(r === li ? W : lineWords(r, rloc));
+    const areaH = (area.bottom - area.top) * 0.86;
+    const s = fitLineScale(visLines, cardMaxW * 0.80, NOTES_METRICS, 0.20, 0.42, 0.40, areaH * 0.72);
     const em = unit * s;
-    const space = em * 0.42;
-    const lineH = em * 1.42;
+    const space = em * 0.40;
+    const lineH = em * 1.48;
+    const maxRow = cardMaxW * 0.82;
 
     const blocks = [];
-    for (let r = first; r <= li; r++) {
-      const ws = r === li ? W : ((all[r] && all[r].words && all[r].words.length)
-        ? all[r].words : [{ text: (all[r] && all[r].text) || '' }]);
+    let maxUsedW = em * 8;
+    for (let i = 0; i < visLines.length; i++) {
+      const r = first + i, ws = visLines[i];
+      if (!ws.length) continue;
       const rows = [[]];
       let rw = 0;
       ws.forEach((w, k) => {
-        if (r === li && k > wi) return;
         const wpx = emWidth(w.text, '', NOTES_METRICS) * em;
         if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
         rows[rows.length - 1].push({ k, wpx, w });
         rw += (rw > 0 ? space : 0) + wpx;
+        maxUsedW = Math.max(maxUsedW, rw);
       });
       blocks.push({ r, rows, h: Math.max(1, rows.length) * lineH });
     }
-    const gap = em * 0.45;
-    const totalH = blocks.reduce((sum, b) => sum + b.h, 0) + gap * Math.max(0, blocks.length - 1);
-    let cy = Math.max(area.top, area.centre - totalH / 2);
-    const leftEdge = -maxRow / 2;
-    const slots = [];
+    const padX = em * 1.15, padTop = em * 1.55, padBot = em * 0.85, gap = em * 0.46;
+    const cardW = Math.min(cardMaxW, Math.max(maxRow * 0.92, maxUsedW) + padX * 2);
+    const bodyH = blocks.reduce((sum, b) => sum + b.h, 0) + gap * Math.max(0, blocks.length - 1);
+    const cardH = bodyH + padTop + padBot;
+    const cardTop = Math.max(area.top, Math.min(area.bottom - cardH, area.centre - cardH / 2));
+    const cardY = cardTop + cardH / 2;
+    let cy = cardTop + padTop;
+    const leftEdge = -cardW / 2 + padX;
+    const slots = [{
+      key: 'notes:sheet', kind: 'sheet', text: '', icon: '', role: 'active',
+      x: 0, y: cardY, w: cardW, h: cardH, s: 1, r: 0, o: 1,
+    }];
     blocks.forEach(b => {
       const isCur = b.r === li;
       b.rows.forEach((row, ri) => {
         const y = cy + ri * lineH + lineH / 2;
         let x = leftEdge;
         row.forEach(c => {
-          const active = isCur && c.k === wi;
-          slots.push(slot(b.r, c.k, { text: c.w.text, icon: '' }, active ? 'active' : 'past', {
-            s, x: x + c.wpx / 2, y, o: isCur ? 1 : (b.r === li - 1 ? 0.56 : 0.34),
-            chars: Array.from(caps(c.w.text)).length,
+          const role = !isCur ? 'past' : c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost';
+          slots.push(slot(b.r, c.k, { text: c.w.text, icon: '' }, role, {
+            s, x: x + c.wpx / 2, y,
+            o: !isCur ? (b.r === li - 1 ? 0.62 : 0.36) : (role === 'ghost' ? 0.14 : 1),
+            chars: Array.from(c.w.text).length,
           }));
           x += c.wpx + space;
-          if (active) {
-            slots.push({ key: 'caret', kind: 'caret', text: '', icon: '', role: 'active', x: x - space * 0.72, y, s: s * 0.92, r: 0, o: 1 });
+          if (isCur && c.k === wi) {
+            slots.push({ key: 'caret', kind: 'caret', text: '', icon: '', role: 'active', x: x - space * 0.65, y, s: s * 0.92, r: 0, o: 1 });
           }
         });
       });
@@ -2020,41 +2181,59 @@
   };
   const editorialMetrics = (k, text) => editorialSerif(k, text) ? EDITORIAL_SERIF_METRICS : EDITORIAL_METRICS;
   function editorialLayout(loc, area) {
-    const { li, words: W, wi } = loc;
+    const rloc = resolveTimedLoc(loc);
+    const { li, words: W, wi } = rloc;
     const all = (lyrics && lyrics.lines) || [];
-    const maxRow = Math.min(stageW() * 0.82, unit * 7.2);
-    const longest = W.reduce((m, w, k) => Math.max(m, emWidth(w.text, '', editorialMetrics(k, w.text))), 0);
-    const s = Math.min(0.62, Math.max(0.34, maxRow / (unit * Math.max(4, longest * 2.7))));
+    const maxRow = Math.min(stageW() * 0.80, unit * 7.0);
+    const s = fitLineScale([W], maxRow, editorialMetrics, 0.24, 0.54, 0.38, (area.bottom - area.top) * 0.66);
     const em = unit * s;
     const space = em * 0.38;
-    const lineH = em * 1.2;
+    const lineH = em * 1.30;
     const lineRtl = scriptInfo(W.map(w => w.text).join(' ')).rtl;
     const rows = [[]];
     let rw = 0;
     W.forEach((w, k) => {
-      const wpx = emWidth(w.text, '', editorialMetrics(k, w.text)) * em;
+      const m = editorialMetrics(k, w.text);
+      const isSerif = m === EDITORIAL_SERIF_METRICS;
+      const wsScale = isSerif ? s * 0.96 : s;
+      const wpx = emWidth(w.text, '', m) * (unit * wsScale);
       if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
-      rows[rows.length - 1].push({ k, wpx });
+      rows[rows.length - 1].push({ k, wpx, s: wsScale, isSerif });
       rw += (rw > 0 ? space : 0) + wpx;
     });
-    let rowY0 = area.centre - (rows.length - 1) * lineH / 2;
+    const blockH = rows.length * lineH;
+    const ruleGap = em * 0.58;
+    const hasPrev = li > 0 && all[li - 1] && all[li - 1].text;
+    const totalH = blockH + (hasPrev ? em * 1.0 : ruleGap);
+    let topY = Math.max(area.top + em * 0.3, Math.min(area.bottom - totalH - em * 0.3, area.centre - totalH / 2));
     const slots = [];
-    if (li > 0 && all[li - 1] && all[li - 1].text) {
+    if (hasPrev) {
       const prev = all[li - 1].text;
+      const ps = Math.min(0.22, (maxRow * 0.92) / Math.max(1, emWidth(prev, '', EDITORIAL_METRICS) * unit));
       slots.push(slot(li - 1, 0, { text: prev, icon: '' }, 'past', {
-        s: Math.min(0.24, maxRow / (emWidth(prev, '', EDITORIAL_METRICS) * unit)),
-        x: 0, y: Math.max(area.top + em * 0.4, rowY0 - lineH * 1.05), o: 0.42,
+        s: ps, x: 0, y: topY + em * 0.25, o: 0.48,
       }));
+      slots.push({
+        key: 'ed:rule', kind: 'edrule', text: '', icon: '', role: 'active',
+        x: 0, y: topY + em * 0.65, w: maxRow * 0.88, h: 1, s: 1, r: 0, o: 0.72,
+      });
+      topY += em * 1.05;
+    } else {
+      slots.push({
+        key: 'ed:rule', kind: 'edrule', text: '', icon: '', role: 'active',
+        x: 0, y: topY, w: maxRow * 0.72, h: 1, s: 1, r: 0, o: 0.65,
+      });
+      topY += ruleGap;
     }
+    const rowY0 = topY + lineH / 2;
     rows.forEach((row, ri) => {
       const total = row.reduce((sum, c) => sum + c.wpx, 0) + space * Math.max(0, row.length - 1);
       let x = lineRtl ? total / 2 : -total / 2;
       row.forEach(c => {
         const role = c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost';
-        const isSerif = editorialSerif(c.k, W[c.k].text);
         slots.push(slot(li, c.k, { text: W[c.k].text, icon: '' }, role, {
-          s, x: lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * lineH,
-          o: role === 'ghost' ? 0.5 : 1, serif: isSerif, italic: isSerif,
+          s: c.s, x: lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * lineH,
+          o: role === 'ghost' ? 0.42 : 1, serif: c.isSerif, italic: c.isSerif,
         }));
         x += (lineRtl ? -1 : 1) * (c.wpx + space);
       });
@@ -2071,7 +2250,7 @@
     const R = Math.min(innerWidth * 0.34, unit * 3.6) * m;
     if (sl.kind === 'line') return { len: 0 };                 // lines draw themselves in
     if (sl.kind === 'bubble') return { y: sl.y + unit * 0.42, s: 0.94, o: 0 };
-    if (sl.kind === 'caret' || sl.kind === 'gutter' || sl.tok) return { o: 0 };
+    if (sl.kind === 'caret' || sl.kind === 'gutter' || sl.kind === 'sheet' || sl.kind === 'edrule' || sl.tok) return { o: 0 };
     if (sl.node) return { s: sl.s * 0.4, o: 0 };
     switch (style) {
       case 'POP': return { s: sl.s * 0.35, o: 0 };
@@ -2404,6 +2583,18 @@
       el.className = 'msg-bubble ' + (sl.side === 'right' ? 'msg-right' : 'msg-left');
       return el;
     }
+    if (sl.kind === 'sheet') {
+      el.className = 'notes-sheet';
+      const hdr = document.createElement('div');
+      hdr.className = 'notes-hdr';
+      hdr.textContent = 'Notes';
+      el.appendChild(hdr);
+      return el;
+    }
+    if (sl.kind === 'edrule') {
+      el.className = 'ed-rule';
+      return el;
+    }
     el.className = 'w' + (sl.node ? ' node' : '') + (sl.tok ? ' tok tok-' + sl.tok : '') +
       (sl.msgSide ? ' msg-w-' + sl.msgSide : '') + (sl.serif ? ' serif' : '') +
       (sl.kind === 'gutter' ? ' tok gutter' + (sl.comment ? ' comment' : '') : '');
@@ -2459,6 +2650,7 @@
       el.classList.toggle('msg-right', sl.side === 'right');
       return;
     }
+    if (sl.kind === 'sheet' || sl.kind === 'edrule') return;
     el.style.setProperty('--wipe', (sl.wipe || 0.2) + 's');
     el.style.setProperty('--blur', (sl.blur || 0) + 'px');
     if (sl.chars) el.style.setProperty('--chars', sl.chars);
@@ -2514,7 +2706,9 @@
   }
 
   function update(pos) {
-    const loc = locate(pos);
+    const splitStyle = style === 'MESSAGES' || style === 'SCROLL' || style === 'NOTES' || style === 'EDITORIAL';
+    let loc = locate(pos);
+    if (splitStyle) loc = resolveTimedLoc(loc);
     lastLoc = loc;
     if (pendingStyle && (loc.kind !== 'word' || loc.li !== pendingLine)) {
       const next = pendingStyle; pendingStyle = '';
@@ -2592,7 +2786,7 @@
     if (fx.animating || ilAnimating) return 0;       // an animated background / the reactive icon redraw every frame
     if (!playing && !standalone) return 250;
     if (drifting || lastBeatVar > 0 || (beat.period && cfg.auto_mood && cfg.auto_mood !== 'off' && beat.conf >= 0.2 && !reduceMotion())) return 0;
-    if (loc && loc.kind === 'word' && (style === 'LINE' || style === 'SCROLL' || style === 'NOTES' || style === 'CODE' || style === 'CODE_VISUAL')) return 0;   // wipe / typing
+    if (loc && loc.kind === 'word' && (style === 'LINE' || style === 'SCROLL' || style === 'NOTES' || style === 'MESSAGES' || style === 'EDITORIAL' || style === 'CODE' || style === 'CODE_VISUAL')) return 0;   // wipe / typing
     // nothing animating: sleep until the next word (or the next point where the layout changes)
     if (loc && loc.kind === 'word') {
       const w = loc.words, i = loc.wi;
@@ -2868,7 +3062,13 @@
 
   // lyrics widget buttons (they only exist in the widget window's chrome)
   if (forcedWidget) {
-    const step = d => call('set_setting', 'font_scale', Math.max(0.4, Math.min(1.8, +((cfg.font_scale || 1) + d).toFixed(2))));
+    const step = d => {
+      const next = Math.max(0.4, Math.min(1.8, +(styleScale() + d).toFixed(2)));
+      const map = Object.assign({}, cfg.style_scales || {}, { [style]: next });
+      cfg.style_scales = map;
+      computeUnit();
+      call('set_setting', 'style_scales', map);
+    };
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
     on('wgSmaller', () => step(-0.1));
     on('wgBigger', () => step(0.1));
@@ -2919,13 +3119,14 @@
   }
   function nudgeSize(d) {
     // quick presses build on the last value asked for, before Python has sent it back
-    const from = performance.now() - sizeAt < 800 ? sizeWanted : (cfg.font_scale || 1);
+    const from = performance.now() - sizeAt < 800 ? sizeWanted : styleScale();
     sizeWanted = Math.max(0.4, Math.min(1.8, +(from + d).toFixed(2)));
     sizeAt = performance.now();
-    cfg.font_scale = sizeWanted;
+    const map = Object.assign({}, cfg.style_scales || {}, { [style]: sizeWanted });
+    cfg.style_scales = map;
     computeUnit();
-    call('set_setting', 'font_scale', sizeWanted);
-    showToast(`Lyric size ${Math.round(sizeWanted * 100)}%`);
+    call('set_setting', 'style_scales', map);
+    showToast(`Style size ${Math.round(sizeWanted * 100)}%`);
   }
   addEventListener('wheel', e => {
     if (!e.ctrlKey || mode === 'MINIPLAYER' || !e.deltaY) return;
