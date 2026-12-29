@@ -42,3 +42,64 @@ def test_tapped_timing_saved_and_preferred():
         assert svc.get_cached_tapped("Unlisted Song", "Nobody In Particular") is None
     finally:
         shutil.rmtree(CACHE, ignore_errors=True)
+
+
+def test_lrc_export_headers_and_filename(tmp_path):
+    from src.core.app import AppCoordinator
+    from src.lyrics.tapsync import build_lrc_with_headers, build_plain_lyrics, sanitize_lrc_filename
+    from src.models.settings import AppSettings
+    from src.models.track import TrackInfo
+
+    text = build_lrc_with_headers(LINES, title="Harbor", artist="Low Harbor", album="Lights", duration=185.0)
+    assert "[ti:Harbor]" in text
+    assert "[ar:Low Harbor]" in text
+    assert "[al:Lights]" in text
+    assert "[length:03:05]" in text
+    assert "[by:Lyrify]" in text
+    assert "<00:01.05> Lanterns" in text
+    assert build_plain_lyrics(LINES) == "Lanterns drift across the bay\nEvery window holds a light"
+    assert sanitize_lrc_filename("Artist/Name", 'Song: "1"?') == "Artist_Name - Song_ _1__.lrc"
+
+    c = AppCoordinator(settings=AppSettings(mock_mode=True))
+    c.current_track = TrackInfo(title="Harbor", artist="Low Harbor", album="Lights", duration=185.0)
+    dest = tmp_path / "out.lrc"
+    res = c.export_tapped_lrc(LINES, dest_path=str(dest))
+    assert res["ok"] is True and dest.exists()
+    assert "[ti:Harbor]" in dest.read_text(encoding="utf-8")
+
+
+def test_lrclib_publish_challenge_and_opt_in(monkeypatch):
+    import io, json, urllib.request
+    from src.lyrics.tapsync import publish_to_lrclib, solve_lrclib_challenge
+
+    # Easy target guaranteed to solve quickly
+    nonce = solve_lrclib_challenge("testprefix", "ff" * 32, max_iterations=10)
+    assert nonce == "0"
+
+    seen = []
+
+    class Resp(io.BytesIO):
+        status = 201
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def fake_urlopen(req, timeout=10):
+        seen.append((req.full_url, req.get_header("X-publish-token"), req.data))
+        if "request-challenge" in req.full_url:
+            return Resp(json.dumps({"prefix": "abc", "target": "ff" * 32}).encode())
+        return Resp(b"{}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    res = publish_to_lrclib(
+        title="Harbor",
+        artist="Low Harbor",
+        album="Lights",
+        duration=185.0,
+        plain_lyrics="Lanterns drift",
+        synced_lyrics="[00:01.00] Lanterns drift",
+    )
+    assert res["ok"] is True
+    assert len(seen) == 2
+    assert seen[1][1] == "abc:0"
+    payload = json.loads(seen[1][2].decode("utf-8"))
+    assert payload["trackName"] == "Harbor" and payload["duration"] == 185

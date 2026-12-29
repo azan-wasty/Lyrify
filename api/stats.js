@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { getRedisConfig, hgetallToObject, redisPipeline } from "./_redis.js";
 
 const GITHUB_RELEASES_URL = "https://api.github.com/repos/azan-wasty/Lyrify/releases?per_page=100";
@@ -53,14 +54,16 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const secret = process.env.ANALYTICS_SECRET || "";
-  if (secret) {
-    const authHeader = req.headers.authorization || "";
-    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-    const queryKey = typeof req.query?.key === "string" ? req.query.key.trim() : "";
-    if (bearer !== secret && queryKey !== secret) {
-      return res.status(401).json({ error: "Unauthorized" });
-    }
+  const secret = (process.env.ANALYTICS_SECRET || "").trim();
+  if (!secret) {
+    return res.status(503).json({ error: "Analytics endpoint is disabled: ANALYTICS_SECRET is not set" });
+  }
+  const authHeader = req.headers.authorization || "";
+  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const secretBuf = Buffer.from(secret, "utf8");
+  const bearerBuf = Buffer.from(bearer, "utf8");
+  if (bearerBuf.length !== secretBuf.length || !crypto.timingSafeEqual(bearerBuf, secretBuf)) {
+    return res.status(401).json({ error: "Unauthorized" });
   }
 
   const now = new Date();

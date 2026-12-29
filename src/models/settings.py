@@ -121,6 +121,15 @@ class AppSettings:
     emojis_enabled: bool = True
     emoji_custom: Dict[str, str] = field(default_factory=dict)   # your own word -> emoji ("" = never)
 
+    # style-specific options
+    base_next_line: bool = True        # show a dim next line under Base lyrics to read ahead
+    code_show_comments: bool = True    # show "// emoji" comments in Code style (merged Code Visual toggle)
+
+    # romanization and translation line (for non-Latin scripts)
+    show_romanization: bool = False
+    show_translation: bool = False
+    translation_lang: str = "en"
+
     # motion
     shuffle: str = "off"               # one of SHUFFLE_MODES
     shuffle_pool: List[str] = field(default_factory=lambda: [s.value for s in DisplayStyle])

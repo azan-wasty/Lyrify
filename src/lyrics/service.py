@@ -9,6 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 from src.core.icon_mapper import LyricIconMapper
@@ -22,6 +23,14 @@ try:
     HAS_SYNCEDLYRICS = True
 except ImportError:
     HAS_SYNCEDLYRICS = False
+
+
+@dataclass(frozen=True)
+class FetchFlags:
+    """Per-fetch outcome flags returned alongside lyrics so concurrent fetches never interfere."""
+    offline: bool = False
+    partial: bool = False
+    instrumental: bool = False
 
 
 class LyricsService:
@@ -55,8 +64,6 @@ class LyricsService:
         self.icon_mapper = icon_mapper or LyricIconMapper()
         self._providers = None                # syncedlyrics sources, built on first use
         self._mem: OrderedDict[str, LyricsDocument] = OrderedDict()
-        self.last_fetch_offline = self.last_fetch_partial = False
-        self.last_fetch_instrumental = False
 
     _FEAT_SPLIT = re.compile(
         r"\s+(?:feat\.?|ft\.?|featuring|with|vs\.?)\s+|\s+&\s+|\s+x\s+|\s+/\s+",
@@ -195,14 +202,14 @@ class LyricsService:
         return last <= duration + 20.0
 
     def _fetch_lrclib(self, title: str, artist: str, duration: float = 0.0):
-        """LRCLIB exact lookup, then a checked search. Returns (synced, plain, reachable)."""
+        """LRCLIB exact lookup, then a checked search. Returns (synced, plain, reached, instrumental)."""
         if not self.online_lookup_enabled:
-            return None, None, False
+            return None, None, False, False
         base, tag = self._parse_title(title)
         params = {"track_name": base, "artist_name": artist}
         if duration > 0:
             params["duration"] = str(int(duration))
-        plain, reached = None, False
+        plain, reached, instrumental = None, False, False
 
         try:
             data = self._http_json(f"{self.LRCLIB_GET_URL}?{urllib.parse.urlencode(params)}", timeout=4)
@@ -210,10 +217,9 @@ class LyricsService:
             if self._parse_title(data.get("trackName") or base)[1] != tag:
                 raise urllib.error.HTTPError(self.LRCLIB_GET_URL, 404, "other version", {}, None)
             if data.get("instrumental") and not data.get("syncedLyrics"):
-                self.last_fetch_instrumental = True       # LRCLIB knows this track has no words
-                return None, None, True
+                return None, None, True, True             # LRCLIB knows this track has no words
             if data.get("syncedLyrics") and self.fits_duration(data["syncedLyrics"], duration):
-                return data["syncedLyrics"], None, True
+                return data["syncedLyrics"], None, True, False
             plain = data.get("plainLyrics") or None
         except urllib.error.HTTPError:
             reached = True           # the server answered (e.g. 404 = not in its database)
@@ -232,18 +238,18 @@ class LyricsService:
                                         0 if re.search(r"<\d+:\d+", r.get("syncedLyrics") or "") else 1))
             for r in matches:
                 if r.get("syncedLyrics") and self.fits_duration(r["syncedLyrics"], duration):
-                    return r["syncedLyrics"], None, True
+                    return r["syncedLyrics"], None, True, False
             plain = plain or next((r["plainLyrics"] for r in matches if r.get("plainLyrics")), None)
             # no words anywhere, but this very song is listed as instrumental
             if not matches and not plain and isinstance(results, list) and any(
                     isinstance(r, dict) and r.get("instrumental") and not r.get("syncedLyrics")
                     and self._is_match(r, title, artist, duration, allow_instrumental=True) for r in results):
-                self.last_fetch_instrumental = True
+                instrumental = True
         except urllib.error.HTTPError:
             reached = True
         except Exception:
             pass
-        return None, plain, reached
+        return None, plain, reached, instrumental
 
     def _other_providers(self) -> list:
         """(name, provider) pairs from syncedlyrics, best word timing first; built once."""
@@ -264,21 +270,20 @@ class LyricsService:
     def _fetch_online(self, title: str, artist: str, duration: float = 0.0):
         """Tries every source until one has synced lyrics; plain text only if none do.
 
-        Returns (raw_lrc, source). Sets last_fetch_offline when no source could be reached,
-        and last_fetch_partial when some failed (so "not found" isn't remembered).
+        Returns (raw_lrc, source, FetchFlags). Flags report offline (no source reached),
+        partial (some failed, so "not found" isn't remembered), and instrumental.
         """
         if not self.online_lookup_enabled:
-            return None, ""
+            return None, "", FetchFlags()
         clean_title, tag = self._parse_title(title)
-        self.last_fetch_offline = self.last_fetch_partial = self.last_fetch_instrumental = False
         plain = None
         unreachable = 0
 
-        synced, lr_plain, reached = self._fetch_lrclib(title, artist, duration)
-        if self.last_fetch_instrumental:
-            return None, ""
+        synced, lr_plain, reached, instrumental = self._fetch_lrclib(title, artist, duration)
+        if instrumental:
+            return None, "", FetchFlags(instrumental=True)
         if synced:
-            return synced, "LRCLIB"
+            return synced, "LRCLIB", FetchFlags()
         if lr_plain:
             plain = (lr_plain, "LRCLIB")
         if not reached:
@@ -297,18 +302,17 @@ class LyricsService:
                 continue
             text = (lrc.synced or lrc.unsynced or "") if lrc else ""
             if re.search(r"纯音乐[，,]\s*请欣赏|純音樂[，,]\s*請欣賞|此歌曲为没有填词的纯音乐", text):
-                self.last_fetch_instrumental = True       # a "pure music, enjoy" placeholder, not lyrics
-                return None, ""
+                return None, "", FetchFlags(instrumental=True)    # a "pure music, enjoy" placeholder, not lyrics
             if lrc and lrc.synced and self.fits_duration(lrc.synced, duration):
-                return lrc.synced, name
+                return lrc.synced, name, FetchFlags()
             if lrc and lrc.unsynced and not plain:
                 plain = (lrc.unsynced, name)
 
         if plain:
-            return plain
-        self.last_fetch_offline = unreachable == 1 + len(providers)
-        self.last_fetch_partial = unreachable > 0
-        return None, ""
+            return plain[0], plain[1], FetchFlags()
+        offline = unreachable == 1 + len(providers)
+        partial = unreachable > 0
+        return None, "", FetchFlags(offline=offline, partial=partial)
 
     def create_empty_or_placeholder_doc(self, title: str, artist: str, source: str = "None") -> LyricsDocument:
         """Returns a stylish placeholder when no synchronized lyrics are found."""
@@ -352,9 +356,10 @@ class LyricsService:
         if tapped:
             return tapped
 
-        # 1. Built-in instant matches (plain recordings only, never a remix of a demo song)
-        for b_key, raw_lrc in ({} if self._parse_title(title)[1] else BUILTIN_LYRICS).items():
-            if b_key in norm_key or norm_key in b_key:
+        # 1. Built-in instant matches (exact key only, plain recordings only — never a remix of a demo song)
+        if not self._parse_title(title)[1]:
+            raw_lrc = BUILTIN_LYRICS.get(norm_key)
+            if raw_lrc:
                 doc = self.parser.parse(raw_lrc, title=title, artist=artist)
                 return self._remember(norm_key, self.icon_mapper.enrich_document(doc))
 
@@ -489,7 +494,7 @@ class LyricsService:
             return self.create_empty_or_placeholder_doc(title, artist, "Instrumental" if instrumental else "None")
 
         # 3. Online fetch, across every source
-        raw_lrc, source = self._fetch_online(title, artist, duration)
+        raw_lrc, source, flags = self._fetch_online(title, artist, duration)
         if raw_lrc:
             try:
                 with open(cache_path, "w", encoding="utf-8") as f:
@@ -510,7 +515,7 @@ class LyricsService:
                 return self.create_empty_or_placeholder_doc(title, artist)
 
         # 3b. The track has no words at all: remember that, and say so instead of "not found"
-        if self.last_fetch_instrumental:
+        if flags.instrumental:
             try:
                 none_path.write_text(json.dumps({"title": title, "artist": artist, "instrumental": True}),
                                      encoding="utf-8")
@@ -519,14 +524,14 @@ class LyricsService:
             return self.create_empty_or_placeholder_doc(title, artist, "Instrumental")
 
         # 4. Offline: say so (the app retries later); nothing is remembered
-        if self.last_fetch_offline:
+        if flags.offline:
             doc = self.create_empty_or_placeholder_doc(title, artist)
             doc.source = "Offline"
             return doc
 
         # 5. Not found anywhere we could reach: remember that for a few days.
         #    If a source was down, don't remember, so the next play asks again.
-        if not self.last_fetch_partial:
+        if not flags.partial:
             try:
                 none_path.write_text(json.dumps({"title": title, "artist": artist}), encoding="utf-8")
             except Exception:

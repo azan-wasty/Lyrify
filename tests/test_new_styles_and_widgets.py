@@ -184,7 +184,7 @@ def test_desktop_icon_applies_win32_toolwindow_exstyle_out_of_alt_tab(monkeypatc
     assert calls == [987654]
 
     # Source applies WS_EX_TOOLWINDOW and clears WS_EX_APPWINDOW + SWP_FRAMECHANGED
-    src = Path(app_module.__file__).read_text(encoding="utf-8")
+    src = (Path(app_module.__file__).parent / "window_manager.py").read_text(encoding="utf-8")
     assert "WS_EX_TOOLWINDOW = 0x00000080" in src
     assert "WS_EX_APPWINDOW = 0x00040000" in src
 

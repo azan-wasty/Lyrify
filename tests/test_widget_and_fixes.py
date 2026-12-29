@@ -65,7 +65,8 @@ def test_widget_settings_are_clamped():
 
 
 def test_widget_page_is_transparent_and_lyrics_only():
-    assert "mode-widget" in JS and "forcedWidget" in JS and "#view=widget" in (ROOT / "src" / "core" / "app.py").read_text(encoding="utf-8")
+    wm_src = (ROOT / "src" / "core" / "window_manager.py").read_text(encoding="utf-8")
+    assert "mode-widget" in JS and "forcedWidget" in JS and "#view=widget" in wm_src
     hidden = _rule(CSS, "body.mode-widget .bg-wall, body.mode-widget .bg-blur, body.mode-widget .bg-overlay, body.mode-widget .now-bar, "
                         "body.mode-widget .cover-view, body.mode-widget .mini, body.mode-widget .idle-msg")
     assert "display: none" in hidden
@@ -74,7 +75,7 @@ def test_widget_page_is_transparent_and_lyrics_only():
 
 
 def test_widget_window_is_transparent_topmost_and_resizable():
-    src = (ROOT / "src" / "core" / "app.py").read_text(encoding="utf-8")
+    src = (ROOT / "src" / "core" / "window_manager.py").read_text(encoding="utf-8")
     body = src[src.index("def _create_widget_window"):src.index("def _check_widget_loaded")]
     assert "transparent=True" in body and "on_top=True" in body and "frameless=True" in body and "resizable=True" in body
 
@@ -211,6 +212,6 @@ def test_settings_page_that_never_loads_is_reopened(coordinator, monkeypatch):
 
 
 def test_widget_is_kept_transparent_when_it_is_resized_or_shown():
-    src = (ROOT / "src" / "core" / "app.py").read_text(encoding="utf-8")
+    src = (ROOT / "src" / "core" / "window_manager.py").read_text(encoding="utf-8")
     body = src[src.index("def _create_widget_window"):src.index("def _check_widget_loaded")]
     assert body.count("_make_transparent(win)") >= 3 and "DwmExtendFrameIntoClientArea" in src

@@ -1178,9 +1178,13 @@
       <h2>Emojis</h2>
       <div class="card">
         <div class="row">
-          <div class="lbl"><b>Emojis in lyrics</b><span>Picked from the meaning of the line. The Base and Code styles
-              never show them</span></div>
+          <div class="lbl"><b>Emojis in lyrics</b><span>Picked from the meaning of the line. Base, Notes, Editorial and
+              Code (with comments off) hide them</span></div>
           <label class="sw"><input type="checkbox" data-setting="emojis_enabled" aria-label="Emojis in lyrics"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Code comments</b><span>Show word emojis as <code>//</code> comments in the Code style</span></div>
+          <label class="sw"><input type="checkbox" data-setting="code_show_comments" aria-label="Code comments"><i></i></label>
         </div>
         <div class="row">
           <div class="lbl"><b>Your own emoji for a word</b><span>Leave the emoji empty to never show one for that
@@ -1203,9 +1207,21 @@
               data-setting="uppercase"><i></i></label>
         </div>
         <div class="row">
+          <div class="lbl"><b>Base next line</b><span>Show a dim upcoming line underneath Base lyrics so you can read ahead</span></div>
+          <label class="sw"><input type="checkbox" data-setting="base_next_line" aria-label="Base next line"><i></i></label>
+        </div>
+        <div class="row">
           <div class="lbl"><b>Highlight shape</b></div>
           <div class="seg" data-setting="slab_shape"><button data-v="sharp">Slab</button><button
               data-v="pill">Pill</button><button data-v="none">None</button></div>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Romanization line</b><span>Show a Latin-script line under Urdu, Hindi, Korean, Japanese or Russian lyrics (local, works offline)</span></div>
+          <label class="sw"><input type="checkbox" data-setting="show_romanization" aria-label="Romanization line"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Translation line</b><span>Show an English translation underneath non-English lyrics (optional; sends lines to MyMemory when enabled)</span></div>
+          <label class="sw"><input type="checkbox" data-setting="show_translation" aria-label="Translation line"><i></i></label>
         </div>
       </div>
       <h2>Desktop background</h2>
@@ -1504,6 +1520,10 @@
         <div class="row">
           <div class="lbl"><b>Tap to sync</b><span>Tap Space along with the song for exact word timing</span></div>
           <button class="btn primary" id="openSync">Open sync window</button>
+        </div>
+        <div class="row">
+          <div class="lbl"><b>Share lyric card</b><span>Export the current line in the active style as an image</span></div>
+          <button class="btn" id="shareCardBtn">Export image</button>
         </div>
       </div>
       <h2>Wrong lyrics?</h2>
@@ -1809,7 +1829,7 @@
             : ly.word_sync ? ['Word timing', true] : ly.synced ? ['Estimated timing', false] : t ? ['No timing', false] : ['—', false];
         $('songBadge').textContent = badge[0]; $('songBadge').className = 'badge' + (badge[1] ? ' good' : '');
         $('songOff').textContent = fmt(R.song_offset_ms || 0, 'ms');
-        $$('[data-off], #offReset, #openSync, #search, #importBtn').forEach(b => b.disabled = !t);
+        $$('[data-off], #offReset, #openSync, #shareCardBtn, #search, #importBtn').forEach(b => b.disabled = !t);
         $('logDir').textContent = M.log_dir || '';
         if (M.save_failed) showError("Settings can't be saved right now (is the disk full?). They apply until you quit.");
 
@@ -2042,6 +2062,17 @@
       $$('[data-off]').forEach(b => b.addEventListener('click', async () => { await api().song_offset(+b.dataset.off); refresh(); }));
       $('offReset').addEventListener('click', async () => { await api().reset_song_offset(); refresh(); });
       $('openSync').addEventListener('click', () => api().open_sync_window());
+      $('shareCardBtn').addEventListener('click', async () => {
+        const btn = $('shareCardBtn');
+        btn.disabled = true; btn.textContent = 'Saving…';
+        try {
+          const res = await api().export_lyric_card('');
+          btn.textContent = res && res.ok ? 'Saved!' : res && res.cancelled ? 'Export image' : 'Failed';
+        } finally {
+          btn.disabled = false;
+          setTimeout(() => { btn.textContent = 'Export image'; }, 1600);
+        }
+      });
       $('search').addEventListener('click', async () => {
         $('results').innerHTML = '<p class="note">Searching…</p>';
         const list = await api().search_lyrics($('q').value);

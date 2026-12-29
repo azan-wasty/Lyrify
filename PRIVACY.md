@@ -28,6 +28,9 @@ For online lookups, Lyrify sends:
 - Song title and artist to Apple's iTunes Search API when high-resolution cover
   art is enabled. If a match is found, Lyrify downloads the cover image from
   Apple's image host.
+- Individual non-Latin lyric lines to MyMemory's translation API only when the
+  optional translation line is turned on (off by default). Romanization runs
+  entirely on your device.
 - On supported macOS builds, Spotify artwork may be downloaded from the image
   URL supplied by Spotify's local media session.
 

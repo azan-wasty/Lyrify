@@ -88,6 +88,13 @@ def test_menu_page_uses_only_calls_the_bridge_has():
     assert "text-transform: uppercase" not in html
 
 
+def test_quick_menu_has_wrong_lyrics_picker_and_share_card():
+    html = (UI / "menu.html").read_text(encoding="utf-8")
+    assert 'id="wrongLyrics"' in html and 'id="altDrawer"' in html
+    assert "call('search_lyrics'" in html and "call('use_lyrics'" in html
+    assert 'id="shareCard"' in html and "call('export_lyric_card'" in html
+
+
 def test_tray_left_click_opens_the_menu_on_windows():
     try:
         from src.core import tray

@@ -271,6 +271,8 @@
       Reaction <input type="range" id="react" min="0" max="300" step="10" value="120"> <span id="reactVal">120 ms</span>
     </label>
     <button id="btnReset" title="Forget your taps for this song">Reset to source</button>
+    <button id="btnExport" title="Save your timings as a .lrc file" disabled>Export .lrc</button>
+    <button id="btnPublish" title="Share your timings with LRCLIB (opt-in)" disabled>Publish to LRCLIB</button>
     <button class="primary" id="btnSave" disabled>Save</button>
   </footer>
   <div class="toast" id="toast"></div>
@@ -331,6 +333,9 @@
             `<span class="word ${k < wi ? 'done' : ''} ${k === wi ? 'next' : ''}" data-k="${k}">${esc(w.text)}</span>`).join(' ');
         }
         $('btnSave').disabled = tappedCount() === 0;
+        const hasLines = lines.length > 0;
+        $('btnExport').disabled = !hasLines;
+        $('btnPublish').disabled = tappedCount() === 0;
       }
 
       function tap() {
@@ -373,6 +378,35 @@
           $('badge').textContent = 'Your taps'; $('badge').className = 'badge tapped';
           history = [];
         } else toast('Could not save — is the song still playing?');
+      }
+
+      async function exportLrc() {
+        const a = api();
+        if (!a || !lines.length) return;
+        const res = await a.export_lrc(lines);
+        if (res && res.ok) toast('Saved ' + (res.path || '.lrc'));
+        else if (res && !res.cancelled) toast(res.error || 'Could not export .lrc');
+      }
+
+      async function publishLyrics() {
+        const a = api();
+        if (!a || tappedCount() === 0) return;
+        const title = $('title').textContent || 'this song';
+        const artist = $('artist').textContent || '';
+        const ok = confirm(
+          `Publish your tapped lyrics for "${title}"${artist ? ' by ' + artist : ''} to LRCLIB?\n\n` +
+          'This publicly shares the track title, artist, album, duration, and your timed lyrics on lrclib.net so others can use them.'
+        );
+        if (!ok) return;
+        $('btnPublish').disabled = true;
+        toast('Publishing to LRCLIB…');
+        try {
+          const res = await a.publish_lyrics(lines);
+          if (res && res.ok) toast('Published to LRCLIB — thank you!');
+          else toast((res && res.error) || 'Could not publish to LRCLIB');
+        } finally {
+          $('btnPublish').disabled = tappedCount() === 0;
+        }
       }
 
       async function reset() {
@@ -429,6 +463,8 @@
 
       $('stage').addEventListener('click', tap);
       $('btnSave').addEventListener('click', save);
+      $('btnExport').addEventListener('click', exportLrc);
+      $('btnPublish').addEventListener('click', publishLyrics);
       $('btnReset').addEventListener('click', reset);
       $('react').addEventListener('input', e => { reactMs = +e.target.value; $('reactVal').textContent = reactMs + ' ms'; });
       addEventListener('keydown', e => {

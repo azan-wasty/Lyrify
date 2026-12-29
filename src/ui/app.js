@@ -45,6 +45,9 @@
   const forcedIcon = new URLSearchParams(location.hash.replace(/^#/, '')).get('view') === 'icon';
   if (forcedIcon) { body.classList.add('icon-overlay'); body.classList.remove('booting'); }
   const stageEl = document.getElementById('stage');
+  const sublineEl = document.getElementById('subline');
+  const sublineRomEl = document.getElementById('sublineRom');
+  const sublineTrEl = document.getElementById('sublineTr');
   const stageW = () => (stageEl && stageEl.clientWidth) || innerWidth;
   // the lyrics live above the now-bar, so everything is sized from the height that is really left
   const stageH = () => (stageEl && stageEl.clientHeight) || innerHeight;
@@ -1430,6 +1433,7 @@
       return [{ key: 'idle:' + label, text: label, icon: '', role: 'ghost', s: 0.42, x: 0, y: area.centre, r: 0, o: 0.8 }];
     }
     if (loc.kind === 'gap') {
+      if (style === 'MESSAGES') return messagesLayout(loc, area);
       if (loc.until > 1.4 || !loc.next) return [];
       const w = (loc.next.words && loc.next.words[0]) || { text: loc.next.text };
       return [slot(loc.nextIdx, 0, w, 'ghost', { s: 0.6, y: area.centre, o: 0.55 })];
@@ -1450,21 +1454,25 @@
 
     switch (style) {
       case 'SHIP': {
-        // justified typographic wall: every row scaled to the same column width
+        // justified typographic wall: every row scaled to the same column width, with depth fade on older rows
+        const DEPTH_FADE = [1.0, 0.78, 0.58, 0.46];
         for (let k = Math.max(0, wi - 3); k < wi; k++) {
           const d = wi - k;
-          slots.push(slot(li, k, W[k], 'past', { s: fit(W[k].text, 0.35, 1.02), o: d >= 3 ? 0.6 : 1 }));
+          slots.push(slot(li, k, W[k], 'past', {
+            s: fit(W[k].text, 0.35, 1.02),
+            o: DEPTH_FADE[Math.min(d, DEPTH_FADE.length - 1)],
+          }));
         }
         slots.push(slot(li, wi, W[wi], 'active', { s: fit(W[wi].text, 0.35, 1.02) }));
-        if (showGhost) slots.push(slot(li, wi + 1, W[wi + 1], 'ghost', { s: fit(W[wi + 1].text, 0.28, 0.65) * 0.72, o: 0.5 }));
+        if (showGhost) slots.push(slot(li, wi + 1, W[wi + 1], 'ghost', { s: fit(W[wi + 1].text, 0.28, 0.65) * 0.72, o: 0.52 }));
         return stackAroundActive(slots, -0.06, 0.85);
       }
 
       case 'FISHEYE':
       case 'FISHEYE_VISUAL': {
-        // convex stack: the sung word sits closest to the glass
-        const SCALE = [1.02, 0.68, 0.46];
-        const OPAC = [1, 0.95, 0.5];
+        // convex stack: the sung word sits closest to the glass (flat centre, edge bend)
+        const SCALE = [1.02, 0.68, 0.48];
+        const OPAC = [1, 0.92, 0.55];
         for (let d = 2; d >= 1; d--) {
           const k = wi - d;
           if (k >= 0) slots.push(slot(li, k, W[k], 'past', { kind: 'fx', s: SCALE[d], o: OPAC[d], italic: d === 2, z: -40 * d }));
@@ -1473,7 +1481,7 @@
         for (let d = 1; d <= 2; d++) {
           const k = wi + d;
           if (k < W.length && (d === 1 || prog > 0.4)) {
-            slots.push(slot(li, k, W[k], 'ghost', { kind: 'fx', s: SCALE[d] * 0.92, o: d === 1 ? 0.75 : 0.4, z: -40 * d }));
+            slots.push(slot(li, k, W[k], 'ghost', { kind: 'fx', s: SCALE[d] * 0.92, o: d === 1 ? 0.78 : 0.48, z: -40 * d }));
           }
         }
         return stackAroundActive(slots, 0.02, 0.4);   // the glass stays put; words flow through it
@@ -1482,7 +1490,10 @@
       case 'INKBLOT':
       case 'SQUEEZE': {
         const s = fit(W[wi].text, 0.55, 1.12);
-        slots.push(slot(li, wi, W[wi], 'active', { s, y: area.centre, wpx: emWidth(W[wi].text, W[wi].icon) * unit * s }));
+        slots.push(slot(li, wi, W[wi], 'active', {
+          s, y: area.centre, wpx: emWidth(W[wi].text, W[wi].icon) * unit * s,
+          span: wordSpan(wi), li,
+        }));
         return slots;
       }
 
@@ -1490,28 +1501,35 @@
         return [];
 
       case 'POP': {
-        // one word at a time, hero-sized, springing in
-        const s = fit(W[wi].text, 0.55, 1.12);
-        const [jx, jy] = jitter(li, wi, emWidth(W[wi].text) * unit * s, unit * s, area, 0.85, 0.32);
-        slots.push(slot(li, wi, W[wi], 'active', { s, x: jx, y: area.centre + jy }));
+        // one word at a time: scale hero size by how long the word is held
+        const span = wordSpan(wi);
+        const holdBoost = Math.max(0.84, Math.min(1.22, 0.86 + (span - 0.25) * 0.34));
+        const s = fit(W[wi].text, 0.52, 1.12 * holdBoost);
+        const [jx, jy] = jitter(li, wi, emWidth(W[wi].text) * unit * s, unit * s, area, 0.82, 0.3);
+        slots.push(slot(li, wi, W[wi], 'active', { s, x: jx, y: area.centre + jy, span }));
         return slots;
       }
 
       case 'STAMP': {
-        // each word slams onto the centre; earlier words of the line stay scattered around it
-        const rx = Math.min(innerWidth * 0.36, unit * 4.2);
-        const ry = (area.bottom - area.top) * 0.36;
-        for (let k = Math.max(0, wi - 7); k < wi; k++) {
+        // each word slams onto the centre; at most 4 earlier words stay scattered around it
+        const rx = Math.min(innerWidth * 0.34, unit * 4.0);
+        const ry = (area.bottom - area.top) * 0.34;
+        for (let k = Math.max(0, wi - 4); k < wi; k++) {
           const ang = k * 2.39996 + li * 0.7;          // golden angle spreads them evenly
           const rad = 0.72 + 0.28 * hash01(li * 97 + k);
           slots.push(slot(li, k, W[k], 'past', {
             s: Math.min(0.42, fit(W[k].text, 0.25, 0.42)),
             x: Math.cos(ang) * rx * rad, y: area.centre + Math.sin(ang) * ry * rad,
-            r: (hash01(li * 31 + k) - 0.5) * 30 * (variant ? variant.scatter : 1), o: 0.42,
+            r: (hash01(li * 31 + k) - 0.5) * 28 * (variant ? variant.scatter : 1), o: 0.48,
           }));
         }
         const ss = fit(W[wi].text, 0.5, 1.05);
         const [jx, jy] = jitter(li, wi, emWidth(W[wi].text) * unit * ss, unit * ss, area, 0.7, 0.3);
+        // brief ink impact ring behind the newly stamped word
+        slots.push({
+          key: `ring:${li}:${wi}`, kind: 'ring', text: '', icon: '', role: 'active',
+          x: jx, y: area.centre + jy, s: ss, r: 0, o: 0.75,
+        });
         slots.push(slot(li, wi, W[wi], 'active', {
           s: ss, x: jx, y: area.centre + jy, r: (hash01(li * 13 + wi) - 0.5) * 10,
         }));
@@ -1520,7 +1538,7 @@
 
       case 'LINE':
       case 'BASE': {
-        // the whole line; the slab wipes across each word while it is sung (Base: the sung word just lights up)
+        // the whole line; the slab wipes across each word while it is sung (Base: plain, no effects)
         const maxRow = stageW() * 0.84;
         const icn = w => style === 'BASE' ? '' : w.icon;      // Base shows no icons
         const longest = W.reduce((m, w) => Math.max(m, emWidth(w.text, icn(w))), 0);
@@ -1536,23 +1554,33 @@
         });
         const lineH = unit * s * 1.22;
         const activeRow = rows.findIndex(r => r.some(c => c.k === wi));
-        // the whole line sits centred and stays still; it only scrolls if it is taller than the room
         let rowY0 = area.centre - (rows.length - 1) * lineH / 2;
         const ay = rowY0 + activeRow * lineH, pad = lineH * 0.6;
         if (ay < area.top + pad) rowY0 += area.top + pad - ay;
         if (ay > area.bottom - pad) rowY0 -= ay - (area.bottom - pad);
         rows.forEach((row, ri) => {
           const total = row.reduce((sum, c) => sum + c.wpx, 0) + space * (row.length - 1);
-          let x = lineRtl ? total / 2 : -total / 2;       // the edge the next word starts from
+          let x = lineRtl ? total / 2 : -total / 2;
           row.forEach(c => {
             const role = c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost';
             slots.push(slot(li, c.k, W[c.k], role, {
               s, x: lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * lineH,
-              o: role === 'ghost' ? 0.6 : 1, wipe: role === 'active' ? wordSpan(c.k) : 0,
+              o: role === 'ghost' ? 0.62 : 1, wipe: role === 'active' ? wordSpan(c.k) : 0,
             }));
             x += (lineRtl ? -1 : 1) * (c.wpx + space);
           });
         });
+        // Read-ahead dim next line (always for Line reference style, optional toggle for Base)
+        const showNextLine = loc.next && loc.next.text && (style === 'LINE' || cfg.base_next_line !== false);
+        if (showNextLine) {
+          const nextText = loc.next.text;
+          const ns = Math.min(s * 0.68, maxRow / Math.max(1, emWidth(nextText, '') * unit));
+          const nextY = Math.min(area.bottom - unit * ns * 0.7, rowY0 + rows.length * lineH + unit * ns * 0.25);
+          slots.push({
+            key: `nextline:${li + 1}`, kind: 'nextline', text: nextText, icon: '', role: 'ghost',
+            s: Math.max(0.24, ns), x: 0, y: nextY, r: 0, o: 0.48,
+          });
+        }
         return slots;
       }
 
@@ -1562,10 +1590,13 @@
         const sOf = (w, k) => k === wi ? fit(w.text, 0.45, 0.96) : Math.min(0.68, fit(w.text, 0.32, 0.68));
         const half = k => emWidth(W[k].text, W[k].icon) * unit * sOf(W[k], k) / 2;
         const gap = unit * 0.38;
-        // place words by where they land on screen after the 900px perspective (farther = smaller and
-        // pulled in), so each one starts a gap after its neighbour ends
+        // faint elliptical ring so the 3D carousel path is immediately readable
+        slots.push({
+          key: 'orbit:ring', kind: 'orbitring', text: '', icon: '', role: 'past',
+          x: 0, y: area.centre, w: R * 2.1, h: R * 0.42, s: 1, r: 0, o: 0.42,
+        });
         const P = th => 900 / (900 - (Math.cos(th) - 1) * R);
-        const edge = (k, th) => Math.sin(th) * R * P(th) - half(k) * P(th);      // inner edge on screen
+        const edge = (k, th) => Math.sin(th) * R * P(th) - half(k) * P(th);
         const ang = new Array(W.length).fill(0);
         let outer = half(wi);
         for (let k = wi + 1; k < W.length; k++) {
@@ -1581,15 +1612,16 @@
           ang[k] = -hi; outer = Math.sin(hi) * R * P(hi) + half(k) * P(hi);
           if (hi >= 1.6) { for (let j = k - 1; j >= 0; j--) ang[j] = -9; break; }
         }
+        const spinOff = wi === 0 ? 0.35 : 0;   // brief spin lead-in at the start of each new line
         W.forEach((w, k) => {
-          const th = ang[k] * (variant ? variant.dir : 1) * (lineRtl ? -1 : 1);   // RTL: the line turns the other way
+          const th = (ang[k] + spinOff) * (variant ? variant.dir : 1) * (lineRtl ? -1 : 1);
           if (Math.abs(th) > 1.45) return;
           const c = Math.cos(th);
           const role = k < wi ? 'past' : k === wi ? 'active' : 'ghost';
           slots.push(slot(li, k, w, role, {
             s: sOf(w, k),
             x: Math.sin(th) * R, z: (c - 1) * R, y: area.centre,
-            o: role === 'active' ? 1 : c * c * 0.85,
+            o: role === 'active' ? 1 : Math.max(0.45, c * c * 0.85),
           }));
         });
         return slots;
@@ -1630,75 +1662,75 @@
   // ---------- Graph styles: Constellation, Branches, Web ----------
   // Real astronomical constellation templates (star coordinates in constellation-local units + edges)
   const CONSTELLATIONS = [
-    { // Orion (shoulders, belt, knees/feet)
+    { name: 'Orion',
       stars: [[-1.6, -2.0], [1.6, -1.8], [0.8, 0.0], [0.0, 0.2], [-0.8, 0.4], [1.4, 2.1], [-1.5, 2.2], [0.0, -2.6]],
       edges: [[0, 1], [0, 4], [1, 2], [2, 3], [3, 4], [4, 6], [2, 5], [5, 6], [0, 7], [1, 7]],
     },
-    { // Ursa Major / Big Dipper
+    { name: 'Ursa Major',
       stars: [[-3.4, -0.9], [-2.1, -1.2], [-0.9, -0.6], [0.2, 0.1], [0.5, 1.4], [2.2, 1.3], [2.5, -0.1]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
     },
-    { // Cassiopeia (the W)
+    { name: 'Cassiopeia',
       stars: [[-3.2, -0.6], [-1.6, 1.0], [0.0, -0.4], [1.5, 1.1], [3.1, -0.8]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
     },
-    { // Cygnus (Northern Cross)
+    { name: 'Cygnus',
       stars: [[0.0, -2.6], [0.0, -0.4], [0.0, 2.2], [-2.2, -0.2], [2.2, -0.6]],
       edges: [[0, 1], [1, 2], [3, 1], [1, 4]],
     },
-    { // Leo (sickle + body triangle)
+    { name: 'Leo',
       stars: [[-2.0, -1.8], [-2.8, -1.1], [-2.6, -0.1], [-1.4, 0.3], [-1.6, 1.5], [0.8, 1.3], [2.8, 0.6], [1.1, -0.3]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 3]],
     },
-    { // Lyra (Vega + parallelogram)
+    { name: 'Lyra',
       stars: [[-1.6, -1.8], [-0.4, -0.6], [1.1, -0.4], [1.3, 1.3], [-0.3, 1.1]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 1]],
     },
-    { // Scorpius (head + curved stinger tail)
+    { name: 'Scorpius',
       stars: [[-2.4, -1.6], [-2.7, -0.4], [-2.1, 0.7], [-1.1, -0.4], [0.0, 0.6], [0.9, 1.7], [2.1, 1.8], [2.7, 0.8], [2.0, 0.2]],
       edges: [[0, 3], [1, 3], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]],
     },
-    { // Pegasus (Great Square + wing)
+    { name: 'Pegasus',
       stars: [[-1.5, -1.3], [1.3, -1.4], [1.4, 1.2], [-1.4, 1.3], [2.9, -2.2], [-2.8, 2.1]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 0], [1, 4], [3, 5]],
     },
-    { // Taurus (V-shaped Hyades + long horns)
+    { name: 'Taurus',
       stars: [[-2.6, -2.1], [-1.1, -0.7], [0.0, 0.4], [-1.2, 1.0], [-2.8, 1.6], [1.4, -0.3], [2.8, -1.5]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 4], [2, 5], [5, 6]],
     },
-    { // Gemini (the Twins)
+    { name: 'Gemini',
       stars: [[-1.3, -2.2], [1.3, -2.1], [-1.0, -0.6], [1.0, -0.5], [-1.5, 1.4], [0.0, 0.8], [1.5, 1.5]],
       edges: [[0, 2], [2, 4], [1, 3], [3, 6], [2, 3], [2, 5], [3, 5]],
     },
-    { // Draco (winding dragon tail + diamond head)
+    { name: 'Draco',
       stars: [[-3.1, 1.2], [-2.2, 0.0], [-1.0, 1.0], [0.2, -0.3], [1.3, 0.8], [2.2, -0.4], [3.0, -1.3], [1.9, -1.6]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 5]],
     },
-    { // Aquila (the Eagle — Altair + swept wings)
+    { name: 'Aquila',
       stars: [[0.0, -2.2], [0.0, -0.4], [-2.3, 0.4], [2.3, 0.2], [0.0, 2.0], [-1.1, -1.2], [1.1, -1.2]],
       edges: [[0, 1], [1, 4], [2, 5], [5, 1], [1, 6], [6, 3]],
     },
-    { // Corona Borealis (Northern Crown arc)
+    { name: 'Corona Borealis',
       stars: [[-2.6, -0.8], [-1.8, 0.5], [-0.7, 1.3], [0.5, 1.3], [1.7, 0.6], [2.6, -0.7]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]],
     },
-    { // Delphinus (the Dolphin — diamond + tail)
+    { name: 'Delphinus',
       stars: [[-0.5, -1.5], [0.9, -1.2], [0.7, 0.2], [-0.7, 0.0], [-1.9, 1.5], [-2.5, 2.2]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [4, 5]],
     },
-    { // Crux (Southern Cross)
+    { name: 'Crux',
       stars: [[0.0, -2.2], [0.0, 2.2], [-1.6, -0.3], [1.7, -0.1], [1.1, 1.1]],
       edges: [[0, 1], [2, 3], [3, 4]],
     },
-    { // Sagittarius (the Teapot)
+    { name: 'Sagittarius',
       stars: [[-1.6, -0.6], [-0.2, -1.8], [1.2, -0.6], [1.6, 1.2], [-1.4, 1.2], [-2.6, 0.2], [2.6, 0.2]],
       edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [0, 5], [5, 4], [2, 6], [6, 3]],
     },
-    { // Andromeda (dual sweeping arcs)
+    { name: 'Andromeda',
       stars: [[-2.8, 0.6], [-1.2, -0.2], [0.4, -0.9], [2.2, -1.5], [-1.0, 1.2], [0.8, 1.0], [2.5, 0.4]],
       edges: [[0, 1], [1, 2], [2, 3], [1, 4], [4, 5], [5, 6]],
     },
-    { // Triangulum + Aries
+    { name: 'Triangulum',
       stars: [[-2.0, 0.8], [0.2, -1.6], [1.8, 0.9], [2.8, 1.6]],
       edges: [[0, 1], [1, 2], [2, 0], [2, 3]],
     },
@@ -1795,25 +1827,54 @@
     // older stars that have panned out of view fade away instead of sitting half-cut at the edge
     const halfW = innerWidth * 0.5 - unit * 0.8;        // room for half a word, so none is cut at the edge
     const onScreen = k => { const q = P(k); return Math.abs(q.x) < halfW && q.y > area.top + unit * 0.2 && q.y < area.bottom - unit * 0.35; };
-    const fade = k => (k !== wi && !onScreen(k)) ? 0 : Math.max(0.28, 1 - (wi - k) * (style === 'WEB' ? 0.07 : 0.06));
-    // connector lines join the stars, not the node blocks (the star hangs above its word; see .w.node in the CSS)
+    const fade = k => (k !== wi && !onScreen(k)) ? 0 : Math.max(0.45, 1 - (wi - k) * (style === 'WEB' ? 0.06 : 0.05));
+    // connector lines join the stars/nodes, not the node blocks
     const nodeFs = style === 'WEB' ? 0.76 : style === 'BRANCHES' ? 0.78 : 0.72;     // matches .style-* .w font-size
     const PS = k => { const q = P(k); return { x: q.x, y: q.y - 0.57 * unit * nodeFs * (k === wi ? 0.6 : 0.3) }; };
-    // lines first so the stars and words sit on top
+    // lines first so the nodes and words sit on top
     if (style === 'CONSTELLATION' && pts.length) {
       const tpl = pts[0].tpl;
+      const revealAll = wi >= W.length - 1 || !!loc.lineEnded;
       const tiles = Math.floor(wi / tpl.stars.length) + 1;
       for (let t = 0; t < tiles; t++) {
         const base = t * tpl.stars.length;
         for (const [ea, eb] of tpl.edges) {
           const ka = base + ea, kb = base + eb;
-          if (ka <= wi && kb <= wi) {
-            slots.push(lineSlot(`${li}:ce${t}:${ea}-${eb}`, PS(ka), PS(kb), 0.62 * Math.min(fade(ka), fade(kb))));
+          if (revealAll || (ka <= wi && kb <= wi)) {
+            const pA = ka < pts.length ? PS(ka) : {
+              x: (tpl.stars[ea][0] + t * 6.8 - pts[0].x) * step - graphCam.x,
+              y: area.centre - lift + (tpl.stars[ea][1] - pts[0].y) * step - graphCam.y,
+            };
+            const pB = kb < pts.length ? PS(kb) : {
+              x: (tpl.stars[eb][0] + t * 6.8 - pts[0].x) * step - graphCam.x,
+              y: area.centre - lift + (tpl.stars[eb][1] - pts[0].y) * step - graphCam.y,
+            };
+            const edgeO = (ka <= wi && kb <= wi) ? 0.68 * Math.min(fade(ka), fade(kb)) : 0.42;
+            slots.push(lineSlot(`${li}:ce${t}:${ea}-${eb}`, pA, pB, edgeO));
           }
         }
-        // bridge between tiled constellations if the line is extra long
         if (t > 0 && base <= wi) {
-          slots.push(lineSlot(`${li}:cb${t}`, PS(base - 1), PS(base), 0.42 * Math.min(fade(base - 1), fade(base))));
+          slots.push(lineSlot(`${li}:cb${t}`, PS(base - 1), PS(base), 0.45 * Math.min(fade(base - 1), fade(base))));
+        }
+      }
+      if (revealAll && tpl.name) {
+        slots.push({
+          key: `cname:${li}`, kind: 'cname', text: tpl.name, icon: '', role: 'active',
+          x: 0, y: area.bottom - unit * 0.42, s: 0.24, r: 0, o: 0.86,
+        });
+      }
+    } else if (style === 'BRANCHES') {
+      for (let k = 1; k <= wi; k++) {
+        const p = pts[k];
+        if (p.parent >= 0) {
+          const pA = PS(p.parent), pB = PS(k);
+          const dx = pB.x - pA.x, dy = pB.y - pA.y;
+          const dist = Math.hypot(dx, dy);
+          const sl = lineSlot(`${li}:br${k}`, pA, pB, 0.72 * Math.min(fade(k), fade(p.parent)));
+          sl.curved = true;
+          sl.thickness = Math.max(1.8, 5.2 - (k / Math.max(1, W.length)) * 3.0);
+          sl.ctrlBend = (k % 2 ? 1 : -1) * Math.min(36, dist * 0.22);
+          slots.push(sl);
         }
       }
     } else {
@@ -1821,9 +1882,15 @@
         const p = pts[k];
         if (style === 'WEB') {
           if (k === wi) continue;
-          if (p.parent === wi) slots.push(lineSlot(`${li}:sp${k}`, PS(wi), PS(k), 0.55 * fade(k)));
-          const prev = k - 1;                                   // ring links between neighbours
-          if (prev >= 0 && pts[prev].ring === p.ring && prev !== wi) slots.push(lineSlot(`${li}:rg${k}`, PS(prev), PS(k), 0.3 * Math.min(fade(k), fade(prev))));
+          if (p.parent === wi) {
+            const spoke = lineSlot(`${li}:sp${k}`, PS(wi), PS(k), 0.58 * fade(k));
+            if (k === wi - 1) spoke.pulse = true;      // pulse spoke to the previous word
+            slots.push(spoke);
+          }
+          const prev = k - 1;
+          if (prev >= 0 && pts[prev].ring === p.ring && prev !== wi) {
+            slots.push(lineSlot(`${li}:rg${k}`, PS(prev), PS(k), 0.34 * Math.min(fade(k), fade(prev))));
+          }
         } else if (p.parent >= 0) {
           slots.push(lineSlot(`${li}:ln${k}`, PS(p.parent), PS(k), 0.6 * Math.min(fade(k), fade(p.parent))));
         }
@@ -1835,16 +1902,16 @@
       const active = k === wi;
       const starGlyph = style === 'CONSTELLATION'
         ? (active ? '\u2736' : STAR_GLYPHS[(k + li) % STAR_GLYPHS.length])
-        : '\u2726';
+        : style === 'BRANCHES' ? '' : style === 'WEB' ? '' : '\u2726';
       slots.push(slot(li, k, W[k], active ? 'active' : 'past', {
-        node: true, starGlyph, x: q.x, y: q.y, s: active ? 0.6 : 0.3, o: active ? 1 : fade(k),
+        node: true, nodeKind: style === 'BRANCHES' ? 'leaf' : style === 'WEB' ? 'dot' : 'star',
+        starGlyph, x: q.x, y: q.y, s: active ? 0.6 : 0.34, o: active ? 1 : fade(k),
       }));
     }
     return slots;
   }
 
   // ---------- Code styles: the line types itself out like code ----------
-  const TOKEN_KINDS = ['kw', 'id', 'id', 'str', 'fn', 'id', 'num'];
   const MONO_FAMILY = '"Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace';
   let monoCW = 0;
   function monoAdvance() {          // the real character width (em) of the code font, so columns line up
@@ -1855,6 +1922,15 @@
     }
     return monoCW;
   }
+  function codeTokenKind(wordText, i, r) {
+    const raw = String(wordText || '');
+    const clean = raw.replace(/[^a-zA-Z0-9]/g, '');
+    if (/^\d+$/.test(clean)) return 'num';
+    if (chorus && chorus.has(r) && clean.length >= 2) return 'kw';       // repeated chorus words -> keywords
+    if (i > 0 && /^[A-Z]/.test(raw) && !/^I$/.test(clean)) return 'str'; // capitalized names -> strings
+    if (raw.endsWith('!') || raw.endsWith('?') || i === 0 && /^(let|run|come|go|hold|stay|feel|love|say|see|make|take|call|tell|dance|wait)$/i.test(clean)) return 'fn';
+    return 'id';
+  }
   function codeLayout(loc, area) {
     const { li, words: W, wi } = loc;
     const all = (lyrics && lyrics.lines) || [];
@@ -1862,51 +1938,79 @@
     const rows = [];
     for (let r = first; r <= li; r++) {
       const ws = r === li ? W : ((all[r] && all[r].words && all[r].words.length) ? all[r].words : [{ text: all[r] ? all[r].text : '' }]);
-      rows.push({ idx: r, ws });
+      const lineRtl = scriptInfo(ws.map(w => w.text).join(' ')).rtl;
+      rows.push({ idx: r, ws, lineRtl, indent: (chorus && chorus.has(r)) ? 4 : 0 });
     }
     const tokText = (w, i, r) => {
-      const kind = TOKEN_KINDS[Math.floor(hash01(r * 97 + i * 13) * TOKEN_KINDS.length)];
+      const kind = codeTokenKind(w.text, i, r);
       const t = caps(w.text);
       return { kind, t: kind === 'str' ? `"${t}"` : kind === 'fn' ? `${t}()` : t };
     };
-    const longest = rows.reduce((m, row) => Math.max(m, row.ws.reduce((n, w, i) => n + tokText(w, i, row.idx).t.length + 1, 0)), 10);
-    const CW = monoAdvance();                               // monospace character width, in em
+    const longest = rows.reduce((m, row) => Math.max(m, row.indent + row.ws.reduce((n, w, i) => n + tokText(w, i, row.idx).t.length + 1, 0)), 10);
+    const CW = monoAdvance();
     const cols = longest + 6;
     const sW = Math.min((maxWordWidth() * 1.2) / (unit * CW * cols), (stageW() * 0.9) / (unit * CW * cols));
-    const sH = (area.bottom - area.top) * 0.9 / (unit * 1.55 * rows.length);     // short, wide windows: fit the height too
+    const sH = (area.bottom - area.top) * 0.9 / (unit * 1.55 * rows.length);
     const s = Math.max(0.1, Math.min(0.44, sW, sH));
     const em = unit * s;
     const lineH = em * 1.55;
     const left = -(CW * em * (longest + 6)) / 2;
+    const showComments = style === 'CODE_VISUAL' || (style === 'CODE' && cfg.code_show_comments !== false);
     const slots = [];
     rows.forEach((row, ri) => {
       const current = row.idx === li;
       const y = area.centre + (ri - (rows.length - 1) / 2) * lineH;
       slots.push({
         key: `g${row.idx}`, kind: 'gutter', text: String(row.idx + 1).padStart(3, ' '), icon: '', role: 'past',
-        x: left, y, s, r: 0, o: current ? 0.7 : 0.35
+        x: left, y, s, r: 0, o: current ? 0.72 : 0.45
       });
-      let col = 5;
-      row.ws.forEach((w, i) => {
-        if (current && i > wi) return;                        // not sung yet: not typed yet
-        const tk = tokText(w, i, row.idx);
-        const active = current && i === wi;
-        slots.push(Object.assign(slot(row.idx, i, { text: tk.t, icon: '' }, active ? 'active' : 'past', {
-          tok: tk.kind, x: left + col * CW * em, y, s, o: current ? 1 : 0.42,
-          wipe: active ? Math.max(0.12, (W[i + 1] ? W[i + 1].start_time : (W[i].end_time || W[i].start_time + 0.5)) - W[i].start_time) : 0,
-          chars: tk.t.length,
-        })));
-        col += tk.t.length + 1;
-        if (active) {
-          slots.push({ key: 'caret', kind: 'caret', text: '', icon: '', role: 'active', x: left + (col - 1) * CW * em + em * 0.08, y, s, r: 0, o: 1 });
-          if (style === 'CODE_VISUAL' && w.icon) {
-            slots.push({
-              key: `c${row.idx}:${i}`, kind: 'gutter', comment: true, text: `// ${w.icon}`, icon: '', role: 'past',
-              x: left + (col + 1) * CW * em, y, s, r: 0, o: 0.85
-            });
+      if (row.lineRtl) {
+        let rightCol = cols - row.indent;
+        row.ws.forEach((w, i) => {
+          if (current && i > wi) return;
+          const tk = tokText(w, i, row.idx);
+          const tokCols = tk.t.length;
+          rightCol -= tokCols;
+          const active = current && i === wi;
+          slots.push(Object.assign(slot(row.idx, i, { text: tk.t, icon: '' }, active ? 'active' : 'past', {
+            tok: tk.kind, x: left + rightCol * CW * em, y, s, o: current ? 1 : 0.48,
+            wipe: active ? Math.max(0.12, (W[i + 1] ? W[i + 1].start_time : (W[i].end_time || W[i].start_time + 0.5)) - W[i].start_time) : 0,
+            chars: tk.t.length,
+          })));
+          if (active) {
+            slots.push({ key: 'caret', kind: 'caret', text: '', icon: '', role: 'active', x: left + rightCol * CW * em - em * 0.1, y, s, r: 0, o: 1 });
+            if (showComments && w.icon) {
+              slots.push({
+                key: `c${row.idx}:${i}`, kind: 'gutter', comment: true, text: `// ${w.icon}`, icon: '', role: 'past',
+                x: left + Math.max(4, rightCol - 6) * CW * em, y, s, r: 0, o: 0.85
+              });
+            }
           }
-        }
-      });
+          rightCol -= 1;
+        });
+      } else {
+        let col = 5 + row.indent;
+        row.ws.forEach((w, i) => {
+          if (current && i > wi) return;
+          const tk = tokText(w, i, row.idx);
+          const active = current && i === wi;
+          slots.push(Object.assign(slot(row.idx, i, { text: tk.t, icon: '' }, active ? 'active' : 'past', {
+            tok: tk.kind, x: left + col * CW * em, y, s, o: current ? 1 : 0.48,
+            wipe: active ? Math.max(0.12, (W[i + 1] ? W[i + 1].start_time : (W[i].end_time || W[i].start_time + 0.5)) - W[i].start_time) : 0,
+            chars: tk.t.length,
+          })));
+          col += tk.t.length + 1;
+          if (active) {
+            slots.push({ key: 'caret', kind: 'caret', text: '', icon: '', role: 'active', x: left + (col - 1) * CW * em + em * 0.08, y, s, r: 0, o: 1 });
+            if (showComments && w.icon) {
+              slots.push({
+                key: `c${row.idx}:${i}`, kind: 'gutter', comment: true, text: `// ${w.icon}`, icon: '', role: 'past',
+                x: left + (col + 1) * CW * em, y, s, r: 0, o: 0.85
+              });
+            }
+          }
+        });
+      }
     });
     return slots;
   }
@@ -1965,7 +2069,28 @@
   }
 
   // ---------- Messages style: iMessage-style chat thread ----------
+  function messageSideForLine(r) {
+    const all = (lyrics && lyrics.lines) || [];
+    let side = 'left';
+    for (let i = 1; i <= r; i++) {
+      const prev = all[i - 1], cur = all[i];
+      if (!prev || !cur) continue;
+      const gap = (cur.start_time || 0) - (prev.end_time || prev.start_time || 0);
+      const sectionChange = chorus && chorus.has(i) !== chorus.has(i - 1);
+      if (gap > 1.6 || sectionChange) side = side === 'left' ? 'right' : 'left';
+    }
+    return side;
+  }
   function messagesLayout(loc, area) {
+    if (loc.kind === 'gap') {
+      const side = messageSideForLine(loc.nextIdx || 0);
+      return [{
+        key: 'msg:typing', kind: 'bubble', side, typing: true, active: true, past: false,
+        text: '', icon: '', role: 'active',
+        x: side === 'left' ? -unit * 1.4 : unit * 1.4, y: area.centre,
+        w: unit * 1.15, h: unit * 0.62, s: 1, r: 0, o: 0.92,
+      }];
+    }
     const { li, words: W, wi } = resolveTimedLoc(loc);
     const first = Math.max(0, li - 2);
     const colW = Math.min(stageW() * 0.84, unit * 6.8);
@@ -1997,7 +2122,7 @@
       ));
       const bw = Math.min(maxBubbleW, contentW + padX * 2);
       const bh = rows.length * lineH + padY * 2;
-      bubbles.push({ r, ws, rows, contentW, bw, bh, lineRtl, side: r % 2 === 0 ? 'left' : 'right' });
+      bubbles.push({ r, ws, rows, contentW, bw, bh, lineRtl, side: messageSideForLine(r) });
     }
     const totalH = bubbles.reduce((sum, b) => sum + b.bh, 0) + gapY * Math.max(0, bubbles.length - 1);
     let cy = Math.max(area.top, Math.min(area.bottom - totalH, area.centre - totalH / 2));
@@ -2007,7 +2132,7 @@
       const by = cy + b.bh / 2;
       const isCur = b.r === li;
       const dist = li - b.r;
-      const bo = isCur ? 1 : dist === 1 ? 0.72 : 0.44;
+      const bo = isCur ? 1 : dist === 1 ? 0.74 : 0.48;
       slots.push({
         key: `mb:${b.r}`, kind: 'bubble', side: b.side, active: isCur, past: !isCur,
         text: '', icon: '', role: isCur ? 'active' : 'past',
@@ -2023,7 +2148,7 @@
           slots.push(slot(b.r, c.k, c.w, role, {
             msgSide: b.side, s,
             x: b.lineRtl ? wx - c.wpx / 2 : wx + c.wpx / 2, y: wy,
-            o: !isCur ? bo : (role === 'ghost' ? 0.46 : 1),
+            o: !isCur ? bo : 1,
           }));
           wx += (b.lineRtl ? -1 : 1) * (c.wpx + space);
         });
@@ -2052,9 +2177,9 @@
       const r = first + i, ws = visLines[i];
       if (!ws.length) continue;
       const d = Math.abs(r - li);
-      const ls = d === 0 ? baseS : d === 1 ? baseS * 0.84 : baseS * 0.72;
-      const lo = d === 0 ? 1 : d === 1 ? 0.54 : 0.28;
-      const blur = d === 0 ? 0 : d === 1 ? 1.2 : 2.6;
+      const ls = d === 0 ? baseS * 1.12 : d === 1 ? baseS * 0.82 : baseS * 0.70;
+      const lo = d === 0 ? 1 : d === 1 ? 0.64 : 0.40;
+      const blur = d === 0 ? 0 : d === 1 ? 0.6 : 1.5;
       const lineRtl = scriptInfo(ws.map(w => w.text).join(' ')).rtl;
       const em = unit * ls;
       const space = em * 0.38;
@@ -2097,7 +2222,7 @@
           const role = L.r < li ? 'past' : L.r > li ? 'ghost' : (c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost');
           slots.push(slot(L.r, c.k, c.w, role, {
             s: L.ls, x: L.lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * L.lineH,
-            o: L.r === li ? (role === 'ghost' ? 0.46 : 1) : L.lo,
+            o: L.r === li ? (role === 'ghost' ? 0.68 : 1) : L.lo,
             blur: L.blur,
             wipe: role === 'active' ? wordSpan(c.k) : 0,
           }));
@@ -2128,6 +2253,7 @@
     for (let i = 0; i < visLines.length; i++) {
       const r = first + i, ws = visLines[i];
       if (!ws.length) continue;
+      const lineRtl = scriptInfo(ws.map(w => w.text).join(' ')).rtl;
       const rows = [[]];
       let rw = 0;
       ws.forEach((w, k) => {
@@ -2137,7 +2263,7 @@
         rw += (rw > 0 ? space : 0) + wpx;
         maxUsedW = Math.max(maxUsedW, rw);
       });
-      blocks.push({ r, rows, h: Math.max(1, rows.length) * lineH });
+      blocks.push({ r, rows, lineRtl, h: Math.max(1, rows.length) * lineH });
     }
     const padX = em * 1.15, padTop = em * 1.55, padBot = em * 0.85, gap = em * 0.46;
     const cardW = Math.min(cardMaxW, Math.max(maxRow * 0.92, maxUsedW) + padX * 2);
@@ -2147,26 +2273,32 @@
     const cardY = cardTop + cardH / 2;
     let cy = cardTop + padTop;
     const leftEdge = -cardW / 2 + padX;
+    const rightEdge = cardW / 2 - padX;
+    const hdrDate = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const hdrTitle = ((track && (track.display_title || track.title)) || 'Notes').slice(0, 32);
     const slots = [{
       key: 'notes:sheet', kind: 'sheet', text: '', icon: '', role: 'active',
+      hdrText: `${hdrTitle}  ·  ${hdrDate}`,
       x: 0, y: cardY, w: cardW, h: cardH, s: 1, r: 0, o: 1,
     }];
     blocks.forEach(b => {
       const isCur = b.r === li;
       b.rows.forEach((row, ri) => {
         const y = cy + ri * lineH + lineH / 2;
-        let x = leftEdge;
+        let x = b.lineRtl ? rightEdge : leftEdge;
         row.forEach(c => {
           const role = !isCur ? 'past' : c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost';
+          const cx = b.lineRtl ? x - c.wpx / 2 : x + c.wpx / 2;
           slots.push(slot(b.r, c.k, { text: c.w.text, icon: '' }, role, {
-            s, x: x + c.wpx / 2, y,
-            o: !isCur ? (b.r === li - 1 ? 0.62 : 0.36) : (role === 'ghost' ? 0.14 : 1),
+            s, x: cx, y,
+            o: !isCur ? (b.r === li - 1 ? 0.65 : 0.45) : (role === 'ghost' ? 0.14 : 1),
             chars: Array.from(c.w.text).length,
           }));
-          x += c.wpx + space;
           if (isCur && c.k === wi) {
-            slots.push({ key: 'caret', kind: 'caret', text: '', icon: '', role: 'active', x: x - space * 0.65, y, s: s * 0.92, r: 0, o: 1 });
+            const caretX = b.lineRtl ? x - c.wpx - space * 0.25 : x + c.wpx + space * 0.35;
+            slots.push({ key: 'caret', kind: 'caret', text: '', icon: '', role: 'active', x: caretX, y, s: s * 0.92, r: 0, o: 1 });
           }
+          x += (b.lineRtl ? -1 : 1) * (c.wpx + space);
         });
       });
       cy += b.h + gap;
@@ -2175,17 +2307,33 @@
   }
 
   // ---------- Editorial style: Swiss magazine poster typography ----------
-  const editorialSerif = (k, text) => {
-    const len = Array.from(text || '').length;
-    return !scriptInfo(text || '').nonLatin && (len >= 5 || (k % 3 === 1 && len >= 3));
+  const FILLER_WORDS = new Set(['a','an','the','and','or','but','if','in','on','at','to','for','of','by','as','is','am','are','was','were','be','been','it','my','me','we','us','you','your','he','him','she','her','they','them','so','no','up','do','oh','ah','ooh','yeah']);
+  function pickEditorialSerifIndex(words) {
+    let best = -1, bestLen = 0;
+    words.forEach((w, k) => {
+      const text = String(w.text || '');
+      if (scriptInfo(text).nonLatin) return;
+      const clean = text.toLowerCase().replace(/[^a-z']/g, '');
+      const len = clean.length;
+      if (len < 3) return;
+      const score = FILLER_WORDS.has(clean) ? len * 0.25 : len;
+      if (score > bestLen) { bestLen = score; best = k; }
+    });
+    return best;
+  }
+  const editorialSerif = (k, text, chosenIdx) => {
+    if (chosenIdx !== undefined) return k === chosenIdx;
+    return !scriptInfo(text || '').nonLatin && Array.from(text || '').length >= 5;
   };
-  const editorialMetrics = (k, text) => editorialSerif(k, text) ? EDITORIAL_SERIF_METRICS : EDITORIAL_METRICS;
+  const editorialMetrics = (k, text, chosenIdx) => editorialSerif(k, text, chosenIdx) ? EDITORIAL_SERIF_METRICS : EDITORIAL_METRICS;
   function editorialLayout(loc, area) {
     const rloc = resolveTimedLoc(loc);
     const { li, words: W, wi } = rloc;
     const all = (lyrics && lyrics.lines) || [];
     const maxRow = Math.min(stageW() * 0.80, unit * 7.0);
-    const s = fitLineScale([W], maxRow, editorialMetrics, 0.24, 0.54, 0.38, (area.bottom - area.top) * 0.66);
+    const serifIdx = pickEditorialSerifIndex(W);
+    const isChorus = !!(chorus && chorus.has(li));
+    const s = fitLineScale([W], maxRow, (k, text) => editorialMetrics(k, text, serifIdx), 0.24, 0.54, 0.38, (area.bottom - area.top) * 0.66);
     const em = unit * s;
     const space = em * 0.38;
     const lineH = em * 1.30;
@@ -2193,9 +2341,9 @@
     const rows = [[]];
     let rw = 0;
     W.forEach((w, k) => {
-      const m = editorialMetrics(k, w.text);
+      const m = editorialMetrics(k, w.text, serifIdx);
       const isSerif = m === EDITORIAL_SERIF_METRICS;
-      const wsScale = isSerif ? s * 0.96 : s;
+      const wsScale = isSerif ? s * 1.04 : s;
       const wpx = emWidth(w.text, '', m) * (unit * wsScale);
       if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
       rows[rows.length - 1].push({ k, wpx, s: wsScale, isSerif });
@@ -2211,7 +2359,7 @@
       const prev = all[li - 1].text;
       const ps = Math.min(0.22, (maxRow * 0.92) / Math.max(1, emWidth(prev, '', EDITORIAL_METRICS) * unit));
       slots.push(slot(li - 1, 0, { text: prev, icon: '' }, 'past', {
-        s: ps, x: 0, y: topY + em * 0.25, o: 0.48,
+        s: ps, x: 0, y: topY + em * 0.25, o: 0.5,
       }));
       slots.push({
         key: 'ed:rule', kind: 'edrule', text: '', icon: '', role: 'active',
@@ -2228,12 +2376,15 @@
     const rowY0 = topY + lineH / 2;
     rows.forEach((row, ri) => {
       const total = row.reduce((sum, c) => sum + c.wpx, 0) + space * Math.max(0, row.length - 1);
-      let x = lineRtl ? total / 2 : -total / 2;
+      // Vary alignment: verses lean to the reading edge, choruses sit bold & centred
+      let x = isChorus
+        ? (lineRtl ? total / 2 : -total / 2)
+        : (lineRtl ? maxRow * 0.44 : -maxRow * 0.44);
       row.forEach(c => {
         const role = c.k < wi ? 'past' : c.k === wi ? 'active' : 'ghost';
         slots.push(slot(li, c.k, { text: W[c.k].text, icon: '' }, role, {
           s: c.s, x: lineRtl ? x - c.wpx / 2 : x + c.wpx / 2, y: rowY0 + ri * lineH,
-          o: role === 'ghost' ? 0.42 : 1, serif: c.isSerif, italic: c.isSerif,
+          o: role === 'ghost' ? 0.68 : 1, serif: c.isSerif, italic: c.isSerif,
         }));
         x += (lineRtl ? -1 : 1) * (c.wpx + space);
       });
@@ -2250,12 +2401,14 @@
     const R = Math.min(innerWidth * 0.34, unit * 3.6) * m;
     if (sl.kind === 'line') return { len: 0 };                 // lines draw themselves in
     if (sl.kind === 'bubble') return { y: sl.y + unit * 0.42, s: 0.94, o: 0 };
-    if (sl.kind === 'caret' || sl.kind === 'gutter' || sl.kind === 'sheet' || sl.kind === 'edrule' || sl.tok) return { o: 0 };
+    if (sl.kind === 'ring') return { s: sl.s * 0.5, o: 0.85 };
+    if (sl.kind === 'caret' || sl.kind === 'gutter' || sl.kind === 'sheet' || sl.kind === 'edrule' || sl.kind === 'orbitring' || sl.kind === 'cname' || sl.tok) return { o: 0 };
     if (sl.node) return { s: sl.s * 0.4, o: 0 };
+    const sqDir = (sl.li != null ? (sl.li % 2 === 0 ? 1 : -1) : 1) * dir;
     switch (style) {
       case 'POP': return { s: sl.s * 0.35, o: 0 };
-      case 'INKBLOT': return { s: sl.s * 0.9, o: 0 };
-      case 'SQUEEZE': return { sx: 0.001, x: sl.x + dir * (sl.wpx || 0) / 2, o: 1 };
+      case 'INKBLOT': return { s: sl.s * 0.92, x: sl.x + dir * (sl.wpx || 0) * 0.16, o: 0 };
+      case 'SQUEEZE': return { sx: 0.001, x: sl.x + sqDir * (sl.wpx || 0) / 2, o: 1 };
       case 'STAMP': return { s: sl.s * 2.6, o: 0, r: sl.r + 18 * dir };
       case 'BASE': return { o: 0 };                              // plain: fade in, nothing else
       case 'LINE':
@@ -2276,11 +2429,13 @@
     const dir = variant ? variant.dir : 1;
     const R = Math.min(innerWidth * 0.34, unit * 3.6);
     if (el.classList.contains('msg-bubble')) return { '--y': (num('--y') - unit * 0.45) + 'px' };
+    if (el.classList.contains('stamp-ring')) return { '--s': num('--s') * 1.9, '--o': 0 };
     if (!el.classList.contains('w') || el.classList.contains('node') || el.classList.contains('tok')) return {};   // just fade
+    const sqDir = (lastLoc && lastLoc.li % 2 === 0 ? 1 : -1) * dir;
     switch (style) {
       case 'POP': return { '--s': num('--s') * 1.28 };
       case 'INKBLOT': return { '--s': num('--s') * 1.06 };
-      case 'SQUEEZE': return { '--sx': 0.001, '--x': (num('--x') - dir * (parseFloat(el.dataset.w) || 0) / 2) + 'px' };
+      case 'SQUEEZE': return { '--sx': 0.001, '--x': (num('--x') - sqDir * (parseFloat(el.dataset.w) || 0) / 2) + 'px' };
       case 'STAMP': return { '--s': num('--s') * 0.8 };
       case 'BASE': return {};
       case 'LINE':
@@ -2394,22 +2549,26 @@
         if (d < bestD) { bestD = d; best = i; }
       }
       if (best >= 0 && bestD < 0.5) {
-        used[best] = true;                      // same letter: slide it to its new spot
+        used[best] = true;                      // same letter: slide it to its new spot & briefly highlight reused letters
         const L = old[best];
         L.ch = ch; L.el.textContent = ch; L.x = xs[j];
+        L.el.classList.remove('rm-reused'); void L.el.offsetWidth; L.el.classList.add('rm-reused');
         setLetter(L.el, xs[j], 1, 0, 1);
         next.push(L);
       } else {
-        // new letter: sprout out of the nearest old letter
+        // new letter (or joined-script whole word): clean rise & crossfade
         const el = document.createElement('span');
-        el.className = 'rm-l';
+        const isJoined = scriptInfo(text).nonLatin && units.length === 1;
+        el.className = 'rm-l' + (isJoined ? ' rm-joined' : '');
         el.textContent = ch;
-        const fromX = n ? old[Math.round(pj * (n - 1))].x : xs[j];
-        setLetter(el, fromX, first ? 1 : 0.2, first ? 0 : 0.06, 0);
+        const fromX = n && !isJoined ? old[Math.round(pj * (n - 1))].x : xs[j];
+        setLetter(el, fromX, first ? 1 : (isJoined ? 0.96 : 0.2), first || isJoined ? 0 : 0.06, 0);
+        if (isJoined) el.style.setProperty('--ly', '0.28em');
         el.style.transition = 'none';
         remold.txt.appendChild(el);
         void el.offsetWidth;
         el.style.transition = '';
+        if (isJoined) el.style.setProperty('--ly', '0em');
         setLetter(el, xs[j], 1, 0, 1);
         next.push({ ch, el, x: xs[j] });
       }
@@ -2448,32 +2607,33 @@
   }
   const EASE = {
     glide: bezier(.22, 1, .36, 1), spring: bezier(.34, 1.56, .64, 1), slam: bezier(.2, 1.9, .45, 1),
-    squeeze: bezier(.7, 0, .25, 1), hard: bezier(.6, 0, .2, 1), out: bezier(0, 0, .58, 1), in: bezier(.42, 0, 1, 1),
+    squeeze: bezier(.68, 0, .22, 1.18), hard: bezier(.6, 0, .2, 1), out: bezier(0, 0, .58, 1), in: bezier(.42, 0, 1, 1),
   };
+  // Mood scales the style's own duration rather than replacing it, preserving each style's character
+  const MOOD_TEMPO = { heavy: 0.62, neon: 0.80, bright: 0.90, smooth: 1.28, soft: 1.45 };
   // [movement ms, movement easing, fade ms, fade delay ms] per style / mood
   function motionFor(el, leaving) {
     const mood = body.dataset.mood;
     if (el.classList.contains('caret')) return [180, EASE.glide, 180];
     if (el.classList.contains('ln')) return [550, EASE.glide, 400];
     if (style === 'BASE') return [320, EASE.glide, 260];       // plain and calm, whatever the mood
-    if (mood === 'heavy') return [160, EASE.hard, 120];
-    if (mood === 'neon') return [300, EASE.glide, 220];
-    if (mood === 'smooth') return [780, EASE.glide, 600];
-    if (mood === 'soft') return [950, EASE.glide, 800];
+    let base;
     switch (style) {
-      case 'POP': return leaving ? [350, EASE.in, 300] : [620, EASE.spring, 220];
-      case 'STAMP': return el.classList.contains('active') && !leaving ? [420, EASE.slam, 120] : [620, EASE.spring, 220];
-      case 'SQUEEZE': return leaving ? [460, EASE.squeeze, 150, 340] : [460, EASE.squeeze, 200];
-      case 'LINE': return [450, EASE.glide, 300];
-      case 'SCROLL': return [580, EASE.spring, 380];
-      case 'MESSAGES': return [440, EASE.spring, 260];
-      case 'NOTES': return [300, EASE.glide, 200];
-      case 'EDITORIAL': return [420, EASE.glide, 280];
-      case 'ORBIT': return [600, EASE.glide, 450];
-      case 'INKBLOT': return [620, EASE.glide, 500];
+      case 'POP': base = leaving ? [350, EASE.in, 300] : [620, EASE.spring, 220]; break;
+      case 'STAMP': base = el.classList.contains('active') && !leaving ? [420, EASE.slam, 120] : [620, EASE.spring, 220]; break;
+      case 'SQUEEZE': base = leaving ? [460, EASE.squeeze, 150, 340] : [460, EASE.squeeze, 200]; break;
+      case 'LINE': base = [450, EASE.glide, 300]; break;
+      case 'SCROLL': base = [580, EASE.spring, 380]; break;
+      case 'MESSAGES': base = [440, EASE.spring, 260]; break;
+      case 'NOTES': base = [300, EASE.glide, 200]; break;
+      case 'EDITORIAL': base = [420, EASE.glide, 280]; break;
+      case 'ORBIT': base = [600, EASE.glide, 450]; break;
+      case 'INKBLOT': base = [620, EASE.glide, 500]; break;
+      default: base = leaving ? [420, EASE.glide, 300] : [520, EASE.glide, 380]; break;
     }
-    if (mood === 'bright') return [500, EASE.spring, 300];
-    return leaving ? [420, EASE.glide, 300] : [520, EASE.glide, 380];
+    const mult = MOOD_TEMPO[mood] || 1;
+    const ease = (mood === 'heavy' && style !== 'POP' && style !== 'STAMP' && style !== 'SQUEEZE') ? EASE.hard : base[1];
+    return [Math.round(base[0] * mult), ease, Math.round(base[2] * mult), Math.round((base[3] || 0) * mult)];
   }
   function writeVars(el, v) {
     for (const k in v) {
@@ -2549,12 +2709,15 @@
     if (now - lastDrift < 33) return true;
     lastDrift = now;
     const m = (cfg.motion ?? 1) * (variant ? variant.motion : 1);
+    // Reduce tilt while a long word is active so wide text stays comfortable to read
+    const curText = (lastLoc && lastLoc.kind === 'word' && lastLoc.words && lastLoc.words[lastLoc.wi]) ? lastLoc.words[lastLoc.wi].text : '';
+    const tiltDamp = curText.length >= 10 ? 0.45 : curText.length >= 7 ? 0.65 : 1;
     const k = variant ? variant.drift : 0;
     const t = now / 1000;
     const speeds = [[0.17, 0.11], [0.13, 0.09], [0.21, 0.15]][k] || [0.17, 0.11];
-    const rx = Math.sin(t * speeds[0] * 2 * Math.PI / 3) * 13 * m;
-    const ry = Math.sin(t * speeds[1] * 2 * Math.PI / 3 + k) * 19 * m;
-    const rz = Math.sin(t * 0.05 * 2 * Math.PI + k * 2) * 2.5 * m;
+    const rx = Math.sin(t * speeds[0] * 2 * Math.PI / 3) * 13 * m * tiltDamp;
+    const ry = Math.sin(t * speeds[1] * 2 * Math.PI / 3 + k) * 19 * m * tiltDamp;
+    const rz = Math.sin(t * 0.05 * 2 * Math.PI + k * 2) * 2.5 * m * tiltDamp;
     const tz = -30 - 25 * Math.sin(t * 0.07 * 2 * Math.PI);
     drift.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) translateZ(${tz.toFixed(1)}px)`;
     return true;
@@ -2575,19 +2738,59 @@
 
   function makeWord(sl) {
     const el = document.createElement('div');
-    if (sl.kind === 'line' || sl.kind === 'caret') {          // connector lines and the code cursor
-      el.className = sl.kind === 'line' ? 'ln' : 'caret';
+    if (sl.kind === 'line') {          // connector lines and curved tapering branches
+      if (sl.curved) {
+        el.className = 'ln br-curve';
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'br-svg');
+        svg.setAttribute('viewBox', '0 -40 100 80');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        const path = document.createElementNS(ns, 'path');
+        const bend = Math.max(-34, Math.min(34, sl.ctrlBend || 16));
+        path.setAttribute('d', `M 0 0 Q 50 ${bend} 100 0`);
+        path.setAttribute('stroke-width', String(sl.thickness || 3));
+        svg.appendChild(path);
+        el.appendChild(svg);
+      } else {
+        el.className = 'ln' + (sl.pulse ? ' spoke-pulse' : '');
+      }
+      return el;
+    }
+    if (sl.kind === 'caret') {
+      el.className = 'caret';
+      return el;
+    }
+    if (sl.kind === 'ring') {
+      el.className = 'stamp-ring';
+      return el;
+    }
+    if (sl.kind === 'orbitring') {
+      el.className = 'orbit-ring';
+      return el;
+    }
+    if (sl.kind === 'cname') {
+      el.className = 'constellation-name';
+      el.textContent = sl.text;
+      return el;
+    }
+    if (sl.kind === 'nextline') {
+      el.className = 'next-line-preview';
+      el.textContent = sl.text;
+      const info = scriptInfo(sl.text);
+      if (info.rtl) el.dir = 'rtl';
       return el;
     }
     if (sl.kind === 'bubble') {
-      el.className = 'msg-bubble ' + (sl.side === 'right' ? 'msg-right' : 'msg-left');
+      el.className = 'msg-bubble ' + (sl.side === 'right' ? 'msg-right' : 'msg-left') + (sl.typing ? ' msg-typing' : '');
+      if (sl.typing) el.innerHTML = '<i></i><i></i><i></i>';
       return el;
     }
     if (sl.kind === 'sheet') {
       el.className = 'notes-sheet';
       const hdr = document.createElement('div');
       hdr.className = 'notes-hdr';
-      hdr.textContent = 'Notes';
+      hdr.textContent = sl.hdrText || 'Notes';
       el.appendChild(hdr);
       return el;
     }
@@ -2607,23 +2810,32 @@
       if (lang) el.lang = lang;
     }
     if (sl.node) {
-      const star = document.createElement('span');
-      star.className = 'star';
-      star.textContent = sl.starGlyph || '\u2726';
-      el.appendChild(star);
+      if (sl.nodeKind === 'leaf') {
+        const leaf = document.createElement('span');
+        leaf.className = 'leaf-bud';
+        el.appendChild(leaf);
+      } else if (sl.nodeKind === 'dot') {
+        const dot = document.createElement('span');
+        dot.className = 'web-dot';
+        el.appendChild(dot);
+      } else {
+        const star = document.createElement('span');
+        star.className = 'star';
+        star.textContent = sl.starGlyph || '\u2726';
+        el.appendChild(star);
+      }
     }
     const t = document.createElement('span');
     t.className = 't';
     if (sl.kind === 'fx') {
-      // Fisheye: real text at real sizes (no pixel filter), so it stays sharp at any scale
-      // (per-letter sizes would break the joining of Arabic-script and Devanagari text, so those
-      // words are one piece; letterUnits() keeps combining marks with their base letter)
+      // Fisheye: keep centre letters flat (1.0em) and bend only the edges (|u| > 0.45)
       const chars = letterUnits(sl.text), n = chars.length;
       chars.forEach((ch, i) => {
-        const u = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+        const u = n > 1 ? Math.abs((i / (n - 1)) * 2 - 1) : 0;
+        const bend = u > 0.45 ? (u - 0.45) / 0.55 : 0;
         const c = document.createElement('span');
         c.className = 'lc';
-        c.style.fontSize = (0.86 + 0.3 * Math.cos(u * Math.PI / 2)).toFixed(3) + 'em';
+        c.style.fontSize = (1.0 - 0.22 * bend * bend).toFixed(3) + 'em';
         c.textContent = ch;
         t.appendChild(c);
       });
@@ -2650,7 +2862,12 @@
       el.classList.toggle('msg-right', sl.side === 'right');
       return;
     }
-    if (sl.kind === 'sheet' || sl.kind === 'edrule') return;
+    if (sl.kind === 'sheet') {
+      const hdr = el.querySelector('.notes-hdr');
+      if (hdr && sl.hdrText && hdr.textContent !== sl.hdrText) hdr.textContent = sl.hdrText;
+      return;
+    }
+    if (sl.kind === 'edrule' || sl.kind === 'ring' || sl.kind === 'orbitring' || sl.kind === 'cname' || sl.kind === 'nextline') return;
     el.style.setProperty('--wipe', (sl.wipe || 0.2) + 's');
     el.style.setProperty('--blur', (sl.blur || 0) + 'px');
     if (sl.chars) el.style.setProperty('--chars', sl.chars);
@@ -2670,7 +2887,13 @@
     const keep = new Set(slots.map(s => s.key));
     const activeSlot = slots.find(s => s.role === 'active');
     const activeKey = activeSlot ? activeSlot.key : '';
-    if (style === 'INKBLOT' && activeKey && lastActiveKey && activeKey !== lastActiveKey) startGoo(unit * 0.07, 620);
+    if (style === 'INKBLOT' && activeKey && lastActiveKey && activeKey !== lastActiveKey) {
+      const holdSpan = activeSlot && activeSlot.span != null ? activeSlot.span : 0.4;
+      if (holdSpan >= 0.25) startGoo(unit * 0.07, Math.min(620, Math.max(260, holdSpan * 900)));
+    }
+    if (style === 'STAMP' && activeKey && lastActiveKey && activeKey !== lastActiveKey && !reduceMotion()) {
+      stack.classList.remove('stamp-shake'); void stack.offsetWidth; stack.classList.add('stamp-shake');
+    }
     lastActiveKey = activeKey;
 
     live.forEach((el, key) => {
@@ -2725,7 +2948,7 @@
     const note = il && loc.kind === 'status' ? loc.text : '';
     if (ilNote && ilNote.textContent !== note) ilNote.textContent = note;
     const key = loc.kind === 'status' ? `status|${loc.text}` : loc.kind === 'word'
-      ? `${loc.li}|${loc.wi}|${loc.prog > 0.55 ? 1 : 0}|${loc.prog > 0.4 ? 1 : 0}`
+      ? `${loc.li}|${loc.wi}|${loc.prog > 0.55 ? 1 : 0}|${loc.prog > 0.4 ? 1 : 0}|${loc.lineEnded ? 1 : 0}`
       : loc.kind === 'gap' ? `gap|${loc.nextIdx}|${loc.until <= 1.4 ? 1 : 0}` : `none|${track && track.title}`;
     const full = key + '|' + style + '|' + unit + (il ? '|il' : '');
     if (full === layoutKey) return loc;
@@ -2845,6 +3068,7 @@
       beatFrame(now);
       drifting = (playing || standalone) && driftFrame(now);
       progressFrame(loc);
+      sublineFrame(loc);
       ilFrame(now);
     }
     if (cfg.debug) perfSample();
@@ -2889,6 +3113,30 @@
   btnPin.addEventListener('click', () => setPin(!alwaysOnTop));
   btnMode.addEventListener('click', () => setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]));
   btnDemo.addEventListener('click', () => { setDemo(!demoMode); call('toggle_mock_mode', demoMode); });
+
+  // ---------- Romanization & translation subline ----------
+  let lastSubKey = '';
+  function sublineFrame(loc) {
+    if (!sublineEl || !sublineRomEl || !sublineTrEl) return;
+    const line = loc && loc.kind === 'word' && lyrics && lyrics.lines ? lyrics.lines[loc.li] : null;
+    const rom = (cfg.show_romanization && line && line.romanized) ? line.romanized : '';
+    const tr = (cfg.show_translation && line && line.translation) ? line.translation : '';
+    const key = rom + '\n' + tr;
+    if (key === lastSubKey) return;
+    lastSubKey = key;
+    if (!rom && !tr) {
+      sublineEl.hidden = true;
+      sublineRomEl.textContent = '';
+      sublineTrEl.textContent = '';
+      return;
+    }
+    sublineRomEl.textContent = rom;
+    sublineRomEl.hidden = !rom;
+    sublineTrEl.textContent = tr;
+    sublineTrEl.hidden = !tr;
+    sublineEl.hidden = false;
+    sublineEl.classList.remove('in'); void sublineEl.offsetWidth; sublineEl.classList.add('in');
+  }
 
   // ---------- Miniplayer: the current line, filling in as it is sung ----------
   let miniLine = -2, miniShown = '';

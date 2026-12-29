@@ -475,6 +475,147 @@
       border-top: 1px solid var(--line);
     }
 
+    .quick-actions {
+      display: flex;
+      gap: 8px;
+      margin: 4px 0 2px;
+    }
+
+    .qbtn {
+      flex: 1;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 9px;
+      background: var(--fill);
+      color: var(--dim);
+      font-size: 12.5px;
+      transition: background-color .15s, color .15s;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .qbtn:hover {
+      background: var(--fill-hi);
+      color: var(--text);
+    }
+
+    /* In-panel "Wrong lyrics?" alternative picker */
+    .alt-drawer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      background: #050507;
+      display: flex;
+      flex-direction: column;
+      padding: 18px 18px 14px;
+      gap: 10px;
+    }
+
+    .alt-drawer[hidden] {
+      display: none;
+    }
+
+    .alt-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .alt-head b {
+      font: 600 15px/20px var(--display);
+    }
+
+    .alt-search {
+      display: flex;
+      gap: 6px;
+    }
+
+    .alt-search input {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--fill);
+      outline: none;
+    }
+
+    .alt-search input:focus {
+      border-color: var(--light);
+    }
+
+    .alt-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--fill-hi) transparent;
+    }
+
+    .alt-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--fill);
+    }
+
+    .alt-meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .alt-meta b {
+      display: block;
+      font-weight: 500;
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .alt-meta span {
+      display: block;
+      font-size: 11.5px;
+      color: var(--faint);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .alt-badge {
+      flex: none;
+      font-size: 10.5px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--fill-hi);
+      color: var(--dim);
+    }
+
+    .alt-use {
+      flex: none;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 7px;
+      background: var(--light);
+      color: var(--on-light);
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .alt-note {
+      color: var(--faint);
+      font-size: 12px;
+      text-align: center;
+      padding: 16px 8px;
+    }
+
     .link {
       height: 32px;
       padding: 0 10px;
@@ -616,6 +757,23 @@
           class="sw"></span></button>
       <button class="switch" id="login" role="switch" aria-checked="false"><span id="loginLbl">Start with
           Windows</span><span class="sw"></span></button>
+      <div class="gap"></div>
+      <div class="quick-actions">
+        <button class="qbtn" id="wrongLyrics" type="button">Wrong lyrics?</button>
+        <button class="qbtn" id="shareCard" type="button">Share lyric card</button>
+      </div>
+    </div>
+
+    <div class="alt-drawer" id="altDrawer" hidden role="dialog" aria-label="Pick another lyric version">
+      <div class="alt-head">
+        <b>Wrong lyrics?</b>
+        <button class="link" id="altClose" type="button">Back</button>
+      </div>
+      <div class="alt-search">
+        <input type="text" id="altQuery" placeholder="Search another version">
+        <button class="qbtn" id="altSearch" type="button" style="flex:none">Search</button>
+      </div>
+      <div class="alt-list" id="altList"></div>
     </div>
 
     <footer class="foot">
@@ -833,7 +991,67 @@
       $('gear').addEventListener('click', () => { call('open_settings'); call('close_quick_menu'); });
       $('all').addEventListener('click', () => { call('open_settings'); call('close_quick_menu'); });
       $('quit').addEventListener('click', () => call('quit_app'));
-      addEventListener('keydown', e => { if (e.key === 'Escape') call('close_quick_menu'); });
+
+      // ---------- Share lyric card ----------
+      $('shareCard').addEventListener('click', async () => {
+        const btn = $('shareCard');
+        const old = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
+        const res = await call('export_lyric_card', lastLine || '');
+        if (res && res.ok) btn.textContent = 'Saved card';
+        else if (res && res.cancelled) btn.textContent = old;
+        else btn.textContent = (res && res.error) ? 'Failed' : old;
+        btn.disabled = false;
+        setTimeout(() => { btn.textContent = old; }, 1800);
+      });
+
+      // ---------- "Wrong lyrics?" alternative picker ----------
+      const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      async function runAltSearch() {
+        const listEl = $('altList');
+        listEl.innerHTML = '<p class="alt-note">Searching…</p>';
+        const items = await call('search_lyrics', $('altQuery').value || '');
+        if (!Array.isArray(items) || !items.length) {
+          listEl.innerHTML = '<p class="alt-note">No other versions found. Try editing the search.</p>';
+          return;
+        }
+        listEl.innerHTML = items.map(r => {
+          const dur = `${Math.floor((r.duration || 0) / 60)}:${String(Math.round((r.duration || 0) % 60)).padStart(2, '0')}`;
+          const tag = r.timing === 'words' ? 'Words' : r.timing === 'lines' ? 'Lines' : r.instrumental ? 'Instr.' : 'Plain';
+          return `<div class="alt-item">
+            <div class="alt-meta"><b>${esc(r.title)}</b><span>${esc(r.artist)}${r.album ? ' · ' + esc(r.album) : ''} · ${dur}</span></div>
+            <span class="alt-badge">${tag}</span>
+            <button class="alt-use" type="button" data-use="${esc(r.id)}">Use</button>
+          </div>`;
+        }).join('');
+        listEl.querySelectorAll('[data-use]').forEach(b => b.addEventListener('click', async () => {
+          b.disabled = true; b.textContent = '…';
+          const ok = await call('use_lyrics', +b.dataset.use);
+          if (ok) {
+            b.textContent = 'Used';
+            ver = -1;
+            setTimeout(() => { $('altDrawer').hidden = true; loadState(); }, 450);
+          } else {
+            b.textContent = 'Err';
+            b.disabled = false;
+          }
+        }));
+      }
+      $('wrongLyrics').addEventListener('click', () => {
+        $('altDrawer').hidden = false;
+        $('altQuery').value = '';
+        runAltSearch();
+      });
+      $('altClose').addEventListener('click', () => { $('altDrawer').hidden = true; });
+      $('altSearch').addEventListener('click', runAltSearch);
+      $('altQuery').addEventListener('keydown', e => { if (e.key === 'Enter') runAltSearch(); });
+
+      addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (!$('altDrawer').hidden) { $('altDrawer').hidden = true; return; }
+        call('close_quick_menu');
+      });
       addEventListener('resize', () => { $('colourSeg').update(S.auto_theme ? 'true' : 'false'); $('modeSeg').update(S.display_mode); });
 
       // ---------- start ----------

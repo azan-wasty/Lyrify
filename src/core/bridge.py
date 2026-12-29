@@ -4,6 +4,7 @@ import time
 from typing import Any, Callable, Dict, Optional
 from src.core.config import settings_to_dict
 from src.core.icon_mapper import LyricIconMapper
+from src.core.romanize import romanize_line
 from src.models.settings import DisplayMode, DisplayStyle
 
 
@@ -14,6 +15,7 @@ class UIBridge:
         self._window = None
         self._icon_mapper = LyricIconMapper()
         self._lyrics_doc = None
+        self._translations: Dict[str, str] = {}
         self._on_style_change: Optional[Callable[[DisplayStyle], None]] = None
         self._on_mode_change: Optional[Callable[[DisplayMode], None]] = None
         self._on_always_on_top: Optional[Callable[[bool], None]] = None
@@ -166,10 +168,15 @@ class UIBridge:
             icons = self._icon_mapper.annotate(doc, settings.emoji_custom)
         else:
             icons = [[None] * len(line.words) for line in doc.lines]
+        show_rom = bool(getattr(settings, "show_romanization", False))
+        show_tr = bool(getattr(settings, "show_translation", False))
+        tr_map = self._translations if show_tr else {}
         return [{
             "text": line.text,
             "start_time": line.start_time,
             "end_time": line.end_time,
+            "romanized": romanize_line(line.text) if show_rom else "",
+            "translation": tr_map.get((line.text or "").strip(), "") if show_tr else "",
             "words": [{"text": w.text, "start_time": w.start_time, "end_time": w.end_time, "icon": icon or ""}
                       for w, icon in zip(line.words, line_icons)],
         } for line, line_icons in zip(doc.lines, icons)]
@@ -178,6 +185,19 @@ class UIBridge:
         """Re-picks emojis for the song on screen, leaving the playback position alone."""
         if self._lyrics_doc is not None and self._cached_lyrics:
             self._cached_lyrics = dict(self._cached_lyrics, lines=self._lines_data(self._lyrics_doc, settings))
+
+    def set_translations(self, translations: Dict[str, str], settings) -> None:
+        """Attach translated lines for the active track and bump snapshot version."""
+        self._translations = dict(translations or {})
+        if self._lyrics_doc is not None and self._cached_lyrics:
+            self._cached_lyrics = dict(self._cached_lyrics, lines=self._lines_data(self._lyrics_doc, settings))
+            self._state_version += 1
+
+    def refresh_sublines(self, settings) -> None:
+        """Rebuild romanization/translation sublines for the current song."""
+        if self._lyrics_doc is not None and self._cached_lyrics:
+            self._cached_lyrics = dict(self._cached_lyrics, lines=self._lines_data(self._lyrics_doc, settings))
+            self._state_version += 1
 
     def push_settings(self, settings, runtime: Optional[Dict[str, Any]] = None) -> None:
         """Publishes changed settings and live state (hidden, battery, per-song offset) so the page re-syncs."""
@@ -331,6 +351,18 @@ class UIBridge:
     def reset_word_timings(self) -> bool:
         """Forget tapped timings for the current song and go back to the source lyrics."""
         return bool(self.on_reset_tapped and self.on_reset_tapped())
+
+    def export_lrc(self, lines: Optional[list] = None) -> Dict[str, Any]:
+        """Export tapped (or current) synchronized lyrics to a .lrc file."""
+        return self._act("export_lrc", lines) or {"ok": False, "error": "Unavailable"}
+
+    def publish_lyrics(self, lines: Optional[list] = None) -> Dict[str, Any]:
+        """Opt-in publish of user-tapped lyrics to LRCLIB."""
+        return self._act("publish_lyrics", lines) or {"ok": False, "error": "Unavailable"}
+
+    def export_lyric_card(self, line_text: Optional[str] = None) -> Dict[str, Any]:
+        """Export the current lyric line in the active style as a shareable PNG image."""
+        return self._act("export_lyric_card", line_text) or {"ok": False, "error": "Unavailable"}
 
     # --- settings window / tray actions ---
     def _act(self, name: str, *args):

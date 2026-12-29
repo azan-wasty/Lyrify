@@ -1,7 +1,7 @@
 import pytest
 import os
 import shutil
-from src.lyrics.service import LyricsService
+from src.lyrics.service import FetchFlags, LyricsService
 from src.core.parser import LRCParser
 from src.core.icon_mapper import LyricIconMapper
 
@@ -33,7 +33,7 @@ def test_lyrics_service_caching(monkeypatch):
 
     def fake_fetch(title, artist, duration=0.0):
         calls.append(title)
-        return "[00:01.00] <00:01.00> Lantern <00:01.60> in <00:01.90> the <00:02.20> rain", "LRCLIB"
+        return "[00:01.00] <00:01.00> Lantern <00:01.60> in <00:01.90> the <00:02.20> rain", "LRCLIB", FetchFlags()
 
     monkeypatch.setattr(service, "_fetch_online", fake_fetch)
 
@@ -141,6 +141,8 @@ class _Empty:
 
 def _svc(tmp_path, monkeypatch, lrclib, providers):
     svc = LyricsService(cache_dir=str(tmp_path))
+    if len(lrclib) == 3:
+        lrclib = (*lrclib, False)
     monkeypatch.setattr(svc, "_fetch_lrclib", lambda *a, **k: lrclib)
     monkeypatch.setattr(svc, "_other_providers", lambda: providers)
     return svc
@@ -212,11 +214,11 @@ def test_search_skips_results_for_other_songs(tmp_path, monkeypatch):
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     svc = LyricsService(cache_dir=str(tmp_path))
-    synced, plain, reached = svc._fetch_lrclib("Lantern", "Low Harbor", 200)
-    assert synced == "[00:01.00] right one" and reached
+    synced, plain, reached, instrumental = svc._fetch_lrclib("Lantern", "Low Harbor", 200)
+    assert synced == "[00:01.00] right one" and reached and not instrumental
 
     results[:] = results[:2]                                   # only wrong songs: use none of them
-    assert svc._fetch_lrclib("Lantern", "Low Harbor", 200) == (None, None, True)
+    assert svc._fetch_lrclib("Lantern", "Low Harbor", 200) == (None, None, True, False)
 
 
 def test_match_does_not_split_commas_in_artist_names():
@@ -293,3 +295,59 @@ def test_remix_never_falls_back_to_original_via_other_sources(tmp_path, monkeypa
     doc = svc.get_lyrics("Song - Sped Up", "Nobody")
     assert doc.source == "None" and other.calls == 0
     assert svc.get_lyrics("Song", "Nobody").source == "NetEase"          # the original still works
+
+
+def test_builtin_lyrics_require_exact_key_match(tmp_path):
+    svc = LyricsService(cache_dir=str(tmp_path))
+    assert svc.get_cached_lyrics("A", "") is None
+    assert svc.get_cached_lyrics("Neon", "Low Harbor") is None
+    assert svc.get_cached_lyrics("Neon Tide", "Wrong Artist") is None
+    exact = svc.get_cached_lyrics("Neon Tide", "Low Harbor")
+    assert exact is not None and exact.track_title == "Neon Tide"
+
+
+def test_concurrent_fetches_do_not_corrupt_flags(tmp_path, monkeypatch):
+    import threading
+
+    svc = LyricsService(cache_dir=str(tmp_path))
+    assert not hasattr(svc, "last_fetch_instrumental")
+    assert not hasattr(svc, "last_fetch_offline")
+    assert not hasattr(svc, "last_fetch_partial")
+
+    inst_started = threading.Event()
+    real_done = threading.Event()
+
+    def fake_lrclib(title, artist, duration=0.0):
+        if title == "Ambient Piece":
+            inst_started.set()
+            real_done.wait(timeout=3)
+            return None, None, True, True
+        inst_started.wait(timeout=3)
+        return None, None, True, False
+
+    def fake_providers():
+        return [("NetEase", _Has(synced=SYNCED))]
+
+    monkeypatch.setattr(svc, "_fetch_lrclib", fake_lrclib)
+    monkeypatch.setattr(svc, "_other_providers", fake_providers)
+
+    results = {}
+
+    def run_inst():
+        results["inst"] = svc.get_lyrics("Ambient Piece", "Composer", 180)
+
+    def run_real():
+        inst_started.wait(timeout=3)
+        results["real"] = svc.get_lyrics("Real Song", "Singer", 180)
+        real_done.set()
+
+    t1 = threading.Thread(target=run_inst)
+    t2 = threading.Thread(target=run_real)
+    t1.start()
+    t2.start()
+    t1.join(timeout=5)
+    t2.join(timeout=5)
+
+    assert results["inst"].source == "Instrumental"
+    assert results["real"].source == "NetEase"
+    assert results["real"].is_synced is True
