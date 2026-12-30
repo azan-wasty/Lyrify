@@ -1470,18 +1470,27 @@
 
       case 'FISHEYE':
       case 'FISHEYE_VISUAL': {
-        // convex stack: the sung word sits closest to the glass (flat centre, edge bend)
-        const SCALE = [1.02, 0.68, 0.48];
-        const OPAC = [1, 0.92, 0.55];
+        // convex lens stack: centre word stays sharp & bold, outer letters/rows bend around the glass
+        const SCALE = [1.08, 0.72, 0.48];
+        const OPAC = [1, 0.90, 0.52];
         for (let d = 2; d >= 1; d--) {
           const k = wi - d;
-          if (k >= 0) slots.push(slot(li, k, W[k], 'past', { kind: 'fx', s: SCALE[d], o: OPAC[d], italic: d === 2, z: -40 * d }));
+          if (k >= 0) slots.push(slot(li, k, W[k], 'past', {
+            kind: 'fx', s: SCALE[d], o: OPAC[d], italic: d === 2, z: -55 * d,
+            fxTilt: d === 1 ? 16 : 28, fxCurveDir: -1,
+          }));
         }
-        slots.push(slot(li, wi, W[wi], 'active', { kind: 'fx', s: Math.min(SCALE[0], fit(W[wi].text, 0.45, SCALE[0])), r: -1.5, z: 30 }));
+        slots.push(slot(li, wi, W[wi], 'active', {
+          kind: 'fx', s: Math.min(SCALE[0], fit(W[wi].text, 0.45, SCALE[0])), r: -1.5, z: 36,
+          fxTilt: 0, fxCurveDir: 0,
+        }));
         for (let d = 1; d <= 2; d++) {
           const k = wi + d;
           if (k < W.length && (d === 1 || prog > 0.4)) {
-            slots.push(slot(li, k, W[k], 'ghost', { kind: 'fx', s: SCALE[d] * 0.92, o: d === 1 ? 0.78 : 0.48, z: -40 * d }));
+            slots.push(slot(li, k, W[k], 'ghost', {
+              kind: 'fx', s: SCALE[d] * 0.92, o: d === 1 ? 0.78 : 0.48, z: -55 * d,
+              fxTilt: d === 1 ? -16 : -28, fxCurveDir: 1,
+            }));
           }
         }
         return stackAroundActive(slots, 0.02, 0.4);   // the glass stays put; words flow through it
@@ -1857,12 +1866,6 @@
           slots.push(lineSlot(`${li}:cb${t}`, PS(base - 1), PS(base), 0.45 * Math.min(fade(base - 1), fade(base))));
         }
       }
-      if (revealAll && tpl.name) {
-        slots.push({
-          key: `cname:${li}`, kind: 'cname', text: tpl.name, icon: '', role: 'active',
-          x: 0, y: area.bottom - unit * 0.42, s: 0.24, r: 0, o: 0.86,
-        });
-      }
     } else if (style === 'BRANCHES') {
       for (let k = 1; k <= wi; k++) {
         const p = pts[k];
@@ -1946,26 +1949,57 @@
       const t = caps(w.text);
       return { kind, t: kind === 'str' ? `"${t}"` : kind === 'fn' ? `${t}()` : t };
     };
-    const longest = rows.reduce((m, row) => Math.max(m, row.indent + row.ws.reduce((n, w, i) => n + tokText(w, i, row.idx).t.length + 1, 0)), 10);
+    const longest = rows.reduce((m, row) => Math.max(m, row.indent + row.ws.reduce((n, w, i) => n + tokText(w, i, row.idx).t.length + 1, 0)), 14);
     const CW = monoAdvance();
-    const cols = longest + 6;
-    const sW = Math.min((maxWordWidth() * 1.2) / (unit * CW * cols), (stageW() * 0.9) / (unit * CW * cols));
-    const sH = (area.bottom - area.top) * 0.9 / (unit * 1.55 * rows.length);
-    const s = Math.max(0.1, Math.min(0.44, sW, sH));
+    const extraCommentCols = (style === 'CODE_VISUAL' || (style === 'CODE' && cfg.code_show_comments !== false)) ? 6 : 2;
+    const cols = longest + 6 + extraCommentCols;
+    const sW = Math.min((maxWordWidth() * 1.25) / (unit * CW * cols), (stageW() * 0.88) / (unit * CW * cols));
+    const sH = (area.bottom - area.top) * 0.74 / (unit * 1.62 * Math.max(3, rows.length));
+    const s = Math.max(0.11, Math.min(0.42, sW, sH));
     const em = unit * s;
-    const lineH = em * 1.55;
-    const left = -(CW * em * (longest + 6)) / 2;
+    const lineH = em * 1.62;
+    const codeW = CW * em * cols;
+    const left = -codeW / 2;
+    const padX = em * 1.15;
+    const barH = em * 2.15;
+    const padBot = em * 1.35;
+    const bodyH = rows.length * lineH;
+    const panelW = Math.min(stageW() * 0.92, codeW + padX * 2);
+    const panelH = bodyH + barH + padBot;
+    const panelTop = Math.max(area.top + em * 0.25, Math.min(area.bottom - panelH - em * 0.25, area.centre - panelH / 2));
+    const bodyTop = panelTop + barH;
+    const rawSlug = ((track && (track.display_title || track.title)) || 'track')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 22) || 'track';
+    const fileName = `${rawSlug}.lyrics.js`;
     const showComments = style === 'CODE_VISUAL' || (style === 'CODE' && cfg.code_show_comments !== false);
-    const slots = [];
+    const gutterX = left + 4.15 * CW * em;
+    const slots = [{
+      key: 'code:panel', kind: 'codepanel', text: '', icon: '', role: 'active',
+      fileName, meta: `Ln ${li + 1}, Col ${wi + 1}`,
+      x: 0, y: panelTop + panelH / 2, w: panelW, h: panelH, s: 1, r: 0, o: 1,
+      gutterX: gutterX + panelW / 2,
+    }];
     rows.forEach((row, ri) => {
       const current = row.idx === li;
-      const y = area.centre + (ri - (rows.length - 1) / 2) * lineH;
+      const y = bodyTop + ri * lineH + lineH / 2;
+      if (current) {
+        slots.push({
+          key: 'code:hline', kind: 'codehline', text: '', icon: '', role: 'active',
+          x: 0, y, w: panelW - 2, h: lineH * 0.96, s: 1, r: 0, o: 1,
+        });
+      }
       slots.push({
-        key: `g${row.idx}`, kind: 'gutter', text: String(row.idx + 1).padStart(3, ' '), icon: '', role: 'past',
-        x: left, y, s, r: 0, o: current ? 0.72 : 0.45
+        key: `g${row.idx}`, kind: 'gutter', text: String(row.idx + 1).padStart(3, ' '), icon: '', role: current ? 'active' : 'past',
+        x: left, y, s, r: 0, o: current ? 0.92 : 0.45
       });
+      if (row.indent > 0 && !row.lineRtl) {
+        slots.push({
+          key: `ig${row.idx}`, kind: 'indentguide', text: '', icon: '', role: 'past',
+          x: left + 5.1 * CW * em, y, w: 1, h: lineH, s: 1, r: 0, o: current ? 0.55 : 0.25,
+        });
+      }
       if (row.lineRtl) {
-        let rightCol = cols - row.indent;
+        let rightCol = cols - row.indent - 2;
         row.ws.forEach((w, i) => {
           if (current && i > wi) return;
           const tk = tokText(w, i, row.idx);
@@ -1973,7 +2007,7 @@
           rightCol -= tokCols;
           const active = current && i === wi;
           slots.push(Object.assign(slot(row.idx, i, { text: tk.t, icon: '' }, active ? 'active' : 'past', {
-            tok: tk.kind, x: left + rightCol * CW * em, y, s, o: current ? 1 : 0.48,
+            tok: tk.kind, x: left + rightCol * CW * em, y, s, o: current ? 1 : 0.56,
             wipe: active ? Math.max(0.12, (W[i + 1] ? W[i + 1].start_time : (W[i].end_time || W[i].start_time + 0.5)) - W[i].start_time) : 0,
             chars: tk.t.length,
           })));
@@ -1982,20 +2016,20 @@
             if (showComments && w.icon) {
               slots.push({
                 key: `c${row.idx}:${i}`, kind: 'gutter', comment: true, text: `// ${w.icon}`, icon: '', role: 'past',
-                x: left + Math.max(4, rightCol - 6) * CW * em, y, s, r: 0, o: 0.85
+                x: left + Math.max(5, rightCol - 6) * CW * em, y, s, r: 0, o: 0.9
               });
             }
           }
           rightCol -= 1;
         });
       } else {
-        let col = 5 + row.indent;
+        let col = 5.4 + row.indent;
         row.ws.forEach((w, i) => {
           if (current && i > wi) return;
           const tk = tokText(w, i, row.idx);
           const active = current && i === wi;
           slots.push(Object.assign(slot(row.idx, i, { text: tk.t, icon: '' }, active ? 'active' : 'past', {
-            tok: tk.kind, x: left + col * CW * em, y, s, o: current ? 1 : 0.48,
+            tok: tk.kind, x: left + col * CW * em, y, s, o: current ? 1 : 0.56,
             wipe: active ? Math.max(0.12, (W[i + 1] ? W[i + 1].start_time : (W[i].end_time || W[i].start_time + 0.5)) - W[i].start_time) : 0,
             chars: tk.t.length,
           })));
@@ -2005,7 +2039,7 @@
             if (showComments && w.icon) {
               slots.push({
                 key: `c${row.idx}:${i}`, kind: 'gutter', comment: true, text: `// ${w.icon}`, icon: '', role: 'past',
-                x: left + (col + 1) * CW * em, y, s, r: 0, o: 0.85
+                x: left + (col + 0.6) * CW * em, y, s, r: 0, o: 0.9
               });
             }
           }
@@ -2125,8 +2159,18 @@
       bubbles.push({ r, ws, rows, contentW, bw, bh, lineRtl, side: messageSideForLine(r) });
     }
     const totalH = bubbles.reduce((sum, b) => sum + b.bh, 0) + gapY * Math.max(0, bubbles.length - 1);
-    let cy = Math.max(area.top, Math.min(area.bottom - totalH, area.centre - totalH / 2));
+    const hdrH = Math.max(38, em * 1.9);
+    const stackH = totalH + hdrH;
+    let cy = Math.max(area.top + hdrH, Math.min(area.bottom - totalH, area.centre - stackH / 2 + hdrH));
     const slots = [];
+    const contactName = (track && (track.display_artist || track.artist || track.display_title || track.title)) || 'Now Playing';
+    const trackName = (track && (track.display_title || track.title)) || 'Live Lyrics';
+    slots.push({
+      key: 'msg:hdr', kind: 'msghdr', text: '', icon: '', role: 'active',
+      contact: contactName.slice(0, 26), sub: trackName.slice(0, 32),
+      initial: (contactName.trim()[0] || '♫').toUpperCase(),
+      x: 0, y: cy - hdrH * 0.62, w: colW, h: Math.max(34, em * 1.55), s: 1, r: 0, o: 0.96,
+    });
     bubbles.forEach(b => {
       const bx = b.side === 'left' ? -colW / 2 + b.bw / 2 : colW / 2 - b.bw / 2;
       const by = cy + b.bh / 2;
@@ -2265,7 +2309,7 @@
       });
       blocks.push({ r, rows, lineRtl, h: Math.max(1, rows.length) * lineH });
     }
-    const padX = em * 1.15, padTop = em * 1.55, padBot = em * 0.85, gap = em * 0.46;
+    const padX = em * 1.35, padTop = em * 2.05, padBot = em * 1.35, gap = em * 0.48;
     const cardW = Math.min(cardMaxW, Math.max(maxRow * 0.92, maxUsedW) + padX * 2);
     const bodyH = blocks.reduce((sum, b) => sum + b.h, 0) + gap * Math.max(0, blocks.length - 1);
     const cardH = bodyH + padTop + padBot;
@@ -2276,9 +2320,13 @@
     const rightEdge = cardW / 2 - padX;
     const hdrDate = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     const hdrTitle = ((track && (track.display_title || track.title)) || 'Notes').slice(0, 32);
+    const hdrArtist = ((track && (track.display_artist || track.artist)) || '').slice(0, 28);
+    const wordTotal = W.length;
     const slots = [{
       key: 'notes:sheet', kind: 'sheet', text: '', icon: '', role: 'active',
       hdrText: `${hdrTitle}  ·  ${hdrDate}`,
+      hdrArtist,
+      hdrMeta: `Line ${li + 1} · ${Math.min(wi + 1, wordTotal)}/${wordTotal} words`,
       x: 0, y: cardY, w: cardW, h: cardH, s: 1, r: 0, o: 1,
     }];
     blocks.forEach(b => {
@@ -2343,33 +2391,60 @@
     W.forEach((w, k) => {
       const m = editorialMetrics(k, w.text, serifIdx);
       const isSerif = m === EDITORIAL_SERIF_METRICS;
-      const wsScale = isSerif ? s * 1.04 : s;
+      const wsScale = isSerif ? s * 1.16 : s;
       const wpx = emWidth(w.text, '', m) * (unit * wsScale);
       if (rw > 0 && rw + space + wpx > maxRow) { rows.push([]); rw = 0; }
       rows[rows.length - 1].push({ k, wpx, s: wsScale, isSerif });
       rw += (rw > 0 ? space : 0) + wpx;
     });
     const blockH = rows.length * lineH;
-    const ruleGap = em * 0.58;
+    const kickerH = em * 0.85;
+    const ruleGap = em * 0.62;
     const hasPrev = li > 0 && all[li - 1] && all[li - 1].text;
-    const totalH = blockH + (hasPrev ? em * 1.0 : ruleGap);
+    const totalH = blockH + kickerH + (hasPrev ? em * 1.05 : ruleGap);
     let topY = Math.max(area.top + em * 0.3, Math.min(area.bottom - totalH - em * 0.3, area.centre - totalH / 2));
     const slots = [];
+    const edArtist = ((track && (track.display_artist || track.artist)) || 'LYRIFY').toUpperCase().slice(0, 26);
+    const edTag = isChorus ? 'CHORUS' : 'VERSE';
+    const edNum = String(li + 1).padStart(2, '0');
+    const ruleW = maxRow * 0.92;
+    // Swiss magazine masthead / kicker line
+    slots.push({
+      key: 'ed:kicker', kind: 'edkicker', text: '', icon: '', role: 'active',
+      num: edNum, artist: edArtist, tag: edTag,
+      x: 0, y: topY + em * 0.16, w: ruleW, h: Math.max(20, em * 0.55), s: 1, r: 0, o: 0.9,
+    });
+    topY += kickerH * 0.78;
+    // Big translucent editorial issue numeral behind the spread
+    slots.push({
+      key: 'ed:num', kind: 'ednum', text: edNum, icon: '', role: 'past',
+      x: lineRtl ? -ruleW * 0.42 : ruleW * 0.42, y: topY + blockH * 0.48,
+      s: Math.min(1.65, Math.max(0.9, s * 2.9)), r: 0, o: 0.16,
+    });
+    // Vertical margin rule on verses for magazine column rhythm
+    if (!isChorus) {
+      slots.push({
+        key: 'ed:bar', kind: 'edbar', text: '', icon: '', role: 'active',
+        x: lineRtl ? maxRow * 0.48 : -maxRow * 0.48, y: topY + (hasPrev ? em * 1.05 : ruleGap) + blockH / 2,
+        w: 4, h: blockH * 0.88, s: 1, r: 0, o: 0.9,
+      });
+    }
     if (hasPrev) {
       const prev = all[li - 1].text;
       const ps = Math.min(0.22, (maxRow * 0.92) / Math.max(1, emWidth(prev, '', EDITORIAL_METRICS) * unit));
       slots.push(slot(li - 1, 0, { text: prev, icon: '' }, 'past', {
-        s: ps, x: 0, y: topY + em * 0.25, o: 0.5,
+        s: ps, x: isChorus ? 0 : (lineRtl ? maxRow * 0.44 - emWidth(prev, '', EDITORIAL_METRICS) * unit * ps / 2 : -maxRow * 0.44 + emWidth(prev, '', EDITORIAL_METRICS) * unit * ps / 2),
+        y: topY + em * 0.25, o: 0.54,
       }));
       slots.push({
         key: 'ed:rule', kind: 'edrule', text: '', icon: '', role: 'active',
-        x: 0, y: topY + em * 0.65, w: maxRow * 0.88, h: 1, s: 1, r: 0, o: 0.72,
+        x: 0, y: topY + em * 0.65, w: ruleW, h: 1.5, s: 1, r: 0, o: 0.85,
       });
       topY += em * 1.05;
     } else {
       slots.push({
         key: 'ed:rule', kind: 'edrule', text: '', icon: '', role: 'active',
-        x: 0, y: topY, w: maxRow * 0.72, h: 1, s: 1, r: 0, o: 0.65,
+        x: 0, y: topY, w: ruleW, h: 1.5, s: 1, r: 0, o: 0.78,
       });
       topY += ruleGap;
     }
@@ -2402,7 +2477,7 @@
     if (sl.kind === 'line') return { len: 0 };                 // lines draw themselves in
     if (sl.kind === 'bubble') return { y: sl.y + unit * 0.42, s: 0.94, o: 0 };
     if (sl.kind === 'ring') return { s: sl.s * 0.5, o: 0.85 };
-    if (sl.kind === 'caret' || sl.kind === 'gutter' || sl.kind === 'sheet' || sl.kind === 'edrule' || sl.kind === 'orbitring' || sl.kind === 'cname' || sl.tok) return { o: 0 };
+    if (sl.kind === 'caret' || sl.kind === 'gutter' || sl.kind === 'sheet' || sl.kind === 'edrule' || sl.kind === 'edkicker' || sl.kind === 'edbar' || sl.kind === 'ednum' || sl.kind === 'codepanel' || sl.kind === 'codehline' || sl.kind === 'indentguide' || sl.kind === 'msghdr' || sl.kind === 'orbitring' || sl.tok) return { o: 0 };
     if (sl.node) return { s: sl.s * 0.4, o: 0 };
     const sqDir = (sl.li != null ? (sl.li % 2 === 0 ? 1 : -1) : 1) * dir;
     switch (style) {
@@ -2769,11 +2844,6 @@
       el.className = 'orbit-ring';
       return el;
     }
-    if (sl.kind === 'cname') {
-      el.className = 'constellation-name';
-      el.textContent = sl.text;
-      return el;
-    }
     if (sl.kind === 'nextline') {
       el.className = 'next-line-preview';
       el.textContent = sl.text;
@@ -2786,16 +2856,72 @@
       if (sl.typing) el.innerHTML = '<i></i><i></i><i></i>';
       return el;
     }
+    if (sl.kind === 'msghdr') {
+      el.className = 'msg-header';
+      const av = document.createElement('span'); av.className = 'msg-av'; av.textContent = sl.initial || '♫';
+      const meta = document.createElement('div'); meta.className = 'msg-hmeta';
+      const name = document.createElement('b'); name.textContent = sl.contact || 'Now Playing';
+      const sub = document.createElement('span'); sub.textContent = sl.sub || '';
+      meta.append(name, sub);
+      const pill = document.createElement('em'); pill.className = 'msg-live'; pill.textContent = 'LIVE';
+      el.append(av, meta, pill);
+      return el;
+    }
+    if (sl.kind === 'codepanel') {
+      el.className = 'code-panel';
+      const bar = document.createElement('div'); bar.className = 'code-titlebar';
+      const dots = document.createElement('span'); dots.className = 'code-dots';
+      dots.innerHTML = '<i class="r"></i><i class="y"></i><i class="g"></i>';
+      const tab = document.createElement('span'); tab.className = 'code-tab'; tab.textContent = sl.fileName || 'lyrics.js';
+      const meta = document.createElement('span'); meta.className = 'code-meta'; meta.textContent = sl.meta || '';
+      bar.append(dots, tab, meta);
+      const div = document.createElement('div'); div.className = 'code-gdiv';
+      el.append(bar, div);
+      return el;
+    }
+    if (sl.kind === 'codehline') {
+      el.className = 'code-hline';
+      return el;
+    }
+    if (sl.kind === 'indentguide') {
+      el.className = 'code-iguide';
+      return el;
+    }
     if (sl.kind === 'sheet') {
       el.className = 'notes-sheet';
       const hdr = document.createElement('div');
       hdr.className = 'notes-hdr';
-      hdr.textContent = sl.hdrText || 'Notes';
-      el.appendChild(hdr);
+      const left = document.createElement('span'); left.className = 'notes-back'; left.textContent = '‹ Notes';
+      const title = document.createElement('span'); title.className = 'notes-title'; title.textContent = sl.hdrText || 'Notes';
+      const sub = document.createElement('span'); sub.className = 'notes-artist'; sub.textContent = sl.hdrArtist || '';
+      hdr.append(left, title, sub);
+      const foot = document.createElement('div');
+      foot.className = 'notes-foot';
+      foot.textContent = sl.hdrMeta || '';
+      el.append(hdr, foot);
       return el;
     }
     if (sl.kind === 'edrule') {
       el.className = 'ed-rule';
+      return el;
+    }
+    if (sl.kind === 'edkicker') {
+      el.className = 'ed-kicker';
+      const left = document.createElement('span'); left.className = 'ed-kleft';
+      const num = document.createElement('b'); num.textContent = sl.num || '01';
+      const art = document.createElement('em'); art.textContent = sl.artist || 'LYRIFY';
+      left.append(num, art);
+      const tag = document.createElement('span'); tag.className = 'ed-ktag'; tag.textContent = sl.tag || 'VERSE';
+      el.append(left, tag);
+      return el;
+    }
+    if (sl.kind === 'edbar') {
+      el.className = 'ed-bar';
+      return el;
+    }
+    if (sl.kind === 'ednum') {
+      el.className = 'ed-num';
+      el.textContent = sl.text || '01';
       return el;
     }
     el.className = 'w' + (sl.node ? ' node' : '') + (sl.tok ? ' tok tok-' + sl.tok : '') +
@@ -2828,14 +2954,21 @@
     const t = document.createElement('span');
     t.className = 't';
     if (sl.kind === 'fx') {
-      // Fisheye: keep centre letters flat (1.0em) and bend only the edges (|u| > 0.45)
+      // Fisheye: strong optical barrel curvature — centre stays bold & sharp, edges curve & shrink noticeably
       const chars = letterUnits(sl.text), n = chars.length;
+      const curveDir = sl.fxCurveDir || 0;
       chars.forEach((ch, i) => {
-        const u = n > 1 ? Math.abs((i / (n - 1)) * 2 - 1) : 0;
-        const bend = u > 0.45 ? (u - 0.45) / 0.55 : 0;
+        const u = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;      // -1 left .. +1 right
+        const absU = Math.abs(u);
+        const bend = absU > 0.2 ? (absU - 0.2) / 0.8 : 0;
         const c = document.createElement('span');
         c.className = 'lc';
-        c.style.fontSize = (1.0 - 0.22 * bend * bend).toFixed(3) + 'em';
+        const fs = 1.08 - 0.42 * Math.pow(bend, 1.65);
+        const dy = (curveDir === 0 ? 0.14 : 0.22 * curveDir) * bend * bend;
+        const rot = u * bend * (curveDir === 0 ? 6.5 : 10 * curveDir);
+        const sx = 1.0 - 0.16 * bend * bend;
+        c.style.fontSize = fs.toFixed(3) + 'em';
+        c.style.transform = `translateY(${dy.toFixed(3)}em) rotate(${rot.toFixed(2)}deg) scaleX(${sx.toFixed(3)})`;
         c.textContent = ch;
         t.appendChild(c);
       });
@@ -2863,11 +2996,48 @@
       return;
     }
     if (sl.kind === 'sheet') {
-      const hdr = el.querySelector('.notes-hdr');
-      if (hdr && sl.hdrText && hdr.textContent !== sl.hdrText) hdr.textContent = sl.hdrText;
+      const title = el.querySelector('.notes-title');
+      if (title && sl.hdrText && title.textContent !== sl.hdrText) title.textContent = sl.hdrText;
+      const art = el.querySelector('.notes-artist');
+      if (art && sl.hdrArtist !== undefined && art.textContent !== sl.hdrArtist) art.textContent = sl.hdrArtist;
+      const foot = el.querySelector('.notes-foot');
+      if (foot && sl.hdrMeta !== undefined && foot.textContent !== sl.hdrMeta) foot.textContent = sl.hdrMeta;
       return;
     }
-    if (sl.kind === 'edrule' || sl.kind === 'ring' || sl.kind === 'orbitring' || sl.kind === 'cname' || sl.kind === 'nextline') return;
+    if (sl.kind === 'codepanel') {
+      const tab = el.querySelector('.code-tab');
+      if (tab && sl.fileName && tab.textContent !== sl.fileName) tab.textContent = sl.fileName;
+      const meta = el.querySelector('.code-meta');
+      if (meta && sl.meta !== undefined && meta.textContent !== sl.meta) meta.textContent = sl.meta;
+      const gdiv = el.querySelector('.code-gdiv');
+      if (gdiv && sl.gutterX != null) gdiv.style.left = sl.gutterX + 'px';
+      return;
+    }
+    if (sl.kind === 'msghdr') {
+      const av = el.querySelector('.msg-av');
+      if (av && sl.initial && av.textContent !== sl.initial) av.textContent = sl.initial;
+      const name = el.querySelector('.msg-hmeta b');
+      if (name && sl.contact && name.textContent !== sl.contact) name.textContent = sl.contact;
+      const sub = el.querySelector('.msg-hmeta span');
+      if (sub && sl.sub !== undefined && sub.textContent !== sl.sub) sub.textContent = sl.sub;
+      return;
+    }
+    if (sl.kind === 'edkicker') {
+      const num = el.querySelector('.ed-kleft b');
+      if (num && sl.num && num.textContent !== sl.num) num.textContent = sl.num;
+      const art = el.querySelector('.ed-kleft em');
+      if (art && sl.artist && art.textContent !== sl.artist) art.textContent = sl.artist;
+      const tag = el.querySelector('.ed-ktag');
+      if (tag && sl.tag && tag.textContent !== sl.tag) tag.textContent = sl.tag;
+      return;
+    }
+    if (sl.kind === 'ednum') {
+      if (sl.text && el.textContent !== sl.text) el.textContent = sl.text;
+      return;
+    }
+    if (sl.kind === 'edrule' || sl.kind === 'edbar' || sl.kind === 'codehline' || sl.kind === 'indentguide' || sl.kind === 'ring' || sl.kind === 'orbitring' || sl.kind === 'nextline') return;
+    if (sl.fxTilt != null) el.style.setProperty('--fx-tilt', sl.fxTilt + 'deg');
+    else el.style.removeProperty('--fx-tilt');
     el.style.setProperty('--wipe', (sl.wipe || 0.2) + 's');
     el.style.setProperty('--blur', (sl.blur || 0) + 'px');
     if (sl.chars) el.style.setProperty('--chars', sl.chars);

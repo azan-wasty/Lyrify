@@ -38,9 +38,23 @@ def test_notes_and_code_handle_rtl():
 
 
 def test_constellation_branches_web_upgrades():
-    assert "name: 'Orion'" in JS and "revealAll" in JS and "constellation-name" in CSS
+    assert "name: 'Orion'" in JS and "revealAll" in JS
+    assert "cname:" not in JS and "constellation-name" not in CSS
     assert "br-curve" in JS and "leaf-bud" in JS and "leaf-bud" in CSS
     assert "web-dot" in JS and "spoke-pulse" in JS and "spokePulse" in CSS
+
+
+def test_fisheye_has_optical_curvature():
+    assert "fxTilt" in JS and "fxCurveDir" in JS
+    assert "perspective: 720px" in CSS and "rotateX(var(--fx-tilt" in CSS
+    assert "scaleX(" in JS and "translateY(" in JS
+
+
+def test_code_editorial_notes_messages_visual_upgrades():
+    assert "code:panel" in JS and "code:hline" in JS and "code-dots" in CSS and "code-gdiv" in CSS
+    assert "ed:kicker" in JS and "ed:num" in JS and "ed:bar" in JS and "ed-kicker" in CSS
+    assert "notes-back" in JS and "notes-foot" in JS and "repeating-linear-gradient" in CSS
+    assert "msg:hdr" in JS and "msg-av" in CSS and "msg-live" in CSS
 
 
 def test_style_labels_and_settings_toggles():

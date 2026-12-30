@@ -1034,9 +1034,28 @@ body.style-base .drift {
   font-size: calc(var(--u) * 1.0);
 }
 
+.style-fisheye .lens,
+.style-fisheye-visual .lens {
+  perspective: 720px;
+}
+
 .style-fisheye .w,
 .style-fisheye-visual .w {
   font-size: calc(var(--u) * .95);
+  transform:
+    translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), var(--z, 0px))
+    rotateX(var(--fx-tilt, 0deg)) rotate(var(--r, 0deg)) scale(var(--s, 1));
+}
+
+.style-fisheye .w .lc,
+.style-fisheye-visual .w .lc {
+  display: inline-block;
+  transform-origin: center center;
+}
+
+.style-fisheye .w.active,
+.style-fisheye-visual .w.active {
+  text-shadow: 0 10px 30px rgba(0, 0, 0, .45);
 }
 
 .style-fisheye-visual .w.active .ic {
@@ -1110,21 +1129,6 @@ body.style-base .drift {
   text-overflow: ellipsis;
   transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
   opacity: var(--o, .48);
-  pointer-events: none;
-}
-
-.constellation-name {
-  position: absolute;
-  left: 0;
-  top: 0;
-  font-size: calc(var(--u) * var(--s, .24));
-  font-weight: 600;
-  letter-spacing: .24em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--hl) 75%, #fff);
-  text-shadow: 0 0 12px color-mix(in srgb, var(--hl) 55%, transparent);
-  transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
-  opacity: var(--o, .86);
   pointer-events: none;
 }
 
@@ -1249,12 +1253,86 @@ body.style-base .drift {
   pointer-events: none;
 }
 
-.msg-bubble.msg-left {
-  background: rgba(44, 44, 48, .86);
+.msg-header {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: var(--w, 340px);
+  height: var(--h, 46px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(24, 24, 28, .82);
   border: 1px solid rgba(255, 255, 255, .14);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .12);
+  transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
+  opacity: var(--o, .96);
+  pointer-events: none;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+.msg-av {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--on-hl, #0b0b0c);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--hl) 92%, #fff), var(--hl));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--hl) 45%, transparent);
+}
+
+.msg-hmeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.msg-hmeta b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.msg-hmeta span {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, .58);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.msg-live {
+  flex: none;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #34d399;
+  background: rgba(52, 211, 153, .14);
+  border: 1px solid rgba(52, 211, 153, .32);
+}
+
+.msg-bubble.msg-left {
+  background: linear-gradient(160deg, rgba(52, 52, 58, .92), rgba(34, 34, 39, .92));
+  border: 1px solid rgba(255, 255, 255, .15);
   border-bottom-left-radius: 5px;
-  backdrop-filter: blur(18px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .12);
+  backdrop-filter: blur(22px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .14);
 }
 
 .msg-bubble.msg-left::after {
@@ -1400,14 +1478,24 @@ body.has-art[data-artist].style-scroll .w.active .t {
   z-index: 1;
   width: var(--w, 320px);
   height: var(--h, 180px);
-  border-radius: 18px;
+  border-radius: 20px;
   transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0) scale(var(--s, 1));
   opacity: var(--o, 1);
   pointer-events: none;
-  background: rgba(24, 23, 20, .86);
-  border: 1px solid rgba(255, 240, 200, .14);
-  backdrop-filter: blur(22px);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .54), inset 0 1px 0 rgba(255, 255, 255, .08);
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 35px,
+      rgba(245, 210, 130, .055) 35px,
+      rgba(245, 210, 130, .055) 36px
+    ),
+    radial-gradient(ellipse at top left, rgba(245, 196, 67, .12), transparent 55%),
+    linear-gradient(180deg, rgba(30, 27, 21, .94), rgba(20, 18, 15, .94));
+  border: 1px solid rgba(245, 210, 130, .20);
+  border-top: 3px solid color-mix(in srgb, #f5c443 82%, var(--hl));
+  backdrop-filter: blur(24px);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, .62), 0 0 0 1px rgba(255, 255, 255, .04) inset;
   overflow: hidden;
 }
 
@@ -1415,24 +1503,62 @@ body.has-art[data-artist].style-scroll .w.active .t {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 11px 22px 9px;
+  gap: 10px;
+  padding: 12px 22px 10px;
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, #f5c443 72%, var(--hl));
-  border-bottom: 1px solid rgba(255, 240, 200, .09);
+  color: rgba(246, 240, 226, .72);
+  background: rgba(255, 240, 200, .035);
+  border-bottom: 1px solid rgba(245, 210, 130, .14);
 }
 
-.notes-hdr::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: color-mix(in srgb, #f5c443 78%, var(--hl));
-  box-shadow: 0 0 8px color-mix(in srgb, #f5c443 60%, transparent);
+.notes-back {
+  flex: none;
+  color: color-mix(in srgb, #f5c443 88%, var(--hl));
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+
+.notes-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-weight: 600;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  color: rgba(246, 240, 226, .88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-artist {
+  flex: none;
+  max-width: 30%;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgba(246, 240, 226, .48);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8px 22px 11px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: rgba(246, 240, 226, .40);
+  text-align: right;
+  border-top: 1px solid rgba(245, 210, 130, .08);
+  background: rgba(0, 0, 0, .12);
 }
 
 .style-notes .w,
@@ -1486,16 +1612,94 @@ body.has-art[data-artist].style-notes .w.active .t::before {
 /* ══════════════════════════════════════════════
    EDITORIAL (Swiss magazine poster typography)
    ══════════════════════════════════════════════ */
+.ed-kicker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: var(--w, 360px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
+  opacity: var(--o, .9);
+  pointer-events: none;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.ed-kleft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ed-kleft b {
+  font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  font-weight: 700;
+  color: var(--hl);
+}
+
+.ed-kleft em {
+  font-style: normal;
+  font-weight: 600;
+  color: rgba(255, 255, 255, .72);
+}
+
+.ed-ktag {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .18em;
+  padding: 2px 8px;
+  border-radius: 2px;
+  color: var(--on-hl, #0b0b0c);
+  background: var(--hl);
+}
+
+.ed-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: var(--w, 4px);
+  height: var(--h, 80px);
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--hl), color-mix(in srgb, var(--hl) 25%, transparent));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--hl) 45%, transparent);
+  transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
+  opacity: var(--o, .9);
+  pointer-events: none;
+}
+
+.ed-num {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  font-family: "Georgia", "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: calc(var(--u) * var(--s, 1.3));
+  line-height: 1;
+  color: color-mix(in srgb, var(--hl) 55%, #fff);
+  transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
+  opacity: var(--o, .14);
+  pointer-events: none;
+  user-select: none;
+}
+
 .ed-rule {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 1;
   width: var(--w, 320px);
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--hl) 18%, rgba(255, 255, 255, .28) 68%, transparent);
+  height: var(--h, 1.5px);
+  background: linear-gradient(90deg, var(--hl), rgba(255, 255, 255, .36) 55%, transparent);
   transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
-  opacity: var(--o, .7);
+  opacity: var(--o, .82);
   pointer-events: none;
 }
 
@@ -1559,7 +1763,107 @@ body.has-art[data-artist].style-editorial .w.serif.active .t {
    so tokens are left-anchored (not centred like normal words), set in a monospace
    font with no tracking and no padding: n characters are exactly n * advance wide.
    ══════════════════════════════════════════════ */
+.code-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  width: var(--w, 560px);
+  height: var(--h, 240px);
+  border-radius: 14px;
+  transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
+  opacity: var(--o, 1);
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(22, 24, 32, .94), rgba(13, 15, 22, .95));
+  border: 1px solid rgba(255, 255, 255, .12);
+  backdrop-filter: blur(22px);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, .62), 0 0 0 1px rgba(255, 255, 255, .04) inset;
+  overflow: hidden;
+}
+
+.code-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 14px;
+  background: rgba(255, 255, 255, .04);
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.code-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.code-dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.code-dots .r { background: #ff5f57; }
+.code-dots .y { background: #febc2e; }
+.code-dots .g { background: #28c840; }
+
+.code-tab {
+  color: rgba(255, 255, 255, .86);
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .07);
+  border-bottom: 2px solid var(--hl);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-meta {
+  margin-left: auto;
+  color: rgba(255, 255, 255, .42);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.code-gdiv {
+  position: absolute;
+  top: 36px;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, .08);
+}
+
+.code-hline {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: var(--w, 558px);
+  height: var(--h, 30px);
+  transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
+  opacity: var(--o, 1);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--hl) 16%, transparent), rgba(255, 255, 255, .04) 40%, transparent);
+  border-left: 3px solid var(--hl);
+  pointer-events: none;
+}
+
+.code-iguide {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: 1px;
+  height: var(--h, 30px);
+  transform: translate(-50%, -50%) translate3d(var(--x, 0px), var(--y, 0px), 0);
+  opacity: var(--o, .4);
+  background: color-mix(in srgb, var(--hl) 55%, rgba(255, 255, 255, .25));
+  pointer-events: none;
+}
+
 .w.tok {
+  z-index: 2;
   font-family: "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace;
   font-weight: 600;
   letter-spacing: 0;
@@ -1606,12 +1910,14 @@ body.has-art[data-artist].style-editorial .w.serif.active .t {
 
 /* the sung token types itself out (app.js sets --tp = share of its characters typed) */
 .style-code .w.tok.active .t {
-  color: #000;
+  color: var(--on-hl, #000);
   clip-path: inset(-.2em calc((1 - var(--tp, 0)) * 100%) -.2em -.2em);
+  text-shadow: none;
 }
 
 .style-code .w.tok.active .t::before {
   transform: scaleX(1);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--hl) 50%, transparent);
 }
 
 /* line numbers and the "// icon" comment */
